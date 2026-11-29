@@ -44,8 +44,10 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     dataRepository.biData,
     dataRepository.isDatabaseReady,
     _searchQuery,
-    _filters
-  ) { data, ready, query, filters ->
+    _filters,
+    // Re-run when the owner changes what "running low" means.
+    com.sc.biap.data.StockLevel.flow,
+  ) { data, ready, query, filters, _ ->
     if (!ready) return@combine MainScreenUiState.Loading
     val searched: MainScreenUiState = if (query.isBlank()) {
       Success(data)

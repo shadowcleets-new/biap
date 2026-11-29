@@ -270,7 +270,7 @@ private fun DesignPicker(
     val picked = picks.entries.filter { it.key.designId == design.id }.sumOf { it.value }
     var expanded by rememberSaveable(design.id) { mutableStateOf(false) }
     val open = expanded || picked > 0
-    val stats = remember(design) { design.stats() }
+    val stats = remember(design, com.sc.biap.data.StockLevel.low) { design.stats() }
 
     // Sold-out sizes are dropped rather than shown disabled: a row you can never use is
     // noise in a list you are scanning for the ones you can.

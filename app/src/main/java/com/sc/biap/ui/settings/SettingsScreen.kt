@@ -1,5 +1,9 @@
 package com.sc.biap.ui.settings
 
+import com.sc.biap.data.StockLevel
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
 import com.sc.biap.data.BackupFile
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Restore
@@ -296,6 +300,44 @@ fun SettingsScreen(
                     }
                 },
             )
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        SectionLabel("Stock")
+
+        Spacer(Modifier.height(10.dp))
+
+        // What "running low" means everywhere: the banner, the size colours, the filter, the
+        // widget and the Monday reminder.
+        val lowAt = StockLevel.low
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(GroupRadiusLarge))
+                .background(scheme.surfaceContainerHigh)
+                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Default.Inventory2, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(24.dp))
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Running low at", style = MaterialTheme.typography.titleMediumEmphasized, color = scheme.onSurface)
+                Text(
+                    "$lowAt or fewer pieces in a size",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = { StockLevel.set(context, lowAt - 1) },
+                enabled = lowAt > StockLevel.RANGE.first,
+            ) { Icon(Icons.Default.Remove, contentDescription = "Fewer") }
+            Text(lowAt.toString(), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
+            IconButton(
+                onClick = { StockLevel.set(context, lowAt + 1) },
+                enabled = lowAt < StockLevel.RANGE.last,
+            ) { Icon(Icons.Default.Add, contentDescription = "More") }
         }
 
         Spacer(Modifier.height(28.dp))

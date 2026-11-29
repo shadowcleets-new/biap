@@ -16,11 +16,38 @@ import androidx.compose.runtime.Immutable
 enum class StockState { HEALTHY, LOW, OUT }
 
 /** At or below this many units a size counts as running low. */
-const val LOW_STOCK_THRESHOLD = 3
+/**
+ * "Running low" means this many pieces or fewer in a size. Set by the owner in Settings; one
+ * value for every screen (the design page used to say 5 while the catalogue said 3).
+ *
+ * Compose snapshot state, so screens that read a size's state redraw when it changes, and
+ * [flow] for the code that is not on screen.
+ */
+object StockLevel {
+    const val DEFAULT = 3
+    val RANGE = 1..20
+    private const val PREFS = "biap_stock"
+    private const val KEY = "low_at"
 
-fun SizeInventory.state(): StockState = when {
+    private val _low = androidx.compose.runtime.mutableIntStateOf(DEFAULT)
+    val low: Int get() = _low.intValue
+    val flow get() = androidx.compose.runtime.snapshotFlow { _low.intValue }
+
+    fun load(context: android.content.Context) {
+        _low.intValue = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getInt(KEY, DEFAULT).coerceIn(RANGE)
+    }
+
+    fun set(context: android.content.Context, value: Int) {
+        val v = value.coerceIn(RANGE)
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putInt(KEY, v).apply()
+        _low.intValue = v
+    }
+}
+
+fun SizeInventory.state(lowAt: Int = StockLevel.low): StockState = when {
     stock <= 0 -> StockState.OUT
-    stock <= LOW_STOCK_THRESHOLD -> StockState.LOW
+    stock <= lowAt -> StockState.LOW
     else -> StockState.HEALTHY
 }
 

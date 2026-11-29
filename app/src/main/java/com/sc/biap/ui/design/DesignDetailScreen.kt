@@ -102,7 +102,6 @@ fun defaultDesignDetailViewModel(designId: String): DesignDetailViewModel {
 }
 
 // Stock at or below this count reads as low rather than healthy.
-private const val LOW_STOCK_THRESHOLD = 5
 
 // Artwork and control geometry: intrinsic sizes, deliberately off the AtelierSpacing
 // scale, which governs layout rhythm rather than how big an image or glyph is.
@@ -1366,7 +1365,7 @@ private fun InventoryPricingCard(design: Design, focusSize: String? = null) {
                 if (activeInventory != null) {
                     val stockColor = when {
                         activeInventory.stock == 0 -> MaterialTheme.colorScheme.error
-                        activeInventory.stock <= LOW_STOCK_THRESHOLD ->
+                        activeInventory.stock <= com.sc.biap.data.StockLevel.low ->
                             MaterialTheme.colorScheme.warning
                         else -> MaterialTheme.colorScheme.success
                     }

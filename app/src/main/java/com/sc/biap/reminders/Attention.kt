@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object Attention {
     suspend fun summary(context: Context): CatalogueSummary? {
+        com.sc.biap.data.StockLevel.load(context)   // the widget and worker run without the app
         val repo = DefaultDataRepository.getInstance(context)
         withTimeoutOrNull(15_000) { repo.isDatabaseReady.first { it } } ?: return null
         return repo.biData.value.designs.filterNot { it.isArchived }.summarise()

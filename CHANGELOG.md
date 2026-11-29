@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:51:33] - Session `b2843762` - Choose what counts as running low (UX #2)
+
+> **In plain English:** Settings > Stock > "Running low at" sets how few pieces in a size count
+> as running low (default 3, from 1 to 20). It changes the banner count, the size colours, the
+> Needs attention filter, the widget and the Monday reminder together. It also fixed a quiet
+> inconsistency: the design page used to call a size low at 5 while the catalogue said 3.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** 20 of 25 designs were flagged (median stock per size is 5, threshold was a fixed 3), so the banner was noise.
+- **Specialist Personas Invoked:** Product designer; Compose state engineer.
+- **The Strategy:** One owner-set `StockLevel` (Compose snapshot state + `snapshotFlow`) read by `SizeInventory.state()`; the catalogue VM re-runs on change, remembered row stats key on it, the widget/worker load it from prefs.
+
+### 2. Surgical Technical Modifications
+- `data/DesignStats.kt`: `StockLevel`; `state(lowAt)`. `ui/design/DesignDetailScreen.kt`: private threshold 5 removed.
+- `ui/main/MainScreenViewModel.kt`, `ui/main/CatalogueRow.kt`, `ui/orders/NewOrderScreen.kt`, `reminders/Attention.kt`, `MainActivity.kt`: follow it.
+- `ui/settings/SettingsScreen.kt`: Stock section with âˆ’ / +.
+- `test/.../StockLevelTest.kt` (new).
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None (prefs `biap_stock`).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** unit suite pass. Phone check at the end of the batch.
+- **Next Sprint Phase:** UX #5 (Workshop tab, catalogue share icon).
+
 ## [2026-11-29 22:49:34] - Session `b2843762` - Small fixes: stray copies, order search, wording (UX #7)
 
 > **In plain English:** Three tidy-ups. Leaving a fresh copy of a design without saving now asks

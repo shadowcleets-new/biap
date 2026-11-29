@@ -87,7 +87,7 @@ fun CatalogueRow(
     thumbnail: @Composable (Dp) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val stats = remember(design) { design.stats() }
+    val stats = remember(design, com.sc.biap.data.StockLevel.low) { design.stats() }
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

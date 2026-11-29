@@ -107,6 +107,7 @@ class MainActivity : FragmentActivity() {
         // Read before the first composition, so the app does not paint one theme and then
         // flip to another a frame later.
         ThemePreference.load(this)
+        com.sc.biap.data.StockLevel.load(this)
 
         auth = Firebase.auth
 
