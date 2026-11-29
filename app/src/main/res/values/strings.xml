@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">BIAP</string>
     <string name="default_web_client_id">641571185711-hhjdaooj678ekgn004qrvkeq7inalo9u.apps.googleusercontent.com</string>
+    <string name="attention_widget_description">How many designs need attention</string>
 </resources>

@@ -5,6 +5,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.reminders.AttentionWidget
+import com.sc.biap.reminders.WeeklyReminder
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.lifecycleScope
 import com.sc.biap.util.NoGoogleAccountException
 import kotlinx.coroutines.launch
 import android.app.Activity
@@ -72,6 +76,12 @@ private const val STALLED_REQUEST_MS = 90_000L
 class MainActivity : FragmentActivity() {
     private lateinit var auth: FirebaseAuth
 
+    // Leaving the app is when stock has most likely changed, so the widget catches up then.
+    override fun onStop() {
+        super.onStop()
+        lifecycleScope.launch { AttentionWidget().updateAll(applicationContext) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -91,6 +101,9 @@ class MainActivity : FragmentActivity() {
         ThemePreference.load(this)
 
         auth = Firebase.auth
+
+        // Monday stock reminder: scheduled once, kept (not reset) on every later launch.
+        WeeklyReminder.sync(this)
 
         setContent {
             BiapTheme {

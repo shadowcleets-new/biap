@@ -31,6 +31,7 @@ import com.sc.biap.ui.components.PriceChoiceDialog
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
 import com.sc.biap.util.QrLabels
+import com.sc.biap.reminders.WeeklyReminder
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -284,6 +285,21 @@ fun MainScreen(
             .addOnFailureListener {
                 scope.launch { snackbarHostState.showSnackbar("Scanner is not ready yet. Try again in a minute.") }
             }
+    }
+
+    // The weekly stock reminder is on by default, so ask once for permission to show it.
+    // Asked a single time ever: refusing is an answer, and Settings can switch it back on.
+    val askNotifications = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+    LaunchedEffect(Unit) {
+        val prefs = activityContext.getSharedPreferences("biap_reminders", android.content.Context.MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && WeeklyReminder.isOn(activityContext) &&
+            !prefs.getBoolean("asked_notifications", false)
+        ) {
+            prefs.edit().putBoolean("asked_notifications", true).apply()
+            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     var exportingCatalogue by remember { mutableStateOf(false) }

@@ -1,5 +1,11 @@
 package com.sc.biap.ui.settings
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.NotificationsActive
+import com.sc.biap.reminders.WeeklyReminder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -199,6 +205,31 @@ fun SettingsScreen(
         PassphraseRow(
             onChange = { dialogError = null; showChange = true },
             onReset = { dialogError = null; showReset = true },
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        SectionLabel("Reminders")
+
+        Spacer(Modifier.height(10.dp))
+
+        var weeklyOn by remember { mutableStateOf(WeeklyReminder.isOn(context)) }
+        val askNotifications = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { /* Refused just means the reminder stays silent; the switch still says what is set. */ }
+        SettingsSwitchRow(
+            icon = Icons.Default.NotificationsActive,
+            title = "Weekly stock check",
+            supporting = if (weeklyOn) "Mondays at 10 am, when designs are running low or sold out."
+                else "No weekly reminder.",
+            checked = weeklyOn,
+            enabled = true,
+            onCheckedChange = { on ->
+                weeklyOn = on
+                WeeklyReminder.setOn(context, on)
+                if (on && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+            shape = RoundedCornerShape(GroupRadiusLarge),
         )
 
         Spacer(Modifier.height(28.dp))

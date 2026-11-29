@@ -5,6 +5,8 @@
          never at launch, so the app does not demand a microphone before it has explained
          what it wants one for. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The weekly stock reminder. Asked for once; the reminder stays silent if refused. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -70,6 +72,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".reminders.AttentionWidgetReceiver"
+            android:exported="true"
+            android:label="BIAP stock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/attention_widget_info" />
+        </receiver>
 
         <!-- Pre-fetches Google's QR scanner module at install, so the first scan does not wait. -->
         <meta-data

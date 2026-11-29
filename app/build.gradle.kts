@@ -168,6 +168,8 @@ dependencies {
   implementation(libs.credentials.play.services.auth)
   implementation(libs.googleid)
   implementation(libs.zxing.core)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
   implementation(libs.play.services.code.scanner)
 
   // Installs the shipped baseline profile at first run. Without it the profile is inert on

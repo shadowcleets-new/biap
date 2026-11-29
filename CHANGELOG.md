@@ -13,6 +13,30 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:06:21] - Session `b2843762` - Home-screen widget and weekly low-stock reminder
+
+> **In plain English:** A "BIAP stock" widget for the home screen shows how many designs need
+> attention (with how many are running low and sold out); tapping it opens the app. Every
+> Monday at 10 am a notification says the same, only when something needs attention. It can be
+> switched off in Settings > Reminders. Neither ever shows design names.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The "needs attention" count was only visible inside the app.
+- **Specialist Personas Invoked:** Android widgets / background work engineer; privacy reviewer.
+- **The Strategy:** One shared rule (`Attention`, same as the home banner: active designs with a size out or low). Glance widget refreshed on app stop, after a successful Drive sync, weekly, and every 3 h as a backstop. Weekly `PeriodicWorkRequest` aligned to Monday 10:00 local, KEEP on every launch. Counts only, because both surfaces sit outside the app lock.
+
+### 2. Surgical Technical Modifications
+- `reminders/Attention.kt`, `reminders/AttentionWidget.kt`, `reminders/WeeklyReminder.kt` (new).
+- `res/xml/attention_widget_info.xml` (new), `values/strings.xml`, `AndroidManifest.xml` (receiver, `POST_NOTIFICATIONS`).
+- `MainActivity.kt` (schedule + refresh on stop), `util/DriveSyncWorker.kt` (refresh after sync), `ui/settings/SettingsScreen.kt` (Reminders switch), `ui/main/MainScreen.kt` (one-time permission ask).
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`: + Glance 1.2.0.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None (prefs file `biap_reminders`).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `AttentionTest`, `WeeklyReminderTest` (Monday-10 alignment incl. exactly-10:00 edge) + full unit suite pass.
+- **Not yet verified:** widget on the home screen and a forced reminder run (phone session).
+- **Next Sprint Phase:** Change history per design.
+
 ## [2026-11-29 15:48:16] - Session `b2843762` - QR labels and scanning
 
 > **In plain English:** "QR labels" on a design makes a printable A4 sheet (standard 21-per-page
