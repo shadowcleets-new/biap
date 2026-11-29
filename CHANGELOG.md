@@ -13,6 +13,26 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:53:06] - Session `b2843762` - Workshop tab and catalogue share icon (UX #5)
+
+> **In plain English:** The bottom bar now has a third tab, "Workshop", which opens straight
+> onto karigars & activities and the work out with karigars - previously hidden as "Business
+> Hub" in the account menu. Portfolio's header gains a PDF icon that opens the catalogue export.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Business Hub, Catalogue PDF and Settings lived behind the avatar; the owner's phone had 0 batches and 0 work items ever recorded.
+- **Specialist Personas Invoked:** Information architect; Compose UI engineer.
+- **The Strategy:** Reuse the existing hub screen inside the main scaffold (no back arrow, no double insets, no FAB on that tab; header reads "N PIECES WITH KARIGARS"). The account menu keeps its Business Hub entry for now.
+
+### 2. Surgical Technical Modifications
+- `ui/main/MainScreen.kt`: `MainTab.WORKSHOP`, nav item, status line, tab body, PDF header action.
+- `ui/hub/BusinessHubMenu.kt`: `onBack` nullable; tab mode hides the app bar and zeroes content insets.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass. Phone check at the end of the batch.
+- **Next Sprint Phase:** A (quick Â±1 stock from the catalogue).
+
 ## [2026-11-29 22:51:33] - Session `b2843762` - Choose what counts as running low (UX #2)
 
 > **In plain English:** Settings > Stock > "Running low at" sets how few pieces in a size count

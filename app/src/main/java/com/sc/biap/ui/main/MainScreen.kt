@@ -1,5 +1,11 @@
 package com.sc.biap.ui.main
 
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.filled.Handyman
+import com.sc.biap.WorkManagement
+import com.sc.biap.KarigarActivities
+import com.sc.biap.ui.hub.BusinessHubScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -134,6 +140,19 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
             },
             label = { Text("Orders") },
         )
+        // The karigars and the work out with them, a tab rather than a menu item: hidden in
+        // the account menu it went unused (no batch or work item had ever been recorded).
+        NavigationBarItem(
+            selected = selected == MainTab.WORKSHOP,
+            onClick = { onSelect(MainTab.WORKSHOP) },
+            icon = {
+                Icon(
+                    if (selected == MainTab.WORKSHOP) Icons.Filled.Handyman else Icons.Outlined.Handyman,
+                    contentDescription = null,
+                )
+            },
+            label = { Text("Workshop") },
+        )
     }
     }
 }
@@ -162,6 +181,7 @@ private val SyncSpinnerStroke = 2.dp
 private enum class MainTab(val title: String) {
     INVENTORY("Portfolio"),
     ORDERS("Orders"),
+    WORKSHOP("Workshop"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -552,6 +572,7 @@ fun MainScreen(
                 statusLine = when (tab) {
                     MainTab.INVENTORY -> catalogueStatusLine(state, isSyncing, lastSyncAt)
                     MainTab.ORDERS -> if (state is MainScreenUiState.Loading) "LOADING…" else ordersStatusLine(orders)
+                    MainTab.WORKSHOP -> if (piecesWithKarigars > 0) "$piecesWithKarigars PIECES WITH KARIGARS" else "NOTHING OUT WITH KARIGARS"
                 },
                 modifier = Modifier.windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -562,6 +583,13 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
                         ) {
+                            // Sharing the catalogue is something you do FROM the catalogue, so it
+                            // sits on it rather than in the account menu.
+                            if (tab == MainTab.INVENTORY) {
+                                CircleAction(onClick = { exportingCatalogue = true }) {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = "Share catalogue PDF")
+                                }
+                            }
                             // Syncing is a STATE of this button, not a separate spinner that
                             // replaces it - so the control never disappears out from under a
                             // finger already reaching for it.
@@ -728,6 +756,7 @@ fun MainScreen(
             )
         },
         floatingActionButton = {
+            if (tab == MainTab.WORKSHOP) return@Scaffold
             // Extended and labelled, in the saturated primary role. A bare "+" is a guess;
             // each tab has one obvious thing to add and can afford to say which.
             // Shrinks to a round "+" once the catalogue is scrolled, so it stops sitting over
@@ -852,6 +881,12 @@ fun MainScreen(
                             }
                         }
 
+                        MainTab.WORKSHOP -> BusinessHubScreen(
+                            onBack = null,
+                            onKarigarsAndActivities = { onItemClick(KarigarActivities) },
+                            onWorkManagement = { onItemClick(WorkManagement) },
+                            modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+                        )
                         MainTab.ORDERS -> if (orders.isEmpty()) {
                             OrdersEmptyState(
                                 // Reads the whole catalogue, not the filtered view: whether

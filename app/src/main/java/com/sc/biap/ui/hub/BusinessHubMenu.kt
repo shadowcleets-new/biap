@@ -1,6 +1,8 @@
 package com.sc.biap.ui.hub
 
 // #region Imports
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +72,8 @@ import com.sc.biap.data.AttributeDrift
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusinessHubScreen(
-    onBack: () -> Unit,
+    /** Null when shown as the Workshop tab, which has the app's own header instead. */
+    onBack: (() -> Unit)?,
     onKarigarsAndActivities: () -> Unit,
     onWorkManagement: () -> Unit,
     modifier: Modifier = Modifier,
@@ -100,16 +103,20 @@ fun BusinessHubScreen(
 
     Scaffold(
         modifier = modifier,
+        // As a tab, the app's own header and bottom bar already account for the system bars.
+        contentWindowInsets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbars) },
         topBar = {
-            TopAppBar(
-                title = { Text("Business Hub") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            if (onBack != null) {
+                TopAppBar(
+                    title = { Text("Business Hub") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         Column(
