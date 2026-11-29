@@ -13,6 +13,24 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 10:48:55] - Session `b2843762` - On-device check of the final build (48c846a, 4000350)
+
+> **In plain English:** The last two changes were tried on the owner's phone. Prices read
+> "1150", names stop at 80 characters, Google sign-in and Drive backup still work. All clear.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The price display fix and the #18 build changes were verified by build only, because the app lock needed the owner's fingerprint.
+- **Specialist Personas Invoked:** Android QA engineer.
+- **The Strategy:** Owner unlocked the app; data backed up again, final build installed in place, each change exercised over adb.
+
+### 2. Surgical Technical Modifications
+- None (verification only). **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Passed on device:** edit-screen prices show 1150 / 1175 / 1195 / 1225 / 1275; design name refuses input past 80 characters (`maxLengthReject`) and Back discards it; sign-out then Google sign-in stores the account via `GoogleIdTokenCredential.email` (matches the business account); two Drive syncs SUCCESS on the final build; no BIAP crashes.
+- **Still not exercised:** email and phone OTP sign-in end to end (need credentials of those accounts).
+- **Next Sprint Phase:** Next phase of building, per the owner.
+
 ## [2026-11-29 10:25:08] - Session `b2843762` - Build files on AGP 9 built-in Kotlin and new DSL (issue #18)
 
 > **In plain English:** Behind-the-scenes tidy-up of how the app is built, so it stays on the
