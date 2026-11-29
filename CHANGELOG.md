@@ -13,6 +13,27 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:42:46] - Session `b2843762` - Catalogue PDF for buyers
+
+> **In plain English:** "Catalogue PDF" in the account menu makes an A4 lookbook of every
+> design in stock - a cover page, then four designs to a page with photo, name, sizes in stock
+> and (if you choose) prices - and opens the share sheet to send it.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** No way to hand a buyer the whole range at once.
+- **Specialist Personas Invoked:** Print/layout designer; Android engineer.
+- **The Strategy:** Android's built-in `PdfDocument` (no library), A4 2x2 grid, photos decoded at ~3x point size for print sharpness without holding camera originals in memory; reuses the share card's photo lookup, text rules and share sheet.
+
+### 2. Surgical Technical Modifications
+- `util/CataloguePdf.kt` (new): `designsFor` (active, in stock, by name), `build`.
+- `util/DesignShare.kt`: `ellipsize` shared.
+- `ui/main/AccountMenu.kt`: "Catalogue PDF" entry. `ui/main/MainScreen.kt`: price choice, progress snackbar, share.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `CataloguePdfTest` + full unit suite pass; a 6-design sample PDF built on the emulator and inspected (cover, 2 grid pages, text selectable).
+- **Next Sprint Phase:** QR labels and scanning.
+
 ## [2026-11-29 15:37:28] - Session `b2843762` - Share a design as a WhatsApp card
 
 > **In plain English:** A "Share" button under a design's name makes a picture card - the

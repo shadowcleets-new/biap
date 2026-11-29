@@ -27,6 +27,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.sc.biap.ui.components.PriceChoiceDialog
+import com.sc.biap.util.CataloguePdf
+import com.sc.biap.util.DesignShare
 import kotlinx.coroutines.launch
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
@@ -255,6 +258,30 @@ fun MainScreen(
             }
             AppLock.endTrustedFlow()
         }
+    }
+
+    var exportingCatalogue by remember { mutableStateOf(false) }
+    if (exportingCatalogue) {
+        val all = (state as? MainScreenUiState.Success)?.data?.designs.orEmpty()
+        PriceChoiceDialog(
+            title = "Catalogue PDF",
+            onDismiss = { exportingCatalogue = false },
+            onChoose = { withPrices ->
+                exportingCatalogue = false
+                scope.launch {
+                    val designs = CataloguePdf.designsFor(all)
+                    if (designs.isEmpty()) {
+                        snackbarHostState.showSnackbar("No designs in stock to put in a catalogue")
+                        return@launch
+                    }
+                    // Photos may need fetching from Drive, so say something is happening.
+                    val note = launch { snackbarHostState.showSnackbar("Preparing catalogue of ${designs.size} designs…") }
+                    val pdf = CataloguePdf.build(activityContext, designs, withPrices)
+                    note.cancel()
+                    DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
+                }
+            },
+        )
     }
 
     passphrasePrompt?.let { prompt ->
@@ -552,6 +579,10 @@ fun MainScreen(
                                     onSignOut = {
                                         showMenu = false
                                         viewModel.signOut {}
+                                    },
+                                    onCataloguePdf = {
+                                        showMenu = false
+                                        exportingCatalogue = true
                                     },
                                 )
                             }

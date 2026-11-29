@@ -133,7 +133,7 @@ object DesignShare {
         return bmp
     }
 
-    private fun ellipsize(text: String, paint: Paint, max: Float): String {
+    internal fun ellipsize(text: String, paint: Paint, max: Float): String {
         if (paint.measureText(text) <= max) return text
         var end = text.length
         while (end > 0 && paint.measureText(text, 0, end) + paint.measureText("…") > max) end--

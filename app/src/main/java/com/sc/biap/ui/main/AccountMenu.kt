@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.DropdownMenu
@@ -82,6 +83,7 @@ fun AccountMenu(
     onTeamAccess: () -> Unit,
     onSettings: () -> Unit,
     onSignOut: () -> Unit,
+    onCataloguePdf: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -133,6 +135,7 @@ fun AccountMenu(
                 )
                 add(MenuEntry(Icons.Default.Person, "Profile", onClick = onProfile))
                 add(MenuEntry(Icons.Default.Handyman, "Business Hub", onClick = onBusinessHub))
+                add(MenuEntry(Icons.Default.PictureAsPdf, "Catalogue PDF", onClick = onCataloguePdf))
                 if (canManageAccess) {
                     add(MenuEntry(Icons.Default.Groups, "Team Access", onClick = onTeamAccess))
                 }
