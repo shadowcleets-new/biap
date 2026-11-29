@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:24:10] - Session `b2843762` - 1-, 2- or 3-piece designs
+
+> **In plain English:** When adding or editing a design there is now a "Pieces" row: Top,
+> Bottom, Dupatta. Switch off what a design doesn't have (a kurti is Top only) and its tab and
+> fields disappear. The design screen then only shows tabs for the pieces it has.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** TASKLIST open item - every design showed Top/Bottom/Dupatta tabs, even 1- and 2-piece ones.
+- **Specialist Personas Invoked:** Compose UI engineer; data modeller.
+- **The Strategy:** No schema. A design's pieces are the prefixes its attribute keys already use ("Bottom - Fabric"); switching a piece off drops those keys, on brings back the three blank defaults. The last piece cannot be switched off.
+
+### 2. Surgical Technical Modifications
+- `data/GarmentPieces.kt` (new): `GarmentPiece` enum, `present()`, `toggle()`, `isGeneral()`.
+- `ui/design/AddPieces.kt`: shared `GarmentPiecesRow` chips.
+- `ui/design/AddDesignScreen.kt`, `AddDesignViewModel.kt` (`setPiece`): chips + tabs from present pieces.
+- `ui/design/DesignDetailScreen.kt`: chips in edit mode; spec tabs from present pieces in both modes.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None (switching a piece off removes its keys from `customFields` on save).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `GarmentPiecesTest` (4 tests) + full `testDebugUnitTest` pass.
+- **Next Sprint Phase:** Replace the deprecated encrypted-preferences library.
+
 ## [2026-11-29 15:10:49] - Session `b2843762` - "Discard changes?" before leaving a design edit
 
 > **In plain English:** If you change something while editing a design and press Back or the

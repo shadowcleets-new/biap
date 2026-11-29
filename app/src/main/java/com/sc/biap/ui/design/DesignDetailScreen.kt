@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthReject
+import com.sc.biap.data.GarmentPiece
+import com.sc.biap.data.GarmentPieces
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.sc.biap.ui.components.InputFilters
@@ -673,8 +675,21 @@ private fun SpecificationsCard(
             ) {
                 Text("Specifications", style = MaterialTheme.typography.titleMediumStrong)
 
-                val specTabs = listOf("Top (Kameez)", "Bottom (Salwar)", "Dupatta", "General")
-                var selectedSpecTab by remember { mutableStateOf(0) }
+                if (isEditing) {
+                    GarmentPiecesRow(
+                        fields = editCustomFields,
+                        onToggle = { piece, on ->
+                            onEditCustomFieldsChange(GarmentPieces.toggle(editCustomFields, piece, on))
+                        },
+                    )
+                }
+
+                // null is "General". Tabs exist only for the pieces this design has.
+                val scopes = GarmentPiece.entries.filter { it in GarmentPieces.present(specsToUse) } + null
+                val specTabs = scopes.map { it?.tabLabel ?: "General" }
+                var chosenScope by remember { mutableStateOf<GarmentPiece?>(GarmentPiece.TOP) }
+                val scope = chosenScope.takeIf { it in scopes } ?: scopes.first()
+                val selectedSpecTab = scopes.indexOf(scope)
 
                 PrimaryScrollableTabRow(
                     selectedTabIndex = selectedSpecTab,
@@ -686,7 +701,7 @@ private fun SpecificationsCard(
                         val isSelected = selectedSpecTab == index
                         Tab(
                             selected = isSelected,
-                            onClick = { selectedSpecTab = index },
+                            onClick = { chosenScope = scopes[index] },
                             text = {
                                 Text(
                                     text = title,
@@ -705,19 +720,9 @@ private fun SpecificationsCard(
                     }
                 }
 
-                val prefix = when (selectedSpecTab) {
-                    0 -> "Top - "
-                    1 -> "Bottom - "
-                    2 -> "Dupatta - "
-                    else -> ""
-                }
-
+                val prefix = scope?.prefix.orEmpty()
                 val filteredSpecs = specsToUse.filter { (key, _) ->
-                    if (selectedSpecTab < 3) {
-                        key.startsWith(prefix)
-                    } else {
-                        !key.startsWith("Top - ") && !key.startsWith("Bottom - ") && !key.startsWith("Dupatta - ")
-                    }
+                    if (scope != null) key.startsWith(prefix) else GarmentPieces.isGeneral(key)
                 }
 
                 if (filteredSpecs.isEmpty()) {
@@ -729,7 +734,7 @@ private fun SpecificationsCard(
                     )
                 } else {
                     filteredSpecs.forEach { (key, value) ->
-                        val cleanLabel = if (selectedSpecTab < 3) key.removePrefix(prefix) else key
+                        val cleanLabel = key.removePrefix(prefix)
                         if (isEditing) {
                             var fieldFocused by remember(key) { mutableStateOf(false) }
                             Row(

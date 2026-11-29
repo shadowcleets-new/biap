@@ -187,6 +187,10 @@ class AddDesignViewModel(private val repository: DataRepository) : ViewModel() {
         }
     }
 
+    fun setPiece(piece: com.sc.biap.data.GarmentPiece, on: Boolean) {
+        _uiState.update { it.copy(customFields = com.sc.biap.data.GarmentPieces.toggle(it.customFields, piece, on)) }
+    }
+
     fun removeCustomField(key: String) {
         _uiState.update { current ->
             val updated = current.customFields.toMutableMap()

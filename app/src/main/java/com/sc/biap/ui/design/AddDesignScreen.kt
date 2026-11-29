@@ -43,6 +43,8 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
+import com.sc.biap.data.GarmentPiece
+import com.sc.biap.data.GarmentPieces
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -111,9 +113,7 @@ private const val MAX_PRICE_CHARS = 9
 private const val MAX_PRICE_DECIMALS = 2
 
 /** A three-piece outfit is described garment by garment; "General" holds the rest. */
-private val AttributeTabs = listOf("Top (Kameez)", "Bottom (Salwar)", "Dupatta", "General")
 private val ScopeLabels = listOf("Top", "Bottom", "Dupatta", "General")
-private const val GENERAL_SCOPE_INDEX = 3
 
 /**
  * Custom-field keys are namespaced by garment with a prefix, so "Fabric" can exist
@@ -316,7 +316,8 @@ fun AddDesignScreen(
                     suggestionsFor = { field, typed -> suggestValues(vocabulary, field, typed) },
                     onValueChange = viewModel::updateCustomFieldValue,
                     onRemoveField = viewModel::removeCustomField,
-                    onAddField = viewModel::addCustomField
+                    onAddField = viewModel::addCustomField,
+                    onTogglePiece = viewModel::setPiece,
                 )
             }
         }
@@ -791,28 +792,29 @@ private fun AttributesAndCustomFieldsCard(
     suggestionsFor: (field: String, typed: String) -> List<String>,
     onValueChange: (String, String) -> Unit,
     onRemoveField: (String) -> Unit,
-    onAddField: (String, Boolean) -> Unit
+    onAddField: (String, Boolean) -> Unit,
+    onTogglePiece: (GarmentPiece, Boolean) -> Unit,
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
+    // null is "General". Tabs exist only for the pieces this design has.
+    val scopes = GarmentPiece.entries.filter { it in GarmentPieces.present(customFields) } + null
+    var chosenScope by remember { mutableStateOf<GarmentPiece?>(GarmentPiece.TOP) }
+    val scope = chosenScope.takeIf { it in scopes } ?: scopes.first()
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
 
+            GarmentPiecesRow(fields = customFields, onToggle = onTogglePiece)
+
             AttributeScopeTabs(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it }
+                titles = scopes.map { it?.tabLabel ?: "General" },
+                selectedTab = scopes.indexOf(scope),
+                onSelectTab = { chosenScope = scopes[it] }
             )
 
-            val prefix = scopePrefix(selectedTab)
+            val prefix = scope?.prefix.orEmpty()
             val filteredFields = customFields.filter { (key, _) ->
-                if (selectedTab < GENERAL_SCOPE_INDEX) {
-                    key.startsWith(prefix)
-                } else {
-                    // "General" is everything that belongs to no single garment.
-                    !key.startsWith("Top - ") &&
-                        !key.startsWith("Bottom - ") &&
-                        !key.startsWith("Dupatta - ")
-                }
+                // "General" is everything that belongs to no single garment.
+                if (scope != null) key.startsWith(prefix) else GarmentPieces.isGeneral(key)
             }
 
             if (filteredFields.isEmpty()) {
@@ -825,7 +827,7 @@ private fun AttributesAndCustomFieldsCard(
             } else {
                 filteredFields.forEach { (key, value) ->
                     AttributeFieldRow(
-                        label = if (selectedTab < GENERAL_SCOPE_INDEX) key.removePrefix(prefix) else key,
+                        label = key.removePrefix(prefix),
                         value = value,
                         isGlobal = globalCustomFields.contains(key),
                         isRemovable = !DefaultAttributeFields.contains(key),
@@ -846,6 +848,7 @@ private fun AttributesAndCustomFieldsCard(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AttributeScopeTabs(
+    titles: List<String>,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit
 ) {
@@ -855,7 +858,7 @@ private fun AttributeScopeTabs(
         indicator = {},
         divider = {}
     ) {
-        AttributeTabs.forEachIndexed { index, title ->
+        titles.forEachIndexed { index, title ->
             val isSelected = selectedTab == index
             Tab(
                 selected = isSelected,

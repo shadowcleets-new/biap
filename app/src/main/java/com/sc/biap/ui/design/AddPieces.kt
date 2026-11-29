@@ -19,6 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.sc.biap.data.GarmentPiece
+import com.sc.biap.data.GarmentPieces
+import com.sc.biap.theme.AtelierSpacing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -408,3 +413,35 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 // #endregion
+
+/**
+ * Which garments the design has. Switching one off hides its tab and drops its fields on
+ * save; the last piece stays on, since a design is at least one garment.
+ */
+@Composable
+internal fun GarmentPiecesRow(
+    fields: Map<String, String>,
+    onToggle: (GarmentPiece, Boolean) -> Unit,
+) {
+    val present = GarmentPieces.present(fields)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+    ) {
+        Text(
+            "Pieces",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        GarmentPiece.entries.forEach { piece ->
+            val on = piece in present
+            FilterChip(
+                selected = on,
+                onClick = { onToggle(piece, !on) },
+                enabled = !on || present.size > 1,
+                label = { Text(piece.label) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            )
+        }
+    }
+}
