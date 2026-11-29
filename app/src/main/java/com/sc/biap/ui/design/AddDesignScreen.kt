@@ -1034,13 +1034,14 @@ private fun CustomFieldComposer(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DiscardChangesDialog(
+internal fun DiscardChangesDialog(
     onDiscard: () -> Unit,
-    onKeepEditing: () -> Unit
+    onKeepEditing: () -> Unit,
+    title: String = "Discard Design?",
 ) {
     AlertDialog(
         onDismissRequest = onKeepEditing,
-        title = { Text("Discard Design?") },
+        title = { Text(title) },
         text = {
             Text("You have unsaved changes that will be lost. Are you sure you want to discard them?")
         },

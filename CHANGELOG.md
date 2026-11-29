@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:10:49] - Session `b2843762` - "Discard changes?" before leaving a design edit
+
+> **In plain English:** If you change something while editing a design and press Back or the
+> close button, the app now asks "Discard changes?" instead of silently throwing your edit
+> away. If you changed nothing, it just closes as before.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Found in the device test (#13): Back / discard in design edit mode dropped edits with no warning.
+- **Specialist Personas Invoked:** Compose UI engineer (data-loss prevention).
+- **The Strategy:** Reuse Add design's existing discard dialog. Decide "changed?" at the moment of the press, by comparing the edit buffer to the saved design with the same trimming / blank-key filtering Save uses.
+
+### 2. Surgical Technical Modifications
+- `ui/design/DesignDetailScreen.kt`: `hasUnsavedEdits()` + `leaveEditMode`, shared by `BackHandler` and `EditingTopBar.onDiscard`; `Discard changes?` dialog.
+- `ui/design/AddDesignScreen.kt`: `DiscardChangesDialog` made `internal` with a `title` parameter (default unchanged).
+- Karigars the Business Hub adds automatically on entering edit mode count as untouched. That step only runs on the first entry per screen visit (pre-existing behaviour, left as is), so both lists are accepted.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `testDebugUnitTest`, `assembleDebug` pass.
+- **On the Pixel 9:** untouched edit, Back / X on first, second and third entry: no prompt. Stock 8 -> 89, Back: prompt; Keep Editing keeps 89; X: prompt; Discard: leaves edit, stock still 8. No crashes.
+- **Next Sprint Phase:** 1/2/3-piece designs; customer measurement cards (pending owner answers).
+
 ## [2026-11-29 10:48:55] - Session `b2843762` - On-device check of the final build (48c846a, 4000350)
 
 > **In plain English:** The last two changes were tried on the owner's phone. Prices read

@@ -291,7 +291,37 @@ fun DesignDetailScreen(
     // predictive back gesture keeps working and the catalogue peeks through under the
     // finger. Intercepting unconditionally is what turns predictive back back into a plain
     // button, which is the whole thing the platform is trying to stop apps doing.
-    BackHandler(enabled = isEditing) { isEditing = false }
+    // Leaving edit mode with changes asks first, from Back and from the discard button alike.
+    // Compared after the same trimming and blank-key filtering Save applies, so an untouched
+    // edit never prompts.
+    var confirmingDiscard by remember { mutableStateOf(false) }
+    // Evaluated when Back or discard is pressed, so it always sees the latest edit buffer.
+    fun hasUnsavedEdits(): Boolean {
+        val design = (state as? DesignDetailUiState.Success)?.design ?: return false
+        // The Hub may or may not have added its automatic karigars yet (it does so on the
+        // first entry only); either list counts as untouched.
+        val withImplied = design.karigars +
+            viewModel.impliedKarigars(editCustomFields, design.karigars)
+        return isEditing && (
+            editName.text.toString().trim() != design.name.trim() ||
+                editCategory.text.toString().trim() != design.category.trim() ||
+                editPhotos != design.photos ||
+                editSizes != design.sizeInventories ||
+                editCustomFields.filterKeys { it.isNotBlank() } != design.customFields ||
+                (editKarigars != design.karigars && editKarigars != withImplied)
+            )
+    }
+    val leaveEditMode = { if (hasUnsavedEdits()) confirmingDiscard = true else isEditing = false }
+
+    if (confirmingDiscard) {
+        DiscardChangesDialog(
+            title = "Discard changes?",
+            onDiscard = { confirmingDiscard = false; isEditing = false },
+            onKeepEditing = { confirmingDiscard = false },
+        )
+    }
+
+    BackHandler(enabled = isEditing, onBack = leaveEditMode)
 
     when (val uiState = state) {
         DesignDetailUiState.Loading -> {
@@ -348,7 +378,7 @@ fun DesignDetailScreen(
                         // saturated thing on the screen.
                         EditingTopBar(
                             canSave = editName.text.isNotBlank(),
-                            onDiscard = { isEditing = false },
+                            onDiscard = leaveEditMode,
                             onSave = {
                                 if (editName.text.isNotBlank()) {
                                     if (design.updatedAt != editBaseUpdatedAt) {
