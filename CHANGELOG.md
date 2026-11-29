@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:16:30] - Session `b2843762` - Unlock button: the real cause (finger movement), fixed
+
+> **In plain English:** The Unlock button still did nothing for the owner after the last fix.
+> The real cause: a finger always moves a tiny bit while touching, and the lock screen was
+> swallowing those tiny movements, which made the button cancel the tap. My earlier test used
+> perfectly still synthetic taps, so it passed while real fingers failed. Now fixed and tested
+> with finger-like taps. The catalogue behind the lock is also hidden from screen readers now.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner reported the Unlock button still dead after d00864c, which had been "verified" with `input tap`.
+- **Specialist Personas Invoked:** Compose input-handling engineer; QA engineer; accessibility/security reviewer.
+- **The Strategy:** Reproduce with what a finger actually sends: `input swipe` over 3-14 px (DOWN, MOVEs, UP) - reproduced instantly. Compose's tap detector cancels when it sees a movement consumed by anyone else in the Final pass; the cover consumed every change in its Main pass, so any real tap was cancelled. `input tap` has no MOVE, so it slipped through. The cover does not need to consume at all: being the topmost sibling with pointer input already stops events reaching the content beneath.
+
+### 2. Surgical Technical Modifications
+- `security/BiometricGate.kt`: cover's `pointerInput` only awaits events (no consumption); while locked the content is wrapped in `clearAndSetSemantics {}` so accessibility services cannot read or activate the hidden catalogue (the uiautomator dump showed every catalogue node through the cover).
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **On the Pixel 9 (finger-like input):** before the fix a 3 px tap did nothing; after it, three 3-7 px taps and one 14 px "thumb" tap each opened the fingerprint prompt. While locked the accessibility tree shows only the lock screen. Taps on the hidden "Add design" button and swipes over the hidden list did not leave the lock screen.
+- **Lesson recorded:** UI taps in verification must use `input swipe` with a few pixels of movement, never bare `input tap`.
+- **Pending owner check:** after unlocking, the catalogue should be on Portfolio, unscrolled (proves no touch leaked through).
+
 ## [2026-11-29 22:08:24] - Session `b2843762` - Unlock button verified on the phone
 
 > **In plain English:** The "Unlock" button on the "BIAP is locked" screen was tested on the

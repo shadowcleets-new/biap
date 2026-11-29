@@ -1,5 +1,6 @@
 package com.sc.biap.security
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.withResumed
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.biometric.BiometricPrompt
@@ -24,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -49,7 +49,15 @@ private val LockIconSize = 48.dp
 fun BiometricGate(content: @Composable () -> Unit) {
     val isLocked by AppLock.isLocked.collectAsStateWithLifecycle()
 
-    content()
+    // While locked, the catalogue underneath is hidden from accessibility services too -
+    // otherwise a screen reader could read out, or activate, what the cover hides.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (isLocked) Modifier.clearAndSetSemantics { } else Modifier)
+    ) {
+        content()
+    }
 
     if (isLocked) {
         LockCover()
@@ -123,18 +131,16 @@ private fun LockCover() {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            // An opaque background hides the app but does NOT stop input reaching it -
-            // taps, drags and scrolls would all still land on the catalogue underneath,
-            // which would make this a picture of a lock rather than a lock. Consume every
-            // pointer event so nothing below is reachable while locked.
+            // Being the topmost thing under the finger is what keeps touches off the
+            // catalogue: Compose delivers a touch to the topmost sibling that takes pointer
+            // input, never to the ones beneath. So this only has to TAKE input - it must not
+            // consume it. Consuming was the dead-button bug: a real finger always moves a few
+            // pixels, the cover consumed those moves, and the Unlock button cancels any tap
+            // whose movement was consumed by someone else. (A synthetic tap has no movement,
+            // which is why it passed testing.)
             .pointerInput(Unit) {
-                // Main pass, not Initial: Initial runs parent-first, so the cover was eating
-                // the Unlock button's own taps before the button ever saw them. Main runs
-                // child-first - the button handles its tap, then everything left is consumed.
                 awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
-                    }
+                    while (true) awaitPointerEvent()
                 }
             },
         contentAlignment = Alignment.Center
