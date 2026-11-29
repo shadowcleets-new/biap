@@ -30,6 +30,10 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.sc.biap.ui.components.PriceChoiceDialog
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
+import com.sc.biap.util.QrLabels
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
@@ -258,6 +262,28 @@ fun MainScreen(
             }
             AppLock.endTrustedFlow()
         }
+    }
+
+    // Google's scanner draws its own camera screen, so BIAP needs no camera permission here.
+    fun scanLabel() {
+        val scanner = GmsBarcodeScanning.getClient(
+            activityContext,
+            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
+        )
+        AppLock.beginTrustedFlow()
+        scanner.startScan()
+            .addOnCompleteListener { AppLock.endTrustedFlow() }
+            .addOnSuccessListener { code ->
+                val hit = QrLabels.parse(code.rawValue.orEmpty())
+                if (hit == null) {
+                    scope.launch { snackbarHostState.showSnackbar("That is not a BIAP label") }
+                } else {
+                    onItemClick(DesignDetail(hit.first, openSize = hit.second))
+                }
+            }
+            .addOnFailureListener {
+                scope.launch { snackbarHostState.showSnackbar("Scanner is not ready yet. Try again in a minute.") }
+            }
     }
 
     var exportingCatalogue by remember { mutableStateOf(false) }
@@ -739,6 +765,7 @@ fun MainScreen(
                             CatalogueSearchField(
                                 state = viewModel.searchField,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                onScan = { scanLabel() },
                             )
 
                             CatalogueMatchCount(

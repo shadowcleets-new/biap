@@ -167,6 +167,8 @@ dependencies {
   implementation(libs.credentials)
   implementation(libs.credentials.play.services.auth)
   implementation(libs.googleid)
+  implementation(libs.zxing.core)
+  implementation(libs.play.services.code.scanner)
 
   // Installs the shipped baseline profile at first run. Without it the profile is inert on
   // anything below API 31 and unreliable above it - the file would ship and do nothing.

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Button
@@ -165,16 +166,19 @@ fun CircleAction(
 fun CatalogueSearchField(
     state: TextFieldState,
     modifier: Modifier = Modifier,
+    /** When set, an empty field offers a QR scan in place of the clear button. */
+    onScan: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val hasText = state.text.isNotEmpty()
+    val hasTrailing = hasText || onScan != null
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(scheme.surfaceContainerHigh)
-            .padding(start = 20.dp, end = if (hasText) 4.dp else 20.dp),
+            .padding(start = 20.dp, end = if (hasTrailing) 4.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -204,6 +208,15 @@ fun CatalogueSearchField(
                 Icon(
                     Icons.Default.Close,
                     contentDescription = "Clear search",
+                    tint = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (!hasText && onScan != null) {
+            IconButton(onClick = onScan) {
+                Icon(
+                    Icons.Default.QrCodeScanner,
+                    contentDescription = "Scan a label",
                     tint = scheme.onSurfaceVariant,
                 )
             }

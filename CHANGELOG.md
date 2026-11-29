@@ -13,6 +13,30 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:48:16] - Session `b2843762` - QR labels and scanning
+
+> **In plain English:** "QR labels" on a design makes a printable A4 sheet (standard 21-per-page
+> stickers): one label for the design and one per size. The new scan icon in the Portfolio
+> search box reads a label: a size label opens that design with that size's stock sheet ready
+> to adjust; a design label opens the design.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Finding a design on the rack and changing its stock meant searching by name.
+- **Specialist Personas Invoked:** Android engineer; security reviewer (what a label reveals).
+- **The Strategy:** Codes hold only `biap://design/<id>[?size=]` (opaque id - no name, stock or price). ZXing core draws them; Google's Play-services code scanner reads them with its own camera UI, so BIAP needs no CAMERA permission. Scanning opens the existing size sheet via a new `openSize` nav field.
+
+### 2. Surgical Technical Modifications
+- `util/QrLabels.kt` (new): `payload`/`parse` (tested), `qrBitmap`, `sheetPdf` (L7160-style 3x7 layout).
+- `ui/main/CatalogueList.kt`: optional scan button in `CatalogueSearchField`. `ui/main/MainScreen.kt`: `scanLabel()`.
+- `NavigationKeys.kt`, `Navigation.kt`, `ui/design/DesignDetailScreen.kt`: `openSize` opens that size's sheet once; "QR labels" button beside Share.
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`: + `com.google.zxing:core` 3.5.4, `play-services-code-scanner` 16.1.0. `AndroidManifest.xml`: scanner module pre-download hint.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `QrLabelsTest` + full unit suite pass; on the emulator a label sheet was rendered and inspected, and a generated code decoded back with ZXing to the right design and size.
+- **Not yet verified:** scanning a printed label with the phone camera (phone session).
+- **Next Sprint Phase:** Home-screen widget.
+
 ## [2026-11-29 15:42:46] - Session `b2843762` - Catalogue PDF for buyers
 
 > **In plain English:** "Catalogue PDF" in the account menu makes an A4 lookbook of every

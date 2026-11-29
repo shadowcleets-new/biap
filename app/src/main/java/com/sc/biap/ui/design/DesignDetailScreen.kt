@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.input.maxLengthReject
 import com.sc.biap.data.GarmentPiece
 import com.sc.biap.ui.components.PriceChoiceDialog
 import com.sc.biap.util.DesignShare
+import com.sc.biap.util.QrLabels
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.filled.Share
 import com.sc.biap.data.GarmentPieces
@@ -127,6 +129,8 @@ fun DesignDetailScreen(
      */
     focusSize: String? = null,
     startEditing: Boolean = false,
+    /** A size whose stock sheet opens once the design has loaded (a scanned size label). */
+    openSize: String? = null,
     /** Opens another design, used to show a fresh duplicate. */
     onOpenDesign: (String) -> Unit = {},
     viewModel: DesignDetailViewModel = defaultDesignDetailViewModel(designId)
@@ -162,6 +166,15 @@ fun DesignDetailScreen(
     // fetched when the sheet opens rather than held for every size, because it is a database
     // read and only one sheet is ever open.
     var sheetSize by remember { mutableStateOf<SizeInventory?>(null) }
+    // Once only, so closing the sheet does not reopen it on the next recomposition.
+    var openedScannedSize by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        val design = (state as? DesignDetailUiState.Success)?.design ?: return@LaunchedEffect
+        if (openSize != null && !openedScannedSize) {
+            openedScannedSize = true
+            sheetSize = design.sizeInventories.firstOrNull { it.size.equals(openSize, ignoreCase = true) }
+        }
+    }
     var suggestedBatchNumber by remember { mutableStateOf(1) }
     var confirmingResetAll by remember { mutableStateOf(false) }
 
@@ -462,6 +475,12 @@ fun DesignDetailScreen(
                         editName = editName,
                         editCategory = editCategory,
                         onShare = { sharing = true },
+                        onLabels = {
+                            scope.launch {
+                                val sheet = QrLabels.sheetPdf(context, design)
+                                DesignShare.share(context, sheet, "application/pdf", title = "Print or share labels")
+                            }
+                        },
                     )
 
                     if (sharing) {
@@ -1614,6 +1633,7 @@ private fun TitleCategoryCard(
     editName: TextFieldState,
     editCategory: TextFieldState,
     onShare: () -> Unit = {},
+    onLabels: () -> Unit = {},
 ) {
 // Product Title & Category Card
 if (isEditing) {
@@ -1669,6 +1689,11 @@ if (isEditing) {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Share")
+            }
+            FilledTonalButton(onClick = onLabels, shapes = ButtonDefaults.shapes()) {
+                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("QR labels")
             }
         }
     }

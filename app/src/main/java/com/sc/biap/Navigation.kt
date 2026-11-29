@@ -203,6 +203,7 @@ fun MainNavigation() {
             designId = key.designId,
             focusSize = key.focusSize,
             startEditing = key.startEditing,
+            openSize = key.openSize,
             onBack = { backStack.removeLastOrNull() },
             onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) },
             modifier = Modifier.safeDrawingPadding()

@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
     val focusSize: String? = null,
     /** Opens straight into edit mode, used for a design just duplicated. */
     val startEditing: Boolean = false,
+    /** Opens that size's stock sheet on arrival, used when a size label is scanned. */
+    val openSize: String? = null,
 ) : NavKey
 /**
  * Picking pieces off the catalogue to make an order.
