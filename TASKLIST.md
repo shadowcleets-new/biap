@@ -33,7 +33,7 @@ This document tracks the implementation status of features, optimizations, archi
 ## 2. Data Model & Local Storage
 
 ### SQLite Room Database (Schema v11) & Encrypted Persistence
-- [x] Configure Room (`2.8.5`) with KSP (`2.3.12`) in `gradle/libs.versions.toml` and `app/build.gradle.kts`.
+- [x] Configure Room with KSP (`2.3.14`, decoupled from the Kotlin version) in `gradle/libs.versions.toml` and `app/build.gradle.kts`.
 - [x] Implement schema v11 (15 entities) with incremental migrations `v3 -> v11` (`AppDatabase.kt`, `Entities.kt`, `Converters.kt`), `DesignDao`, and SQLCipher encryption (`DatabaseKey.kt`).
 - [x] Implement per-identity SHA-256 database naming (`bi_database_<sha256_16B>.db`) with safe `.db`, `-wal`, `-shm`, `.db.bak`, and `biap_sync` stamp adoption from legacy MD5/guest databases (`DataRepository.kt`).
 - [x] Implement Last-Write-Wins (LWW) conflict resolution with deletion tombstones across designs, custom fields, profile, orders, batches, karigars, activities, and job work (`SyncMerger.kt`), plus FK-safe transactional `DesignDao.importData`.
@@ -78,7 +78,8 @@ This document tracks the implementation status of features, optimizations, archi
 - [x] Unit test suite expanded to **229 tests across 24 suites**: LWW merge & tombstones (`OrderMergeTest`, `ProfileMergeTest`, `SyncMergerArchiveTest`, `SyncMergerImageTest`, `JobWorkSyncMergeTest`), persistence/FK cascade & adoption (`SyncV9ToV11PersistenceTest`, `DatabaseAdoptionTest`), retention/cleanup (`DriveImageStoreRetentionTest`, `OrphanImageCleanupTest`), security (`SyncPassphraseTest`, `AccessLevelTest`), domain logic (`BatchLedgerTest`, `DemandTest`, `DesignPhotosTest`, `JobWorkTest`, `KarigarAssignmentTest`, `KarigarLinkTest`, `OrderEditTest`, `OrderedSizeLabelTest`, `AttributesTest`, `VoiceCommandTest`), and UI/VM helpers (`RupeeFormatTest`, `SyncStampTest`, `ColdStartLoadingTest`).
 - [x] Configure GitHub Actions `codeql.yml` (Kotlin build analysis + actions scan) and `dependabot.yml`.
 - [ ] Add instrumented tests (`app/src/androidTest/`) for real SQLCipher Room migrations (`v3 -> v11`), WAL recovery, and `ComposeTestRule` UI checks.
-- [ ] Run hardware verification on physical Pixel 9 once connected: live 25-design MD5 -> SHA-256 DB open (`03b1581`), real-mic voice-note record/playback (`380a908`), and full-screen `targetSdk 37` visual inset audit (`2fe0a72`).
+- [x] Hardware verification on physical Pixel 9 (2026-11-29, #13): existing 25-design SHA-256 DB opens after in-place upgrade, Credential Manager sign-in + Drive sync, Firestore roles, input rules, sheets, orders, app lock; edge-to-edge insets look right on every screen visited.
+- [ ] Real-mic voice-note record/playback (`380a908`) and email / phone-OTP sign-in end to end - need the owner present.
 
 ---
 
