@@ -278,7 +278,7 @@ private fun PersonalDetailsCard(
             modifier = Modifier.padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)
         ) {
-            Text("Your Details", style = MaterialTheme.typography.titleMediumStrong)
+            Text("Your details", style = MaterialTheme.typography.titleMediumStrong)
             Text(
                 "Filled in from your Google account where possible. Anything you change here wins.",
                 style = MaterialTheme.typography.bodySmall,

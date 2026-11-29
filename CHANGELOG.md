@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:49:34] - Session `b2843762` - Small fixes: stray copies, order search, wording (UX #7)
+
+> **In plain English:** Three tidy-ups. Leaving a fresh copy of a design without saving now asks
+> "Keep this copy?" (Delete copy / Keep) instead of leaving a stray "(copy)" behind. New order's
+> list jumps back to the top whenever the search changes. And labels now use normal sentence
+> capitals like the rest of the app, with a few made plainer - "Make Global Field" is now
+> "Use on every design", fields marked "(Global)" now say "(every design)".
+
+### 1. Intent, Roles, & Context
+- **The Problem:** UX review findings #7.
+- **Specialist Personas Invoked:** UX writer; Compose UI engineer.
+- **The Strategy:** Track a never-saved duplicate (`unsavedCopy`, from `startEditing`, cleared on any save or Keep); scroll New order to item 0 on every query change; sentence-case every ordinary phrase, keeping feature names (Team Access, Business Hub, Connect Drive).
+
+### 2. Surgical Technical Modifications
+- `ui/design/DesignDetailScreen.kt`: Keep-this-copy dialog; Back/discard route through it.
+- `ui/orders/NewOrderScreen.kt`: list state reset on query.
+- Wording in `AddDesignScreen.kt`, `DesignDetailScreen.kt`, `MainScreen.kt`, `ProfileScreen.kt`.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass. Phone check at the end of the batch.
+- **Next Sprint Phase:** UX #2 (adjustable low-stock level).
+
 ## [2026-11-29 22:48:05] - Session `b2843762` - Design actions in a labelled menu (UX #4)
 
 > **In plain English:** On a design, the top bar now shows Edit and a "â‹®" button. The â‹® menu

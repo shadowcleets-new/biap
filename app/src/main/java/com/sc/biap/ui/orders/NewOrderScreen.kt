@@ -1,5 +1,6 @@
 package com.sc.biap.ui.orders
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -209,7 +210,12 @@ fun NewOrderScreen(
             if (designs.isEmpty()) {
                 NothingToOrder(query = query, modifier = Modifier.weight(1f))
             } else {
+                // A new search starts at the top. Keyed items otherwise keep the old position,
+                // so clearing a search left the full list scrolled to wherever "Liril" was.
+                val listState = rememberLazyListState()
+                LaunchedEffect(query) { listState.scrollToItem(0) }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

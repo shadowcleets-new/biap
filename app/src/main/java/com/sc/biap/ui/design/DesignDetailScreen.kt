@@ -335,12 +335,48 @@ fun DesignDetailScreen(
                 (editKarigars != design.karigars && editKarigars != withImplied)
             )
     }
-    val leaveEditMode = { if (hasUnsavedEdits()) confirmingDiscard = true else isEditing = false }
+    // A duplicate is saved the moment it is made. Leaving it without ever saving an edit
+    // would leave a stray "(copy)" in the catalogue, so that exit asks first.
+    var unsavedCopy by rememberSaveable { mutableStateOf(startEditing) }
+    var askingKeepCopy by remember { mutableStateOf(false) }
+    val leaveEditMode = {
+        when {
+            hasUnsavedEdits() -> confirmingDiscard = true
+            unsavedCopy -> askingKeepCopy = true
+            else -> isEditing = false
+        }
+    }
+
+    if (askingKeepCopy) {
+        AlertDialog(
+            onDismissRequest = { askingKeepCopy = false },
+            title = { Text("Keep this copy?") },
+            text = { Text("You have not changed the copy yet. Delete it, or keep it to finish later.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askingKeepCopy = false
+                    viewModel.deleteDesign()
+                    onBack()
+                }) { Text("Delete copy", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askingKeepCopy = false
+                    unsavedCopy = false
+                    isEditing = false
+                }) { Text("Keep") }
+            },
+        )
+    }
 
     if (confirmingDiscard) {
         DiscardChangesDialog(
             title = "Discard changes?",
-            onDiscard = { confirmingDiscard = false; isEditing = false },
+            onDiscard = {
+                confirmingDiscard = false
+                // Discarding edits to a never-saved copy still leaves the copy; ask about it.
+                if (unsavedCopy) askingKeepCopy = true else isEditing = false
+            },
             onKeepEditing = { confirmingDiscard = false },
         )
     }
@@ -387,6 +423,7 @@ fun DesignDetailScreen(
                             karigars = editKarigars
                         ).withPhotos(editPhotos)
                         viewModel.updateDesign(updated)
+                        unsavedCopy = false
                         isEditing = false
                     }
                 )
@@ -420,6 +457,8 @@ fun DesignDetailScreen(
                                             // stays intact until the new bytes land.
                                         ).withPhotos(editPhotos)
                                         viewModel.updateDesign(updated)
+                                        unsavedCopy = false
+                        unsavedCopy = false
                                         isEditing = false
                                     }
                                 }
@@ -667,7 +706,7 @@ private fun ImageSourceSelectorDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Image Source", style = MaterialTheme.typography.titleLargeStrong) },
+        title = { Text("Select image source", style = MaterialTheme.typography.titleLargeStrong) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                 Button(
@@ -875,7 +914,7 @@ private fun SpecificationsCard(
                     var selectedScopeIndex by remember { mutableStateOf(0) }
                     val scopes = listOf("Top", "Bottom", "Dupatta", "General")
 
-                    Text("Add New Custom Field", style = MaterialTheme.typography.bodyMediumStrong)
+                    Text("Add a custom field", style = MaterialTheme.typography.bodyMediumStrong)
 
                     OutlinedTextField(
                         value = newKey,
@@ -885,7 +924,7 @@ private fun SpecificationsCard(
                         shape = AtelierShapes.CornerMedium
                     )
 
-                    Text("Apply Field To:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Add it to", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
@@ -925,7 +964,7 @@ private fun SpecificationsCard(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add")
                         Spacer(Modifier.width(AtelierSpacing.Micro))
-                        Text("Add Field")
+                        Text("Add field")
                     }
                 }
             }
@@ -1131,7 +1170,7 @@ private fun SizeStockPriceEditorCard(
                 }
                 AlertDialog(
                     onDismissRequest = { showCustomSizeDialog = false },
-                    title = { Text("Add Custom Size", style = MaterialTheme.typography.titleLargeStrong) },
+                    title = { Text("Add custom size", style = MaterialTheme.typography.titleLargeStrong) },
                     text = {
                         OutlinedTextField(
                             value = newSizeInput,
@@ -1554,7 +1593,7 @@ Card(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Assigned Karigars", style = MaterialTheme.typography.titleMediumStrong)
+            Text("Assigned karigars", style = MaterialTheme.typography.titleMediumStrong)
             IconButton(onClick = onManageKarigars) {
                 Icon(
                     Icons.Default.Edit,
@@ -1825,7 +1864,7 @@ private fun SaveConflictDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Design Changed During Edit") },
+        title = { Text("This design changed while you were editing") },
         text = { Text("This design was updated by a sync while you were editing. Save anyway and overwrite those changes?") },
         confirmButton = {
             TextButton(shapes = ButtonDefaults.shapes(), onClick = onOverwrite,

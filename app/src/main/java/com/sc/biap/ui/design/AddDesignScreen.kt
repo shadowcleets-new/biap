@@ -915,7 +915,7 @@ private fun AttributeFieldRow(
             OutlinedTextField(
                 value = value,
                 onValueChange = { if (it.length <= MAX_FIELD_VALUE_LENGTH) onValueChange(it) },
-                label = { Text(if (isGlobal) "$label (Global)" else label) },
+                label = { Text(if (isGlobal) "$label (every design)" else label) },
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focused = it.isFocused },
@@ -960,7 +960,7 @@ private fun CustomFieldComposer(
     var isGlobalToggle by remember { mutableStateOf(false) }
     var selectedScopeIndex by remember { mutableStateOf(0) }
 
-    Text("Add New Custom Field", style = MaterialTheme.typography.bodyMediumStrong)
+    Text("Add a custom field", style = MaterialTheme.typography.bodyMediumStrong)
 
     OutlinedTextField(
         value = newKey,
@@ -971,7 +971,7 @@ private fun CustomFieldComposer(
     )
 
     Text(
-        "Apply Field To:",
+        "Add it to",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -995,9 +995,9 @@ private fun CustomFieldComposer(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Text("Make Global Field", style = MaterialTheme.typography.bodyMedium)
+            Text("Use on every design", style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Appears on all products by default",
+                "Adds this field to every design, new and old",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1027,7 +1027,7 @@ private fun CustomFieldComposer(
         ) {
             Icon(Icons.Default.Add, contentDescription = "Add")
             Spacer(Modifier.width(AtelierSpacing.Micro))
-            Text("Add Field")
+            Text("Add field")
         }
     }
 }
@@ -1040,7 +1040,7 @@ private fun CustomFieldComposer(
 internal fun DiscardChangesDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,
-    title: String = "Discard Design?",
+    title: String = "Discard design?",
 ) {
     AlertDialog(
         onDismissRequest = onKeepEditing,
@@ -1058,7 +1058,7 @@ internal fun DiscardChangesDialog(
             }
         },
         dismissButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onKeepEditing) { Text("Keep Editing") }
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = onKeepEditing) { Text("Keep editing") }
         }
     )
 }
@@ -1073,7 +1073,7 @@ private fun PhotoSourceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Image Source", style = MaterialTheme.typography.titleLargeStrong) },
+        title = { Text("Select image source", style = MaterialTheme.typography.titleLargeStrong) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                 Button(
@@ -1156,7 +1156,7 @@ private fun CustomSizeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Custom Size", style = MaterialTheme.typography.titleLargeStrong) },
+        title = { Text("Add custom size", style = MaterialTheme.typography.titleLargeStrong) },
         text = {
             OutlinedTextField(
                 value = newSizeInput,

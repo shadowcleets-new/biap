@@ -499,7 +499,7 @@ fun MainScreen(
                     },
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Text("Discard Guest Data")
+                    Text("Discard guest data")
                 }
             },
             shape = AtelierShapes.CornerLarge,
@@ -511,7 +511,7 @@ fun MainScreen(
     if (showDiscardConfirm) {
         AlertDialog(
             onDismissRequest = { showDiscardConfirm = false },
-            title = { Text("Delete Offline Designs?", style = MaterialTheme.typography.titleMediumStrong) },
+            title = { Text("Delete offline designs?", style = MaterialTheme.typography.titleMediumStrong) },
             text = { Text("This permanently deletes the designs created in the offline guest workspace. This cannot be undone.", style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton(
@@ -715,7 +715,7 @@ fun MainScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Sign Out") },
+                                    text = { Text("Sign out") },
                                     onClick = {
                                         showMenu = false
                                         viewModel.signOut {}
