@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Archive
@@ -173,6 +174,7 @@ fun ReadingTopBar(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     onResetStock: () -> Unit = {},
+    onDuplicate: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -213,6 +215,7 @@ fun ReadingTopBar(
             // owner does deliberately and often enough to look for, and it confirms before
             // doing anything, so a mis-tap costs a dialog rather than the stock.
             CircleButton(Icons.Default.RestartAlt, "Reset all stock", onResetStock)
+            CircleButton(Icons.Default.ContentCopy, "Duplicate as a new colour", onDuplicate)
             CircleButton(Icons.Default.Edit, "Edit design", onEdit)
             CircleButton(Icons.Default.Archive, "Archive", onArchive)
         }

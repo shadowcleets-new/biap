@@ -15,6 +15,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class DesignDetail(
     val designId: String,
     val focusSize: String? = null,
+    /** Opens straight into edit mode, used for a design just duplicated. */
+    val startEditing: Boolean = false,
 ) : NavKey
 /**
  * Picking pieces off the catalogue to make an order.

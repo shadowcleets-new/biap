@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:33:28] - Session `b2843762` - Duplicate a design as a new colour
+
+> **In plain English:** A new copy button on a design makes "<name> (copy)" with the same
+> category, details, karigars, sizes and prices, but zero stock and no photos, and opens it
+> ready to edit, so a new colour takes seconds instead of re-typing everything.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Starting a colour variant meant re-entering every attribute and price.
+- **Specialist Personas Invoked:** Compose UI engineer; product designer.
+- **The Strategy:** Pure `Design.asVariant()` (tested), saved through the normal `addOrUpdateDesign`, then opened via the existing `DesignDetail` key with a new `startEditing` flag.
+
+### 2. Surgical Technical Modifications
+- `data/Design.kt`: `asVariant(newId, now)`.
+- `ui/design/DesignDetailViewModel.kt`: `duplicate()`.
+- `ui/design/DetailPieces.kt`: "Duplicate as a new colour" circle button in the reading bar.
+- `ui/design/DesignDetailScreen.kt`, `NavigationKeys.kt`, `Navigation.kt`: `startEditing`, `onOpenDesign`.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `DesignVariantTest` + full unit suite pass.
+- **Next Sprint Phase:** Share a design as a WhatsApp card.
+
 ## [2026-11-29 15:28:26] - Session `b2843762` - Secrets moved off the deprecated EncryptedSharedPreferences
 
 > **In plain English:** The phone's secret keys (the one that unlocks the catalogue on the

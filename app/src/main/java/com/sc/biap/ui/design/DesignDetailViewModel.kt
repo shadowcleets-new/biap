@@ -207,6 +207,14 @@ class DesignDetailViewModel(
     // #endregion
 
     /** Retire the design, or bring it back. The ordinary alternative to deleting it. */
+    /** Saves a stock-less copy of this design for a new colour and returns its id. */
+    fun duplicate(): String? {
+        val design = (uiState.value as? DesignDetailUiState.Success)?.design ?: return null
+        val copy = design.asVariant(java.util.UUID.randomUUID().toString())
+        repository.addOrUpdateDesign(copy)
+        return copy.id
+    }
+
     fun setArchived(archived: Boolean) {
         repository.setDesignArchived(designId, archived)
     }

@@ -122,13 +122,16 @@ fun DesignDetailScreen(
      * showing the same thing.
      */
     focusSize: String? = null,
+    startEditing: Boolean = false,
+    /** Opens another design, used to show a fresh duplicate. */
+    onOpenDesign: (String) -> Unit = {},
     viewModel: DesignDetailViewModel = defaultDesignDetailViewModel(designId)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(startEditing) }
 
     // Edit states
     val editName = rememberTextFieldState()
@@ -412,6 +415,7 @@ fun DesignDetailScreen(
                             onRestore = { viewModel.setArchived(false) },
                             onDelete = { showDeleteDialog = true },
                             onResetStock = { confirmingResetAll = true },
+                            onDuplicate = { viewModel.duplicate()?.let(onOpenDesign) },
                         )
                     }
                 },

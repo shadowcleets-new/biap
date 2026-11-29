@@ -101,6 +101,21 @@ data class Design(
      * a genuinely newer cover uploaded elsewhere - the exact trap `imageUpdatedAt` exists to
      * avoid.
      */
+    /**
+     * A new design to start another colour of this one: same category, attributes, karigars,
+     * sizes and prices; no stock, no photos, nothing archived. Photos stay behind because a
+     * new colour needs its own, and sharing storage keys would tie the two designs' images.
+     */
+    fun asVariant(newId: String, now: Long = System.currentTimeMillis()): Design = Design(
+        id = newId,
+        name = "$name (copy)",
+        category = category,
+        sizeInventories = sizeInventories.map { it.copy(stock = 0) },
+        customFields = customFields,
+        karigars = karigars,
+        updatedAt = now,
+    )
+
     fun withPhotos(photos: List<DesignPhoto>, now: Long = System.currentTimeMillis()): Design {
         val kept = photos.filterNot { it.isEmpty }.take(MAX_PHOTOS)
         val cover = kept.firstOrNull()
