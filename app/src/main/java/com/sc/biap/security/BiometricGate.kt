@@ -1,5 +1,7 @@
 package com.sc.biap.security
 
+import androidx.lifecycle.withResumed
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -107,8 +109,15 @@ private fun LockCover() {
         )
     }
 
-    // Prompt as soon as the cover appears, so the common case is a single glance.
-    LaunchedEffect(Unit) { showPrompt() }
+    // Prompt as soon as the cover appears, so the common case is a single glance - but only
+    // once the screen is actually in front. The cover is often composed while the app is
+    // going to the background; a prompt requested then never appears, and `prompting` used to
+    // stay true, so every later tap on Unlock was ignored.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(Unit) {
+        lifecycle.withResumed { }
+        showPrompt()
+    }
 
     Box(
         modifier = Modifier
@@ -119,9 +128,12 @@ private fun LockCover() {
             // which would make this a picture of a lock rather than a lock. Consume every
             // pointer event so nothing below is reachable while locked.
             .pointerInput(Unit) {
+                // Main pass, not Initial: Initial runs parent-first, so the cover was eating
+                // the Unlock button's own taps before the button ever saw them. Main runs
+                // child-first - the button handles its tap, then everything left is consumed.
                 awaitPointerEventScope {
                     while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
                     }
                 }
             },
@@ -145,7 +157,9 @@ private fun LockCover() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Button(onClick = showPrompt) { Text("Unlock") }
+            // A tap here means no prompt is on screen (it would be covering this button), so
+            // any stale "already prompting" state is cleared rather than trusted.
+            Button(onClick = { prompting = false; showPrompt() }) { Text("Unlock") }
         }
     }
 }

@@ -47,15 +47,15 @@ object CataloguePdf {
             .sortedBy { it.name.lowercase() }
 
     /** Writes the catalogue and returns the file, ready to share. */
-    suspend fun build(context: Context, designs: List<Design>, withPrices: Boolean): File =
+    suspend fun build(context: Context, designs: List<Design>, options: ShareOptions): File =
         withContext(Dispatchers.IO) {
             val doc = PdfDocument()
             try {
                 var pageNo = 1
-                doc.page(pageNo++) { coverPage(it, designs.size, withPrices) }
+                doc.page(pageNo++) { coverPage(it, designs.size, options.prices) }
                 designs.chunked(PER_PAGE).forEach { chunk ->
                     doc.page(pageNo++) { canvas ->
-                        chunk.forEachIndexed { i, design -> cell(context, canvas, i, design, withPrices) }
+                        chunk.forEachIndexed { i, design -> cell(context, canvas, i, design, options) }
                     }
                 }
                 DesignShare.shareDir(context).resolve("catalogue.pdf").also { out ->
@@ -85,7 +85,7 @@ object CataloguePdf {
     }
 
     /** One design in a 2 x 2 grid. Index 0..3, left to right then down. */
-    private suspend fun cell(context: Context, c: Canvas, index: Int, d: Design, withPrices: Boolean) {
+    private suspend fun cell(context: Context, c: Canvas, index: Int, d: Design, options: ShareOptions) {
         val cellW = (PAGE_W - 2 * MARGIN - GAP) / 2
         val cellH = (PAGE_H - 2 * MARGIN - GAP) / 2
         val left = MARGIN + (index % 2) * (cellW + GAP)
@@ -129,8 +129,8 @@ object CataloguePdf {
         y += 16f
         c.drawText(d.category.uppercase(), left, y, meta)
         y += 20f
-        c.drawText(DesignShare.ellipsize(DesignShare.sizesInStock(d), body, cellW), left, y, body)
-        if (withPrices) {
+        c.drawText(DesignShare.ellipsize(DesignShare.sizesInStock(d, options.stockCounts), body, cellW), left, y, body)
+        if (options.prices) {
             DesignShare.priceRange(d)?.let { y += 18f; c.drawText(it, left, y, Paint(body).apply { typeface = Typeface.DEFAULT_BOLD }) }
         }
     }

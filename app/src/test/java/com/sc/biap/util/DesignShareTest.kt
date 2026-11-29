@@ -25,15 +25,23 @@ class DesignShareTest {
         assertNull(DesignShare.priceRange(design.copy(sizeInventories = listOf(SizeInventory("L", 3, 0)))))
     }
 
+    @Test fun stockCountsCanBeLeftOut() {
+        assertEquals("L · XL · 3XL", DesignShare.sizesInStock(design, withCounts = false))
+        assertEquals(
+            "Liril Yellow\nSizes: L · XL · 3XL\nPrice: ₹1,150 – ₹1,225",
+            DesignShare.caption(design, ShareOptions(prices = true, stockCounts = false)),
+        )
+    }
+
     @Test fun captionHonoursThePriceChoice() {
-        assertEquals("Liril Yellow\nSizes: L 8 · XL 6 · 3XL 4", DesignShare.caption(design, withPrices = false))
+        assertEquals("Liril Yellow\nSizes: L 8 · XL 6 · 3XL 4", DesignShare.caption(design, ShareOptions(prices = false, stockCounts = true)))
         assertEquals(
             "Liril Yellow\nSizes: L 8 · XL 6 · 3XL 4\nPrice: ₹1,150 – ₹1,225",
-            DesignShare.caption(design, withPrices = true),
+            DesignShare.caption(design, ShareOptions(prices = true, stockCounts = true)),
         )
         assertEquals(
             "Liril Yellow\nSizes: Currently out of stock",
-            DesignShare.caption(design.copy(sizeInventories = emptyList()), withPrices = true),
+            DesignShare.caption(design.copy(sizeInventories = emptyList()), ShareOptions()),
         )
     }
 }

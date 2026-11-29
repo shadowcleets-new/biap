@@ -35,15 +35,18 @@ import kotlinx.coroutines.withContext
 import java.io.File
 // #endregion
 
+/** What a buyer is shown. Stock counts are internal by default; sizes still show. */
+data class ShareOptions(val prices: Boolean = true, val stockCounts: Boolean = false)
+
 object DesignShare {
 
     // #region Pure text rules
     /** "L 8 · XL 6 · 3XL 4" - only sizes with stock, smallest first. Empty when nothing is in stock. */
-    fun sizesInStock(design: Design): String =
+    fun sizesInStock(design: Design, withCounts: Boolean = true): String =
         design.sizeInventories
             .filter { it.stock > 0 }
             .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-            .joinToString(" · ") { "${it.size} ${it.stock}" }
+            .joinToString(" · ") { if (withCounts) "${it.size} ${it.stock}" else it.size }
 
     /** "₹1,150" or "₹1,150 – ₹1,275", over sizes in stock; null when none is priced. */
     fun priceRange(design: Design): String? {
@@ -55,10 +58,10 @@ object DesignShare {
     }
 
     /** The message that travels with the card, so it still reads if the image is not opened. */
-    fun caption(design: Design, withPrices: Boolean): String = buildList {
+    fun caption(design: Design, options: ShareOptions): String = buildList {
         add(design.name)
-        sizesInStock(design).ifBlank { "Currently out of stock" }.let { add("Sizes: $it") }
-        if (withPrices) priceRange(design)?.let { add("Price: $it") }
+        sizesInStock(design, options.stockCounts).ifBlank { "Currently out of stock" }.let { add("Sizes: $it") }
+        if (options.prices) priceRange(design)?.let { add("Price: $it") }
     }.joinToString("\n")
     // #endregion
 
@@ -86,7 +89,7 @@ object DesignShare {
     }.getOrNull()
 
     /** 1080 × 1350 (WhatsApp's 4:5): photo on top, name, sizes and optional price below. */
-    fun renderCard(design: Design, photo: Bitmap?, withPrices: Boolean): Bitmap {
+    fun renderCard(design: Design, photo: Bitmap?, options: ShareOptions): Bitmap {
         val w = 1080
         val h = 1350
         val photoH = 960
@@ -119,10 +122,10 @@ object DesignShare {
         y += 56f
         c.drawText(design.category.uppercase(), pad, y, meta)
         y += 104f
-        c.drawText("IN STOCK", pad, y, meta)
+        c.drawText(if (options.stockCounts) "IN STOCK" else "AVAILABLE SIZES", pad, y, meta)
         y += 64f
-        c.drawText(ellipsize(sizesInStock(design).ifBlank { "Currently out of stock" }, body, w - 2 * pad), pad, y, body)
-        if (withPrices) {
+        c.drawText(ellipsize(sizesInStock(design, options.stockCounts).ifBlank { "Currently out of stock" }, body, w - 2 * pad), pad, y, body)
+        if (options.prices) {
             priceRange(design)?.let { price ->
                 val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1F.toInt() }
                 val text = Paint(body).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
@@ -143,10 +146,10 @@ object DesignShare {
     }
 
     /** Writes the card for [design] and returns the file, ready to share. */
-    suspend fun cardFile(context: Context, design: Design, withPrices: Boolean): File =
+    suspend fun cardFile(context: Context, design: Design, options: ShareOptions): File =
         withContext(Dispatchers.IO) {
             val photo = coverFile(context, design)?.let { decode(it, 1080) }
-            val card = renderCard(design, photo, withPrices)
+            val card = renderCard(design, photo, options)
             shareDir(context).resolve("design-card.png").also { out ->
                 out.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }

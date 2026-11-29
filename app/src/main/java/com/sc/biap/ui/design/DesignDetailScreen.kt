@@ -17,7 +17,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthReject
 import com.sc.biap.data.GarmentPiece
-import com.sc.biap.ui.components.PriceChoiceDialog
+import com.sc.biap.ui.components.ShareOptionsDialog
 import com.sc.biap.util.DesignShare
 import com.sc.biap.util.QrLabels
 import androidx.compose.material.icons.filled.QrCode2
@@ -485,16 +485,16 @@ fun DesignDetailScreen(
                     )
 
                     if (sharing) {
-                        PriceChoiceDialog(
+                        ShareOptionsDialog(
                             title = "Share ${design.name}",
                             onDismiss = { sharing = false },
-                            onChoose = { withPrices ->
+                            onShare = { options ->
                                 sharing = false
                                 scope.launch {
-                                    val card = DesignShare.cardFile(context, design, withPrices)
+                                    val card = DesignShare.cardFile(context, design, options)
                                     DesignShare.share(
                                         context, card, "image/png",
-                                        text = DesignShare.caption(design, withPrices),
+                                        text = DesignShare.caption(design, options),
                                         title = "Share design",
                                     )
                                 }

@@ -13,6 +13,33 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:05:38] - Session `b2843762` - Share without stock counts; lock screen Unlock button fixed
+
+> **In plain English:** Sharing a catalogue PDF or a design card now asks two things -
+> Prices on/off and Stock counts on/off (off by default, and it remembers your choice). With
+> stock counts off, buyers see which sizes are available ("L Â· XL Â· 3XL") but not how many.
+> Separately, the "Unlock" button on the "BIAP is locked" screen did nothing; it now opens
+> the fingerprint prompt every time.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** (1) Catalogue and card exposed internal stock counts to clients. (2) The lock screen's Unlock button was dead.
+- **Specialist Personas Invoked:** Compose input-handling engineer; security reviewer; product designer.
+- **The Strategy:** (1) One `ShareOptions(prices, stockCounts)` threaded through card, caption and PDF; one dialog for both shares. (2) The lock cover consumed every pointer event in `PointerEventPass.Initial`, which runs parent-first, so the Unlock button never saw its taps; consumption moved to `Main` (child-first). Also: a stale "already prompting" flag (set when the automatic prompt was requested while the app was not in front) blocked later prompts - the button now clears it, and the automatic prompt waits for RESUMED.
+
+### 2. Surgical Technical Modifications
+- `util/DesignShare.kt`: `ShareOptions`; `sizesInStock(withCounts)`; card header "AVAILABLE SIZES" when counts are off.
+- `util/CataloguePdf.kt`: takes `ShareOptions`.
+- `ui/components/ShareOptionsDialog.kt` (replaces `PriceChoiceDialog.kt`): two remembered switches (prefs `biap_share`).
+- `ui/main/MainScreen.kt`, `ui/design/DesignDetailScreen.kt`: use the dialog.
+- `security/BiometricGate.kt`: Main-pass consumption, `withResumed` before the auto-prompt, button resets `prompting`.
+- `test/.../DesignShareTest.kt`: stock-off cases.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** full unit suite pass. On the Pixel 9: share dialog shows both switches (Prices on, Stock counts off by default); catalogue PDF with counts off lists sizes without quantities, prices kept, 9.2 MB. Lock: cold start shows the prompt; the system log showed successful authentication (the owner unlocked) - the lock never opened without it.
+- **Not verified by me:** tapping Unlock after cancelling the prompt (the owner's fingerprint unlocked each attempt first) - left for the owner to confirm.
+- **Next Sprint Phase:** Owner confirms Unlock; re-adds the two lost photos.
+
 ## [2026-11-29 20:33:53] - Session `b2843762` - Missing design photos: root cause found and fixed
 
 > **In plain English:** Two designs ("Orange cream blue bouta neck work" and "Liril green

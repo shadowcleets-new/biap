@@ -27,7 +27,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.sc.biap.ui.components.PriceChoiceDialog
+import com.sc.biap.ui.components.ShareOptionsDialog
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
 import com.sc.biap.util.QrLabels
@@ -305,10 +305,10 @@ fun MainScreen(
     var exportingCatalogue by remember { mutableStateOf(false) }
     if (exportingCatalogue) {
         val all = (state as? MainScreenUiState.Success)?.data?.designs.orEmpty()
-        PriceChoiceDialog(
+        ShareOptionsDialog(
             title = "Catalogue PDF",
             onDismiss = { exportingCatalogue = false },
-            onChoose = { withPrices ->
+            onShare = { options ->
                 exportingCatalogue = false
                 scope.launch {
                     val designs = CataloguePdf.designsFor(all)
@@ -318,7 +318,7 @@ fun MainScreen(
                     }
                     // Photos may need fetching from Drive, so say something is happening.
                     val note = launch { snackbarHostState.showSnackbar("Preparing catalogue of ${designs.size} designs…") }
-                    val pdf = CataloguePdf.build(activityContext, designs, withPrices)
+                    val pdf = CataloguePdf.build(activityContext, designs, options)
                     note.cancel()
                     DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
                 }
