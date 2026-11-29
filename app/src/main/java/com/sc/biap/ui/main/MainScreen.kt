@@ -24,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import kotlinx.coroutines.launch
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
@@ -212,26 +214,46 @@ fun MainScreen(
         }
     }
 
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
+    // Credential Manager draws its account sheet over an Activity, so not the app context.
+    val activityContext = LocalContext.current
+
+    // Google's Drive consent screen, from "Connect Drive" or a later re-approval (BUG-14).
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         AppLock.endTrustedFlow()
+        authManager.clearPendingAuthIntent()
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val task = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            try {
-                val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
-                authManager.handleSignInResult(account)
-                viewModel.syncWithGoogleDrive()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                scope.launch {
-                    snackbarHostState.showSnackbar("Google Sign-In failed: ${e.localizedMessage ?: "Unknown error"}")
-                }
-            }
+            viewModel.syncWithGoogleDrive()
         } else {
-            scope.launch {
-                snackbarHostState.showSnackbar("Google Sign-In cancelled or failed")
+            scope.launch { snackbarHostState.showSnackbar("Drive access was not approved") }
+        }
+    }
+
+    fun launchDriveConsent(intent: android.app.PendingIntent) {
+        driveConsentLauncher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
+    }
+
+    fun connectDrive() {
+        scope.launch {
+            AppLock.beginTrustedFlow()
+            try {
+                authManager.signInWithGoogle(activityContext)
+                val pending = authManager.authorize()?.takeIf { it.hasResolution() }?.pendingIntent
+                if (pending != null) {
+                    launchDriveConsent(pending)   // the launcher ends the trusted flow
+                    return@launch
+                }
+                viewModel.syncWithGoogleDrive()
+            } catch (e: GetCredentialCancellationException) {
+                snackbarHostState.showSnackbar("Google Sign-In cancelled")
+            } catch (e: com.sc.biap.util.NoGoogleAccountException) {
+                snackbarHostState.showSnackbar(e.message.orEmpty())
+            } catch (e: Exception) {
+                android.util.Log.w("MainScreen", "Connect Drive failed", e)
+                snackbarHostState.showSnackbar("Google Sign-In failed: ${e.localizedMessage ?: "Unknown error"}")
             }
+            AppLock.endTrustedFlow()
         }
     }
 
@@ -323,13 +345,6 @@ fun MainScreen(
 
     // BUG-14: surface Google's interactive re-approval instead of silently retrying forever.
     val pendingAuthIntent by authManager.pendingAuthIntent.collectAsStateWithLifecycle()
-    val reauthLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { _ ->
-        AppLock.endTrustedFlow()
-        authManager.clearPendingAuthIntent()
-        viewModel.syncWithGoogleDrive()
-    }
     LaunchedEffect(pendingAuthIntent) {
         val intent = pendingAuthIntent
         if (intent != null) {
@@ -340,7 +355,7 @@ fun MainScreen(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 AppLock.beginTrustedFlow()
-                reauthLauncher.launch(intent)
+                launchDriveConsent(intent)
             }
         }
     }
@@ -548,10 +563,7 @@ fun MainScreen(
                         // too, not only once a Google account exists.
                         Button(
                             shapes = ButtonDefaults.shapes(shape = CircleShape),
-                            onClick = {
-                                AppLock.beginTrustedFlow()
-                                googleSignInLauncher.launch(authManager.getSignInIntent())
-                            },
+                            onClick = { connectDrive() },
 
                             contentPadding = PaddingValues(horizontal = AtelierSpacing.Cozy, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(

@@ -1,11 +1,16 @@
 package com.sc.biap
 
+import android.util.Log
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.util.NoGoogleAccountException
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.os.Bundle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
@@ -27,10 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.ApiException
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
@@ -70,7 +71,6 @@ private const val STALLED_REQUEST_MS = 90_000L
 // fragment manager, and there is no supported way to show it from a bare ComponentActivity.
 class MainActivity : FragmentActivity() {
     private lateinit var auth: FirebaseAuth
-    private lateinit var googleSignInClient: GoogleSignInClient
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,13 +92,6 @@ class MainActivity : FragmentActivity() {
 
         auth = Firebase.auth
 
-        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken(getString(R.string.default_web_client_id))
-            .requestEmail()
-            .build()
-
-        googleSignInClient = GoogleSignIn.getClient(this, gso)
-
         setContent {
             BiapTheme {
                 Surface(
@@ -108,7 +101,6 @@ class MainActivity : FragmentActivity() {
                     BiometricGate {
                         BiapApp(
                             auth = auth,
-                            googleSignInClient = googleSignInClient,
                             activity = this
                         )
                     }
@@ -121,7 +113,6 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun BiapApp(
     auth: FirebaseAuth,
-    googleSignInClient: GoogleSignInClient,
     activity: Activity
 ) {
     var currentUser by remember { mutableStateOf(auth.currentUser) }
@@ -141,7 +132,6 @@ fun BiapApp(
     } else {
         AuthNavigationScreen(
             auth = auth,
-            googleSignInClient = googleSignInClient,
             activity = activity
         )
     }
@@ -150,7 +140,6 @@ fun BiapApp(
 @Composable
 fun AuthNavigationScreen(
     auth: FirebaseAuth,
-    googleSignInClient: GoogleSignInClient,
     activity: Activity
 ) {
     var authMethod by remember { mutableStateOf<String?>(null) }
@@ -166,7 +155,6 @@ fun AuthNavigationScreen(
             onBack = { authMethod = null }
         )
         "google" -> GoogleSignInScreen(
-            googleSignInClient = googleSignInClient,
             auth = auth,
             onBack = { authMethod = null }
         )
@@ -575,37 +563,42 @@ fun PhoneAuthScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GoogleSignInScreen(
-    googleSignInClient: GoogleSignInClient,
     auth: FirebaseAuth,
     onBack: () -> Unit
 ) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    val activityContext = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
+    // The same AuthManager Drive sync reads, so this Google account backs up without a
+    // second picker. Drive consent itself is asked for on the first sync.
+    fun signIn() {
+        isLoading = true
+        errorMessage = ""
+        scope.launch {
+            AppLock.beginTrustedFlow()
             try {
-                val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                val account = task.getResult(ApiException::class.java)
-
-                if (account?.idToken != null) {
-                    isLoading = true
-                    val credential = GoogleAuthProvider.getCredential(account.idToken, null)
-                    AccountLinker.signInOrLink(auth, credential) { error ->
-                        errorMessage = error ?: ""
-                        if (error != null) isLoading = false
-                    }
-                } else {
-                    errorMessage = "Sign in failed"
+                val authManager = DefaultDataRepository.getInstance(activityContext).authManager
+                val result = authManager.signInWithGoogle(activityContext)
+                val credential = GoogleAuthProvider.getCredential(result.idToken, null)
+                AccountLinker.signInOrLink(auth, credential) { error ->
+                    errorMessage = error ?: ""
+                    if (error != null) isLoading = false
                 }
-            } catch (e: ApiException) {
+            } catch (e: GetCredentialCancellationException) {
                 errorMessage = "Sign in cancelled"
                 isLoading = false
+            } catch (e: NoGoogleAccountException) {
+                errorMessage = e.message.orEmpty()
+                isLoading = false
+            } catch (e: Exception) {
+                Log.w("GoogleSignInScreen", "Google sign-in failed", e)
+                errorMessage = "Sign in failed"
+                isLoading = false
+            } finally {
+                AppLock.endTrustedFlow()
             }
-        } else {
-            isLoading = false
         }
     }
 
@@ -615,13 +608,7 @@ fun GoogleSignInScreen(
             loadingLabel = "Opening...",
             isLoading = isLoading,
             enabled = true,
-            onClick = {
-                isLoading = true
-                errorMessage = ""
-                val signInIntent = googleSignInClient.signInIntent
-                AppLock.beginTrustedFlow()
-                googleSignInLauncher.launch(signInIntent)
-            }
+            onClick = { signIn() }
         )
 
         Spacer(modifier = Modifier.height(12.dp))

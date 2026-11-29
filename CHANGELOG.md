@@ -13,6 +13,32 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 09:17:53] - Session `b2843762` - Google Sign-In moved to Credential Manager (issue #15)
+
+> **In plain English:** "Continue with Google" and "Connect Drive" now use Android's current
+> Google sign-in sheet instead of the old one Google has retired. Drive backup works as before.
+> Anyone already connected to Drive will need to tap "Connect Drive" once more after updating.
+> A phone with no Google account now says so, instead of failing silently.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The legacy `GoogleSignIn` API is deprecated and deleted in play-services-auth 22.x, which pinned the app on 21.6.0.
+- **Specialist Personas Invoked:** Android identity / security engineer; Compose UI engineer.
+- **The Strategy:** Credential Manager (`GetSignInWithGoogleOption`) picks the account and gives Firebase its ID token; `AuthorizationClient` grants the `drive.appdata` token for that remembered account. The re-approval snackbar (BUG-14) now launches the `PendingIntent` that `AuthorizationClient` returns.
+
+### 2. Surgical Technical Modifications
+- `util/AuthManager.kt`: rewritten. `DriveAccount(email, displayName, photoUrl)` persisted in private prefs `drive_account`; `signInWithGoogle()`, `authorize()`, silent `getAccessToken()`, `signOut()` clears Credential Manager state. `NoGoogleAccountException` for a phone with no account.
+- `MainActivity.kt`: `GoogleSignInClient` removed; `GoogleSignInScreen` signs in through the shared `AuthManager` and links via `AccountLinker`.
+- `ui/main/MainScreen.kt`: "Connect Drive" = sign in + authorize + consent via `StartIntentSenderForResult`; the re-approval snackbar reuses the same launcher.
+- `data/DataRepository.kt`, `util/DriveSyncWorker.kt`: the sync guard compares the Google account email instead of the legacy account id.
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`: + `androidx.credentials` 1.6.0 (+ play-services-auth bridge), `googleid` 1.2.1; play-services-auth 21.6.0 -> 22.0.0.
+- `.github/dependabot.yml`: removed the play-services-auth 22.x ignore.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None to Room or Drive. The old GoogleSignIn session is not carried over, so Drive must be reconnected once.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `testDebugUnitTest`, `assembleDebug`, `assembleRelease` (R8) pass; `lintDebug` 0 errors (the `CredentialManagerMisuse` warning was fixed).
+- **Resulting App State:** Not yet exercised on a device; needs a real Google sign-in and Drive sync (folded into #13).
+- **Next Sprint Phase:** #17 (owner restricts the Firebase API key), then #13 device test.
+
 ## [2026-11-28 21:37:20] - Session `b2843762` - AutoMirrored icons (issue #16)
 
 > **In plain English:** The back arrow, help, receipt and undo icons now use versions that

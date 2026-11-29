@@ -91,20 +91,6 @@ updates:
           - "minor"
           - "patch"
 
-    ignore:
-      # DO NOT TAKE 22.x. It is not a normal major bump: GoogleSignIn, GoogleSignInAccount,
-      # GoogleSignInOptions and GoogleSignInStatusCodes are deleted from the artifact
-      # outright, and this app's sign-in and its Drive token are built on exactly those.
-      # Moving means porting to Credential Manager and AuthorizationClient first, which is
-      # a piece of work and not a dependency bump. 21.6.0 is the last release that still
-      # ships the API in use.
-      #
-      # This is ignored rather than left to review because the pull request would look
-      # entirely ordinary, and the breakage is at runtime on the sign-in screen rather than
-      # at compile time.
-      - dependency-name: "com.google.android.gms:play-services-auth"
-        update-types:
-          - "version-update:semver-major"
 
   # Workflow actions are pinned to commit SHAs, so they never move on their own.
   # This keeps those pins current, grouped into one pull request.

@@ -959,14 +959,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         // wasteful and the reason rapid taps used to end with no status at all.
         if (_isSyncing.value) return
 
-        val account = authManager.currentUser.value
-        if (account == null) {
+        if (authManager.currentUser.value == null) {
             _syncStatus.value = SyncStatus.Error("No Google account signed in.")
-            return
-        }
-        val googleId = account.id
-        if (googleId == null) {
-            _syncStatus.value = SyncStatus.Error("Google Account ID is missing.")
             return
         }
 
@@ -1031,12 +1025,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    suspend fun performSyncInternal(token: String, googleId: String): ListenableWorker.Result = withContext(Dispatchers.IO) {
+    suspend fun performSyncInternal(token: String, googleEmail: String): ListenableWorker.Result = withContext(Dispatchers.IO) {
         try {
             val dao = awaitDao(timeoutMs = 10_000) ?: return@withContext ListenableWorker.Result.failure()
 
             // Guard: the open database must belong to the account this sync was requested for.
-            if (authManager.currentUser.value?.id != googleId) {
+            if (authManager.currentUser.value?.email != googleEmail) {
                 return@withContext ListenableWorker.Result.failure()
             }
 

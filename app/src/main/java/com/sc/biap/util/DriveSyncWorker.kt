@@ -13,8 +13,7 @@ class DriveSyncWorker(
     override suspend fun doWork(): Result {
         val repository = DefaultDataRepository.getInstance(applicationContext)
         val authManager = repository.authManager
-        val account = authManager.currentUser.value ?: return Result.failure()
-        val googleId = account.id ?: return Result.failure()
+        val googleEmail = authManager.currentUser.value?.email ?: return Result.failure()
 
         val token = authManager.getAccessToken()
         if (token == null) {
@@ -27,7 +26,7 @@ class DriveSyncWorker(
             }
         }
 
-        val result = repository.performSyncInternal(token, googleId)
+        val result = repository.performSyncInternal(token, googleEmail)
         // Hard retry cap (~10s + 20s + 40s + 80s of backoff already spent).
         // Result.Retry overrides equals() to compare class; avoids RestrictedApi on Result.Retry.
         return if (result == Result.retry() && runAttemptCount >= 4) Result.failure() else result

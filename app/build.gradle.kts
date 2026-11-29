@@ -164,6 +164,9 @@ dependencies {
   implementation(libs.androidx.material.icons.extended)
   implementation(libs.okhttp)
   implementation(libs.play.services.auth)
+  implementation(libs.credentials)
+  implementation(libs.credentials.play.services.auth)
+  implementation(libs.googleid)
 
   // Installs the shipped baseline profile at first run. Without it the profile is inert on
   // anything below API 31 and unreliable above it - the file would ship and do nothing.
