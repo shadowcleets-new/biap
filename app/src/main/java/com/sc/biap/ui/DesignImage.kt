@@ -57,6 +57,13 @@ sealed interface DesignImageState {
      * the bytes are in Storage, this device just could not reach them.
      */
     data object Unavailable : DesignImageState
+
+    /**
+     * A photo was attached, but it is neither on this phone nor in Drive: its upload never
+     * finished and the local file is gone. Retrying cannot help - only adding it again can,
+     * so it must not look like a design that simply has no photo.
+     */
+    data object Lost : DesignImageState
 }
 
 @Stable
@@ -97,6 +104,7 @@ fun rememberDesignImage(imagePath: String?, imageRef: String?): DesignImage {
 
     val state = when {
         localFile != null -> DesignImageState.Ready(localFile)
+        remoteKey == null && !imagePath.isNullOrBlank() -> DesignImageState.Lost
         remoteKey == null -> DesignImageState.Absent
         resolved != null -> DesignImageState.Ready(resolved!!)
         failed -> DesignImageState.Unavailable

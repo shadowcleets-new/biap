@@ -27,6 +27,12 @@ class OrphanImageCleanupWorker(
             } ?: emptyArray()
 
             val activeImagePaths = mutableSetOf<String>()
+            // FAIL CLOSED. This used to skip a database it could not open and carry on
+            // deleting - so every photo that database referred to looked orphaned and was
+            // removed. On the owner's phone that took every local original, and two designs
+            // whose upload had not finished lost their only copy. Now one unreadable database
+            // means nothing is deleted this run.
+            var unreadable = 0
 
             // 2. Open each database and extract referenced imagePath values
             for (dbFile in dbFiles) {
@@ -57,13 +63,15 @@ class OrphanImageCleanupWorker(
                     activeImagePaths.addAll(collectActiveImageRefs(paths))
                     db.close()
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    unreadable++
+                    android.util.Log.w("OrphanImageCleanup", "Cannot read ${dbFile.name}; deleting nothing", e)
                 }
             }
+            if (unreadable > 0 || dbFiles.isEmpty()) return@withContext Result.success()
 
             // 3. Scan local filesDir for orphaned "img_*.jpg" files and delete them
             var deletedCount = 0
-            for (imageFile in findOrphanedImageFiles(context.filesDir, activeImagePaths)) {
+            for (imageFile in findOrphanedImageFiles(context.filesDir, activeImagePaths, System.currentTimeMillis())) {
                 if (imageFile.delete()) {
                     deletedCount++
                 }
@@ -87,11 +95,24 @@ internal fun collectActiveImageRefs(paths: Iterable<String>): Set<String> {
     return active
 }
 
-internal fun findOrphanedImageFiles(filesDir: File, activeImagePaths: Set<String>): List<File> {
+/**
+ * Photos no design refers to and that are at least [minAgeMs] old. The age floor protects a
+ * photo just taken in an edit that has not been saved yet - nothing refers to it until Save.
+ */
+internal fun findOrphanedImageFiles(
+    filesDir: File,
+    activeImagePaths: Set<String>,
+    now: Long,
+    minAgeMs: Long = ORPHAN_MIN_AGE_MS,
+): List<File> {
     val images = filesDir.listFiles { file ->
         file.name.startsWith("img_") && file.name.endsWith(".jpg")
     } ?: return emptyList()
     return images.filter { imageFile ->
-        imageFile.name !in activeImagePaths && imageFile.absolutePath !in activeImagePaths
+        imageFile.name !in activeImagePaths &&
+            imageFile.absolutePath !in activeImagePaths &&
+            now - imageFile.lastModified() >= minAgeMs
     }
 }
+
+internal const val ORPHAN_MIN_AGE_MS = 7L * 24 * 60 * 60 * 1000

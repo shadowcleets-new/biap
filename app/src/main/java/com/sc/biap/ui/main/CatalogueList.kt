@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Close
@@ -491,6 +492,14 @@ fun DesignThumbnail(design: Design, size: Dp) {
             contentDescription = "Photo unavailable - open the design to retry",
             modifier = Modifier.size(size / 3),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        // Attached once, now on neither this phone nor Drive: needs re-adding, so say so.
+        DesignImageState.Lost -> Icon(
+            Icons.Default.BrokenImage,
+            contentDescription = "Photo missing - add it again",
+            modifier = Modifier.size(size / 3),
+            tint = MaterialTheme.colorScheme.error,
         )
 
         DesignImageState.Absent -> Icon(

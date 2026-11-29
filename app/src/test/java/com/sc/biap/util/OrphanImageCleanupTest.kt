@@ -38,7 +38,8 @@ class OrphanImageCleanupTest {
             )
         )
 
-        val doomed = findOrphanedImageFiles(filesDir, activeRefs)
+        // Everything is old enough; only the unreferenced file goes.
+        val doomed = findOrphanedImageFiles(filesDir, activeRefs, now = System.currentTimeMillis(), minAgeMs = 0)
 
         assertEquals(listOf(orphan), doomed)
         assertTrue(designCover.exists())
@@ -47,6 +48,17 @@ class OrphanImageCleanupTest {
         assertTrue(jobAlterationPhoto.exists())
         assertTrue(profileAvatar.exists())
         assertTrue(unrelatedVoice.exists())
+    }
+
+    @Test
+    fun `a recent unreferenced photo is kept - it may belong to an unsaved edit`() {
+        val filesDir = tempFolder.newFolder("recent")
+        val now = 1_000_000_000_000L
+        val fresh = File(filesDir, "img_1.jpg").apply { writeText("x"); setLastModified(now - 60_000) }
+        val old = File(filesDir, "img_2.jpg").apply { writeText("x"); setLastModified(now - ORPHAN_MIN_AGE_MS - 1) }
+
+        assertEquals(listOf(old), findOrphanedImageFiles(filesDir, emptySet(), now))
+        assertTrue(fresh.exists())
     }
 
     @Test

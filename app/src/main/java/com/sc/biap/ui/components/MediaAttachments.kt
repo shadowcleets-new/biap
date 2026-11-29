@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -383,6 +384,13 @@ fun WorkPhotoThumbnail(
                 modifier = Modifier
                     .size(22.dp)
                     .clickable { image.retry() },
+            )
+
+            DesignImageState.Lost -> Icon(
+                Icons.Default.BrokenImage,
+                contentDescription = "Photo missing - add it again",
+                tint = scheme.error,
+                modifier = Modifier.size(22.dp),
             )
 
             DesignImageState.Absent -> Icon(

@@ -13,6 +13,32 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 20:33:53] - Session `b2843762` - Missing design photos: root cause found and fixed
+
+> **In plain English:** Two designs ("Orange cream blue bouta neck work" and "Liril green
+> block print (CS)") show no photo. Their photos were taken in the app on 17 Aug 2026, never
+> finished uploading to Drive, and were later deleted from the phone by the app's own
+> clean-up job - so no copy exists anywhere and they must be added again. The clean-up job
+> has been fixed so it can never delete a photo that is still in use, and a design whose
+> photo was lost now says "Photo missing - add it again" instead of looking empty.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner reported designs whose photos were taken but are missing in the app and the catalogue PDF.
+- **Specialist Personas Invoked:** Debugger; data-loss / storage engineer.
+- **The Strategy:** Evidence first. The catalogue was exported with the app's encrypted backup-file feature (throwaway passphrase, file deleted from the phone after pulling) and decrypted on the PC: all 25 designs point at a local `img_<time>.jpg`, and none of those files exist on the phone; 23 have a Drive copy (`imageRef`) and display from it; the 2 affected have `imageRef = null`, `imageUpdatedBy = null` (upload never completed) and no gallery copy (searched MediaStore for 17 Aug - none). The only code that deletes `img_*.jpg` is `OrphanImageCleanupWorker`, which skipped any database it could not open and still deleted - so an unreadable database made every referenced photo look orphaned.
+
+### 2. Surgical Technical Modifications
+- `util/OrphanImageCleanupWorker.kt`: fails closed - any unreadable database (or none found) means nothing is deleted that run; files younger than 7 days are never deleted (protects a photo taken in an unsaved edit).
+- `ui/DesignImage.kt`: new `DesignImageState.Lost` (photo attached, not on this phone, not in Drive).
+- `ui/design/DesignPhotos.kt`, `ui/main/CatalogueList.kt`, `ui/components/MediaAttachments.kt`: Lost shown as a red broken-image with "add it again", distinct from "no photo".
+- `test/.../OrphanImageCleanupTest.kt`: age-floor test; existing test updated.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** full unit suite pass; installed on the Pixel 9 (with the dependency updates): catalogue opens with SQLCipher 4.20.0 (25 designs); both affected designs show "Photo missing - add it again" in the list and the full message on the design page.
+- **Known trade-off:** the phone still holds an old unencrypted `bi_database.db` the job cannot open, so the clean-up now deletes nothing on this phone (a few MB of replaced photos may linger). Safety over space.
+- **Next Sprint Phase:** Owner re-adds the two photos.
+
 ## [2026-11-29 20:17:25] - Session `b2843762` - Every dependency to its latest stable version
 
 > **In plain English:** Every library in the app was checked against the newest version
