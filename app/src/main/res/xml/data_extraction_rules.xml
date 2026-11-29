@@ -2,10 +2,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="biap_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="biap_secure_store.xml" />
         <exclude domain="sharedpref" path="biap_prefs_fallback.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="biap_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="biap_secure_store.xml" />
         <exclude domain="sharedpref" path="biap_prefs_fallback.xml" />
     </device-transfer>
 </data-extraction-rules>

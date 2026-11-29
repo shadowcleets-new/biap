@@ -13,6 +13,31 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:28:26] - Session `b2843762` - Secrets moved off the deprecated EncryptedSharedPreferences
+
+> **In plain English:** The phone's secret keys (the one that unlocks the catalogue on the
+> phone, and the Drive backup key) now sit in a new, supported lockbox. They are copied over
+> once, checked, and the old lockbox is left untouched as a safety net.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** `androidx.security:security-crypto` (EncryptedSharedPreferences / MasterKey) is deprecated. It holds the SQLCipher database key, the sync key and the sync passphrase; losing them makes the phone's catalogue unreadable.
+- **Specialist Personas Invoked:** Security engineer; Android Keystore specialist.
+- **The Strategy:** Own minimal store: AES-256-GCM key in AndroidKeyStore, values sealed into a plain prefs file. One-time copy from the old file, read back and compared before it is marked done; the old file is never deleted, so a failed copy retries next launch with nothing lost. No plaintext fallback.
+
+### 2. Surgical Technical Modifications
+- `security/SecureStore.kt` (new): `get` / `put` (synchronous commit) / `remove`, verified migration.
+- `security/LegacyEncryptedPrefs.kt` (new): read-only access to the old file, the only remaining use of the deprecated library (removable one release later).
+- `security/DatabaseKey.kt`, `security/PassphraseStore.kt`, `util/EncryptionUtils.kt`: use `SecureStore`; `getSecurePrefs` removed.
+- `res/xml/backup_rules.xml`, `data_extraction_rules.xml`: `biap_secure_store.xml` excluded from cloud backup and device transfer, like the old file.
+- `app/build.gradle.kts`: `testInstrumentationRunner` set (there was none).
+- `androidTest/.../SecureStoreMigrationTest.kt` (new, emulator only).
+- **Irreversible Actions:** None - the old store is kept. **Payload/Schema Changes:** New prefs file `biap_secure_store`.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `testDebugUnitTest` pass; `SecureStoreMigrationTest` (2 tests) OK on the API 36.1 emulator via `adb -s emulator-5554 shell am instrument` (never the phone: instrumented runs uninstall the app).
+- **Resulting App State:** Pending the phone test, where the real database key is migrated.
+- **Next Sprint Phase:** Duplicate a design.
+
 ## [2026-11-29 15:24:10] - Session `b2843762` - 1-, 2- or 3-piece designs
 
 > **In plain English:** When adding or editing a design there is now a "Pieces" row: Top,

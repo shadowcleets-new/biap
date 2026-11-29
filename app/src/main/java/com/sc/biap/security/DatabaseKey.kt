@@ -2,7 +2,6 @@ package com.sc.biap.security
 
 import android.content.Context
 import android.util.Base64
-import com.sc.biap.util.EncryptionUtils
 import java.security.SecureRandom
 
 /**
@@ -17,7 +16,7 @@ import java.security.SecureRandom
  *   not encrypt a file.
  *
  * WHAT THIS KEY IS, AND IS NOT:
- *   It is a random 256-bit value held in EncryptedSharedPreferences, which is itself sealed
+ *   It is a random 256-bit value held in SecureStore, which is itself sealed
  *   by a key in the Android Keystore - hardware-backed on a Pixel. That protects the
  *   database against file-level access: a copied .db is useless without the phone.
  *
@@ -49,17 +48,16 @@ object DatabaseKey {
      * would linger in the JVM's string pool until garbage collection, unwipeable.
      */
     fun getOrCreate(context: Context): ByteArray {
-        val prefs = EncryptionUtils.getSecurePrefs(context)
-        val existing = prefs.getString(PREF_NAME, null)
+        val existing = SecureStore.get(context, PREF_NAME)
         if (!existing.isNullOrBlank()) {
             return Base64.decode(existing, Base64.NO_WRAP)
         }
 
         val fresh = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
-        // commit(), not apply(): the database is opened immediately after this returns, and
+        // Written synchronously: the database is opened immediately after this returns, and
         // a key that had not reached disk would be regenerated on the next launch - leaving
         // a database nothing can ever open again.
-        prefs.edit().putString(PREF_NAME, Base64.encodeToString(fresh, Base64.NO_WRAP)).commit()
+        SecureStore.put(context, PREF_NAME, Base64.encodeToString(fresh, Base64.NO_WRAP))
         return fresh
     }
 }

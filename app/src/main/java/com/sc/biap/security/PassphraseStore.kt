@@ -1,14 +1,13 @@
 package com.sc.biap.security
 
 import android.content.Context
-import com.sc.biap.util.EncryptionUtils
 
 /**
  * @file PassphraseStore.kt
  * @description Remembers the sync passphrase on THIS device, so it is typed once and not
  *              on every sync.
  *
- * Held in EncryptedSharedPreferences, sealed by the Android Keystore - the same protection
+ * Held in SecureStore, sealed by the Android Keystore - the same protection
  * as the database key. That is deliberately weaker than "never stored": the passphrase
  * exists to keep the key out of Google Drive, not off the owner's own phone. A phone that
  * is already trusted to hold the decrypted catalogue gains nothing from also forcing the
@@ -23,23 +22,18 @@ object PassphraseStore {
     private const val PREF_NAME = "sync_passphrase"
 
     fun get(context: Context): CharArray? =
-        EncryptionUtils.getSecurePrefs(context)
-            .getString(PREF_NAME, null)
+        SecureStore.get(context, PREF_NAME)
             ?.takeIf { it.isNotBlank() }
             ?.toCharArray()
 
     fun save(context: Context, passphrase: CharArray) {
-        // commit(), not apply(): a sync runs immediately after this and must not race a
-        // background write that has not landed.
-        EncryptionUtils.getSecurePrefs(context)
-            .edit()
-            .putString(PREF_NAME, String(passphrase))
-            .commit()
+        // Written synchronously: a sync runs immediately after this.
+        SecureStore.put(context, PREF_NAME, String(passphrase))
     }
 
     fun isSet(context: Context): Boolean = get(context) != null
 
     fun clear(context: Context) {
-        EncryptionUtils.getSecurePrefs(context).edit().remove(PREF_NAME).commit()
+        SecureStore.remove(context, PREF_NAME)
     }
 }

@@ -1,10 +1,9 @@
 package com.sc.biap.util
 
 import android.content.Context
+import com.sc.biap.security.SecureStore
 import android.content.SharedPreferences
 import android.util.Base64
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -12,7 +11,6 @@ import javax.crypto.spec.SecretKeySpec
 
 object EncryptionUtils {
     private const val ALGORITHM = "AES/GCM/NoPadding"
-    private const val SECURE_PREFS_FILE = "biap_secure_prefs"
     private const val LEGACY_FALLBACK_PREFS_FILE = "biap_prefs_fallback"
     private const val KEY_PREF_NAME = "sync_key"
 
@@ -109,60 +107,31 @@ object EncryptionUtils {
         return cipher.doFinal(cipherText)
     }
 
-    private fun buildSecurePrefs(context: Context): SharedPreferences {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        return EncryptedSharedPreferences.create(
-            context,
-            SECURE_PREFS_FILE,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
-
-    /**
-     * Opens the encrypted prefs. If unreadable (e.g. restored to a new device where the
-     * Keystore master key does not exist), deletes the pref file once and recreates it.
-     * There is NO plaintext fallback; if secure storage still fails, this throws and the
-     * caller surfaces a sync error instead of silently degrading security.
-     */
-    fun getSecurePrefs(context: Context): SharedPreferences {
-        return try {
-            buildSecurePrefs(context)
-        } catch (e: Exception) {
-            context.deleteSharedPreferences(SECURE_PREFS_FILE)
-            buildSecurePrefs(context)
-        }
-    }
-
     fun getOrGenerateLocalSyncKey(context: Context): String {
-        val prefs = getSecurePrefs(context)
-        migrateLegacyFallbackKey(context, prefs)
-        var key = prefs.getString(KEY_PREF_NAME, null)
+        migrateLegacyFallbackKey(context)
+        var key = SecureStore.get(context, KEY_PREF_NAME)
         if (key.isNullOrBlank() || !isValidKey(key)) {
             key = generateRandomKey()
-            prefs.edit().putString(KEY_PREF_NAME, key).apply()
+            SecureStore.put(context, KEY_PREF_NAME, key)
         }
         return key
     }
 
     fun saveLocalSyncKey(context: Context, key: String) {
-        getSecurePrefs(context).edit().putString(KEY_PREF_NAME, key).apply()
+        SecureStore.put(context, KEY_PREF_NAME, key)
     }
 
     /**
      * One-time migration: if the abolished plaintext fallback file holds a key and secure
      * storage does not, move it into secure storage; then delete the plaintext file.
      */
-    private fun migrateLegacyFallbackKey(context: Context, securePrefs: SharedPreferences) {
+    private fun migrateLegacyFallbackKey(context: Context) {
         val fallback = context.getSharedPreferences(LEGACY_FALLBACK_PREFS_FILE, Context.MODE_PRIVATE)
         val legacyKey = fallback.getString(KEY_PREF_NAME, null)
         if (!legacyKey.isNullOrBlank() && isValidKey(legacyKey) &&
-            securePrefs.getString(KEY_PREF_NAME, null).isNullOrBlank()
+            SecureStore.get(context, KEY_PREF_NAME).isNullOrBlank()
         ) {
-            securePrefs.edit().putString(KEY_PREF_NAME, legacyKey).apply()
+            SecureStore.put(context, KEY_PREF_NAME, legacyKey)
         }
         context.deleteSharedPreferences(LEGACY_FALLBACK_PREFS_FILE)
     }
