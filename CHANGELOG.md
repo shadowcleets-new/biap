@@ -13,6 +13,24 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:40:47] - Session `b2843762` - Start-up (baseline) profile regenerated
+
+> **In plain English:** The list of code Android pre-compiles for a fast app start was rebuilt
+> for today's app, so start-up stays quick after all the changes above.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The shipped profile still named the removed GoogleSignIn classes and missed today's code.
+- **Specialist Personas Invoked:** Android performance engineer.
+- **The Strategy:** Existing generator on its Gradle Managed Device (AOSP API 34 emulator, `useConnectedDevices = false`, so the phone is never touched).
+
+### 2. Surgical Technical Modifications
+- `app/src/release/generated/baselineProfiles/baseline-prof.txt`: regenerated (15,902 rules: +3,479 / -2,305). No `GoogleSignIn` entries remain; Credential Manager and SecureStore paths now included.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `gradlew :app:generateBaselineProfile` - BUILD SUCCESSFUL in 8m 41s.
+- **Next Sprint Phase:** One phone session to verify everything from this sprint on the Pixel 9.
+
 ## [2026-11-29 16:30:56] - Session `b2843762` - Database upgrade tests, v3 to v12, on SQLCipher
 
 > **In plain English:** There is now an automatic check that the oldest version of the app's
