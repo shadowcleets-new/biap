@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:56:14] - Session `b2843762` - Quick -1 / +1 stock from the catalogue (UX A)
+
+> **In plain English:** Long-press any size on the catalogue and a small panel opens with the
+> design, the size, its count and big âˆ’ / + buttons. Each tap saves straight away (piece sold:
+> âˆ’; piece found or returned: +); tap Done to close. A normal tap still opens the design.
+> Every quick change is written into the design's History.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** One piece sold meant open design -> Edit -> type -> Save.
+- **Specialist Personas Invoked:** Interaction designer; database engineer.
+- **The Strategy:** Long-press on the size cell (with an accessibility label). A single DAO transaction moves the stock column and keeps the batch ledger in step exactly as orders do (out oldest-first, back newest-first), refuses to go below zero, and touches the design's `updatedAt` so a sync cannot restore the old count.
+
+### 2. Surgical Technical Modifications
+- `data/room/DesignDao.kt`: `nudgeStock` (@Transaction). `data/DataRepository.kt`: `nudgeStock` + history line.
+- `ui/main/CatalogueRow.kt`: `combinedClickable` on `SizeCell`; `onSizeLongPress` through `SizeMatrix`.
+- `ui/main/CatalogueList.kt`: `onNudgeSize`, `StockNudgeDialog`. `ui/main/MainScreenViewModel.kt`, `ui/main/MainScreen.kt`: wiring; count read live.
+- `androidTest/.../NudgeStockTest.kt` (new, emulator).
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass; instrumented test runs in the end-of-batch emulator session.
+- **Next Sprint Phase:** C (scan to restock).
+
 ## [2026-11-29 22:53:06] - Session `b2843762` - Workshop tab and catalogue share icon (UX #5)
 
 > **In plain English:** The bottom bar now has a third tab, "Workshop", which opens straight

@@ -327,6 +327,29 @@ fun MainScreen(
         derivedStateOf { catalogueListState.firstVisibleItemIndex == 0 }
     }
 
+    // Long-pressed size: design id and size. The count shown is read live from the data,
+    // so each -1 / +1 is visible the moment it is saved.
+    var nudging by remember { mutableStateOf<Pair<String, String>?>(null) }
+    nudging?.let { (designId, size) ->
+        val design = (state as? MainScreenUiState.Success)?.data?.designs?.firstOrNull { it.id == designId }
+        val inventory = design?.sizeInventories?.firstOrNull { it.size == size }
+        if (design == null || inventory == null) {
+            nudging = null
+        } else {
+            StockNudgeDialog(
+                designName = design.name,
+                size = size,
+                stock = inventory.stock,
+                onNudge = { delta ->
+                    scope.launch {
+                        viewModel.nudgeStock(designId, size, delta)?.let { snackbarHostState.showSnackbar(it) }
+                    }
+                },
+                onDismiss = { nudging = null },
+            )
+        }
+    }
+
     var exportingCatalogue by remember { mutableStateOf(false) }
     if (exportingCatalogue) {
         val all = (state as? MainScreenUiState.Success)?.data?.designs.orEmpty()
@@ -859,6 +882,7 @@ fun MainScreen(
                                     onOpenSize = { design, size ->
                                         onItemClick(DesignDetail(design.id, focusSize = size.size))
                                     },
+                                    onNudgeSize = { design, size -> nudging = design.id to size.size },
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

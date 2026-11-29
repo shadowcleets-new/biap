@@ -3,6 +3,7 @@ package com.sc.biap.ui.main
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +84,7 @@ fun CatalogueRow(
     design: Design,
     onClick: () -> Unit,
     onSizeClick: (SizeInventory) -> Unit,
+    onSizeLongPress: (SizeInventory) -> Unit = {},
     modifier: Modifier = Modifier,
     thumbnail: @Composable (Dp) -> Unit,
 ) {
@@ -179,7 +181,7 @@ fun CatalogueRow(
 
         if (design.sizeInventories.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SizeMatrix(design.sizeInventories, onSizeClick)
+            SizeMatrix(design.sizeInventories, onSizeClick, onSizeLongPress)
         }
     }
 }
@@ -194,7 +196,11 @@ fun CatalogueRow(
  * this is a row.
  */
 @Composable
-private fun SizeMatrix(sizes: List<SizeInventory>, onSizeClick: (SizeInventory) -> Unit) {
+private fun SizeMatrix(
+    sizes: List<SizeInventory>,
+    onSizeClick: (SizeInventory) -> Unit,
+    onSizeLongPress: (SizeInventory) -> Unit,
+) {
     // Ordered by the size ladder, not by the order they happened to be typed in. Raw entry
     // order put 3XL and 5XL ahead of L, which reads as broken rather than as a choice.
     // SizeUtils already owns this ladder - the detail screen has always sorted this way.
@@ -224,7 +230,11 @@ private fun SizeMatrix(sizes: List<SizeInventory>, onSizeClick: (SizeInventory) 
         // the list compares like with like, which is the entire job of this strip.
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
             visible.forEach { inventory ->
-                SizeCell(inventory = inventory, onClick = { onSizeClick(inventory) })
+                SizeCell(
+                    inventory = inventory,
+                    onClick = { onSizeClick(inventory) },
+                    onLongClick = { onSizeLongPress(inventory) },
+                )
             }
             if (hidden > 0) OverflowCell(hidden)
         }
@@ -236,6 +246,7 @@ private fun SizeMatrix(sizes: List<SizeInventory>, onSizeClick: (SizeInventory) 
 private fun SizeCell(
     inventory: SizeInventory,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -300,7 +311,14 @@ private fun SizeCell(
                     Modifier
                 }
             )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            // Tap opens the size; long-press is the quick -1 / +1 for a piece sold or found.
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onLongClickLabel = "Change stock",
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

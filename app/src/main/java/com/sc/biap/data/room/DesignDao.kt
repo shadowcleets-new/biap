@@ -286,6 +286,25 @@ interface DesignDao {
         for (move in moves) takeFromBatch(move.batchId, move.quantity, now)
     }
 
+    /**
+     * One piece out of, or back into, a size - the catalogue's quick -1 / +1. Kept in step
+     * with the batch ledger the way orders are (out oldest-first, back newest-first), and
+     * stamps the design so a sync cannot bring the old count back. False if it would go
+     * below zero.
+     */
+    @Transaction
+    suspend fun nudgeStock(designId: String, size: String, delta: Int, now: Long): Boolean {
+        if (delta < 0) {
+            if (decrementStock(designId, size, -delta) == 0) return false
+            takeFromLedger(designId, size, -delta, now)
+        } else if (delta > 0) {
+            addStock(designId, size, delta)
+            returnToLedger(designId, size, delta, now)
+        }
+        touchDesign(designId, now)
+        return true
+    }
+
     /** The mirror of [takeFromLedger], for a cancellation or a reduced order. */
     @Transaction
     suspend fun returnToLedger(designId: String, size: String, qty: Int, now: Long) {

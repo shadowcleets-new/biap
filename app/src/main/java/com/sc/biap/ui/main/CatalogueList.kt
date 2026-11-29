@@ -1,5 +1,6 @@
 package com.sc.biap.ui.main
 
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
@@ -426,6 +427,7 @@ fun CatalogueList(
     designs: List<Design>,
     onOpenDesign: (Design) -> Unit,
     onOpenSize: (Design, SizeInventory) -> Unit,
+    onNudgeSize: (Design, SizeInventory) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     /**
      * Room at the end of the list for whatever floats over it.
@@ -453,6 +455,7 @@ fun CatalogueList(
                 design = design,
                 onClick = { onOpenDesign(design) },
                 onSizeClick = { size -> onOpenSize(design, size) },
+                onSizeLongPress = { size -> onNudgeSize(design, size) },
             ) { size -> DesignThumbnail(design, size) }
         }
     }
@@ -622,4 +625,45 @@ fun CatalogueEmptyState(
             }
         }
     }
+}
+
+/**
+ * The catalogue's quick stock change: long-press a size, then -1 for a piece sold or taken,
+ * +1 for one found or returned. Each tap is saved at once (and kept in step with the batch
+ * records), so there is nothing to confirm - Done just closes it.
+ */
+@Composable
+fun StockNudgeDialog(
+    designName: String,
+    size: String,
+    stock: Int,
+    onNudge: (delta: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("$designName · $size", maxLines = 2) },
+        text = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { onNudge(-1) },
+                    enabled = stock > 0,
+                    modifier = Modifier.size(56.dp),
+                ) { Icon(Icons.Default.Remove, contentDescription = "One less") }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stock.toString(), style = MaterialTheme.typography.displaySmall)
+                    Text("in stock", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { onNudge(+1) },
+                    modifier = Modifier.size(56.dp),
+                ) { Icon(Icons.Default.Add, contentDescription = "One more") }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }

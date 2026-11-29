@@ -185,6 +185,10 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     .flowOn(Dispatchers.Default)
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+  /** Quick -1 / +1 on one size. Null on success, otherwise a message to show. */
+  suspend fun nudgeStock(designId: String, size: String, delta: Int): String? =
+    dataRepository.nudgeStock(designId, size, delta)
+
   /**
    * Photos with no copy in Drive yet: either still uploading, or lost before they got there.
    * Both mean "not backed up", which is what the owner needs to know.

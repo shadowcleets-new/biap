@@ -163,6 +163,9 @@ interface DataRepository {
         note: String = "",
     ): String?
 
+    /** Quick -1 / +1 on one size. Null on success, otherwise why not. */
+    suspend fun nudgeStock(designId: String, size: String, delta: Int): String? = "Not available"
+
     /** Empties one size: stock to 0, every batch remainder to 0, everything else kept. */
     suspend fun resetSizeStock(designId: String, size: String): String?
 
@@ -1847,6 +1850,18 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             e.message ?: "Could not add that batch."
         }
     }
+
+    override suspend fun nudgeStock(designId: String, size: String, delta: Int): String? =
+        withContext(Dispatchers.IO) {
+            val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+            val now = System.currentTimeMillis()
+            if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in $size."
+            val after = dao.getDesignById(designId)?.toDomain()
+            val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
+            recordChange(dao, designId, listOf("Stock $size: ${stock?.minus(delta)} → $stock (quick ${if (delta > 0) "+" else ""}$delta)"), now)
+            triggerLocalBackup()
+            null
+        }
 
     override suspend fun resetSizeStock(designId: String, size: String): String? =
         withContext(Dispatchers.IO) {
