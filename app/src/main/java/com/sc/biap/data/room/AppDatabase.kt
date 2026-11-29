@@ -22,10 +22,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ActivityEntity::class,
         DeletedActivityEntity::class,
         JobWorkEntity::class,
-        DeletedJobWorkEntity::class
+        DeletedJobWorkEntity::class,
+        DesignChangeEntity::class
     ],
-    version = 11,
-    exportSchema = false
+    version = 12,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -301,12 +302,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v11 -> v12: design change history. Purely additive - one new table, no existing row
+         * touched. SQL copied from the exported 12.json so Room's schema check matches exactly.
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `design_history` (`id` TEXT NOT NULL, " +
+                        "`designId` TEXT NOT NULL, `at` INTEGER NOT NULL, `byName` TEXT, " +
+                        "`summary` TEXT NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_design_history_designId` ON `design_history` (`designId`)"
+                )
+            }
+        }
+
         /** Every migration the app knows about. Pass to `addMigrations(*ALL_MIGRATIONS)`. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
-            MIGRATION_10_11
+            MIGRATION_10_11,
+            MIGRATION_11_12
         )
     }
 }

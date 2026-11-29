@@ -11,6 +11,7 @@ import com.sc.biap.data.JobWork
 import com.sc.biap.data.SampleOutcome
 import com.sc.biap.data.WorkKind
 import com.sc.biap.data.Design
+import com.sc.biap.data.DesignChange
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.Karigar
 import com.sc.biap.data.Order
@@ -386,3 +387,20 @@ fun Karigar.toEntity(): KarigarEntity = KarigarEntity(
     activities = activities,
     updatedAt = updatedAt,
 )
+
+/**
+ * A design's change history (v12). No foreign key on purpose: sync rewrites designs wholesale
+ * in importData, and a cascade would wipe the history every time. Entries for a deleted
+ * design are dropped at merge instead, the way batches are.
+ */
+@Entity(tableName = "design_history", indices = [Index("designId")])
+data class DesignChangeEntity(
+    @PrimaryKey val id: String,
+    val designId: String,
+    val at: Long,
+    val byName: String?,
+    val summary: String,
+)
+
+fun DesignChangeEntity.toDomain() = DesignChange(id, designId, at, byName, summary)
+fun DesignChange.toEntity() = DesignChangeEntity(id, designId, at, by, summary)

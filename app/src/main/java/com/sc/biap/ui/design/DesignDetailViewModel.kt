@@ -120,6 +120,12 @@ class DesignDetailViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** This design's saved changes, newest first. */
+    val history: StateFlow<List<com.sc.biap.data.DesignChange>> = repository.biData
+        .map { data -> data.designHistory.filter { it.designId == designId }.sortedByDescending { it.at } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** The Hub's names and activities, to send out by picking rather than typing. */
     val hubActivities: StateFlow<List<String>> = repository.biData
         .map { data -> data.activities.keys.sorted() }

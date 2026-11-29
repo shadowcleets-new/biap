@@ -173,6 +173,8 @@ data class BusinessIntelligenceData(
     /** The workshop's people, and the activities each is assigned to. */
     val karigars: List<Karigar> = emptyList(),
     val deletedKarigars: Map<String, Long> = emptyMap(),
+    /** Saved edits to designs. Defaulted: payloads from before v12 carry none. */
+    val designHistory: List<DesignChange> = emptyList(),
     /** Activity names, with when each was last touched, so they merge like custom fields. */
     val activities: Map<String, Long> = emptyMap(),
     val deletedActivities: Map<String, Long> = emptyMap(),

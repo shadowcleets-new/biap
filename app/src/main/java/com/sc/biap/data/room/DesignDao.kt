@@ -222,6 +222,20 @@ interface DesignDao {
     @Query("SELECT * FROM batches WHERE designId = :designId AND size = :size ORDER BY number")
     suspend fun batchesFor(designId: String, size: String): List<BatchEntity>
 
+    // #region Design history
+    @Query("SELECT * FROM design_history ORDER BY at DESC")
+    fun designHistoryFlow(): Flow<List<DesignChangeEntity>>
+
+    @Query("SELECT * FROM design_history")
+    suspend fun designHistoryOnce(): List<DesignChangeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDesignChanges(rows: List<DesignChangeEntity>)
+
+    @Query("DELETE FROM design_history")
+    suspend fun deleteAllDesignChanges()
+    // #endregion
+
     @Query("SELECT * FROM batches ORDER BY designId, size, number")
     suspend fun allBatchesOnce(): List<BatchEntity>
 
@@ -560,6 +574,7 @@ interface DesignDao {
         deleteAllDeletedActivities()
         deleteAllJobWork()
         deleteAllDeletedJobWork()
+        deleteAllDesignChanges()
 
         // Orders arrive already merged, and the stock they account for arrived with the
         // designs. Deliberately NOT routed through placeOrder: that would deduct the same
@@ -576,6 +591,7 @@ interface DesignDao {
 
         val designIds = data.designs.asSequence().map { it.id }.toSet()
         insertBatches(data.batches.filter { it.designId in designIds }.map { it.toEntity() })
+        insertDesignChanges(data.designHistory.filter { it.designId in designIds }.map { it.toEntity() })
 
         upsertKarigars(data.karigars.map { it.toEntity() })
         insertDeletedKarigars(data.deletedKarigars.map { DeletedKarigarEntity(it.key, it.value) })

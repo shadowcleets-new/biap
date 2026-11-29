@@ -13,6 +13,31 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:18:01] - Session `b2843762` - Change history per design (database v12)
+
+> **In plain English:** Every design now has a "History" section at the bottom: when it was
+> created, and each saved change since - name, category, sizes, prices, stock typed in edit,
+> details, karigars, photos, archive/restore - with the date, time and who made it. It syncs
+> through Drive, so another phone sees the same history.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** No record of what changed on a design, or when.
+- **Specialist Personas Invoked:** Database architect; sync engineer; Compose UI engineer.
+- **The Strategy:** The change is written out in words at save time (`DesignHistory.describe`, pure + tested), so old entries stay true after later edits. New `design_history` table (no FK, so `importData`'s wholesale rewrite does not cascade it away); merged as a union by id, capped at 100 per design, dropped with a deleted design like batches. Carried in both upload paths (DB snapshot and the live copy). Stock moved by orders/batches is left to the existing ledger.
+
+### 2. Surgical Technical Modifications
+- `data/DesignHistory.kt` (new): `DesignChange`, `describe`, `merge`.
+- `data/room/Entities.kt` (`DesignChangeEntity`), `DesignDao.kt` (flow/once/insert/deleteAll; `importData` wipes and re-inserts it), `AppDatabase.kt` (v12, `MIGRATION_11_12`, `exportSchema = true`).
+- `data/Design.kt` (`BusinessIntelligenceData.designHistory`, defaulted), `data/SyncMerger.kt`, `data/DataRepository.kt` (`recordChange` on save and archive/restore; live flow + snapshot).
+- `ui/design/DesignDetailViewModel.kt` (`history`), `ui/design/DesignDetailScreen.kt` (`HistorySection`).
+- Build: Room Gradle plugin `schemaDirectory("app/schemas")`; `11.json` captured before the bump, `12.json` after; `room-testing` for androidTest.
+- **Irreversible Actions:** Database schema v11 -> v12 (additive table; existing rows untouched). **Payload/Schema Changes:** sync payload gains `designHistory` (older builds ignore it).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `DesignHistoryTest` (3) + full unit suite pass (fake DAO in `SyncV9ToV11PersistenceTest` extended); `Migration11To12Test` OK on the emulator against a real SQLCipher database, validated by Room against `12.json`.
+- **Not covered by history:** bulk attribute tidy-ups and karigar merges, which write straight to the database.
+- **Next Sprint Phase:** Encrypted backup file on the phone.
+
 ## [2026-11-29 16:06:21] - Session `b2843762` - Home-screen widget and weekly low-stock reminder
 
 > **In plain English:** A "BIAP stock" widget for the home screen shows how many designs need

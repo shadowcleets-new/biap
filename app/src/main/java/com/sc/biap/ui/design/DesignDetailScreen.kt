@@ -180,6 +180,7 @@ fun DesignDetailScreen(
 
     val batchesBySize by viewModel.batchesBySize.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     val vocabulary by viewModel.vocabulary.collectAsStateWithLifecycle()
     val jobsBySize by viewModel.jobsBySize.collectAsStateWithLifecycle()
     val hubActivities by viewModel.hubActivities.collectAsStateWithLifecycle()
@@ -610,6 +611,10 @@ fun DesignDetailScreen(
 
                     if (!isEditing && !insights.isEmpty) {
                         LedgerSaysCard(insights)
+                    }
+
+                    if (!isEditing && history.isNotEmpty()) {
+                        HistorySection(history)
                     }
 
                     if (showSourceSelector) {
@@ -2022,4 +2027,42 @@ private fun priceFieldText(paise: Long): String = when {
     paise == 0L -> ""
     paise % 100 == 0L -> (paise / 100).toString()
     else -> "${paise / 100}." + (paise % 100).toString().padStart(2, '0')
+}
+
+/**
+ * What was changed on this design, and when. Three entries until asked for more, so a long
+ * history never pushes the rest of the record out of reach.
+ */
+@Composable
+private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val shown = if (showAll) history else history.take(3)
+    val format = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeading("History")
+        shown.forEach { change ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AtelierShapes.CornerLarge)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    format.format(java.util.Date(change.at)) + (change.by?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                change.summary.lines().forEach { line ->
+                    Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        if (history.size > 3) {
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(if (showAll) "Show less" else "Show all (${history.size})")
+            }
+        }
+    }
 }

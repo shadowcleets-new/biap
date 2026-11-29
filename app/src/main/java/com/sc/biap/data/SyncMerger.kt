@@ -224,6 +224,7 @@ object SyncMerger {
             deletedOrders = finalDeletedOrders,
             profile = mergedProfile,
             batches = mergedBatches,
+            designHistory = DesignHistory.merge(localData.designHistory, remoteData.designHistory, finalDeleted),
             karigars = mergedKarigars,
             deletedKarigars = finalDeletedKarigars,
             activities = mergedActivities,

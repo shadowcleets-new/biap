@@ -2,6 +2,7 @@ package com.sc.biap.data
 
 import com.sc.biap.data.room.ActivityEntity
 import com.sc.biap.data.room.BatchEntity
+import com.sc.biap.data.room.DesignChangeEntity
 import com.sc.biap.data.room.DeletedActivityEntity
 import com.sc.biap.data.room.DeletedCustomFieldEntity
 import com.sc.biap.data.room.DeletedDesignEntity
@@ -406,6 +407,12 @@ class SyncV9ToV11PersistenceTest {
 
         override suspend fun batchesFor(designId: String, size: String): List<BatchEntity> =
             batches.values.filter { it.designId == designId && it.size == size }.sortedBy { it.number }
+
+        private val history = linkedMapOf<String, DesignChangeEntity>()
+        override fun designHistoryFlow() = kotlinx.coroutines.flow.flowOf(history.values.toList())
+        override suspend fun designHistoryOnce(): List<DesignChangeEntity> = history.values.toList()
+        override suspend fun insertDesignChanges(rows: List<DesignChangeEntity>) { rows.forEach { history.putIfAbsent(it.id, it) } }
+        override suspend fun deleteAllDesignChanges() { history.clear() }
 
         override suspend fun allBatchesOnce(): List<BatchEntity> = batches.values.toList()
         override fun allBatchesFlow(): Flow<List<BatchEntity>> = flowOf(batches.values.toList())

@@ -518,6 +518,11 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                                     deletedJobWork = deletedJobRows.associate { it.id to it.deletedAt },
                                 )
                             }
+                            // Design history, so every path that uploads this live copy
+                            // (a passphrase reset, for one) carries it as well.
+                            .combine(dao.designHistoryFlow()) { data, history ->
+                                data.copy(designHistory = history.map { it.toDomain() })
+                            }
                             .collect { merged ->
                                 _biData.value = merged
                                 _isDatabaseReady.value = true
@@ -1317,6 +1322,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         repositoryScope.launch {
             val dao = awaitDao() ?: return@launch
             val designWithTime = design.copy(updatedAt = System.currentTimeMillis())
+            val before = dao.getDesignById(design.id)?.toDomain()
+            recordChange(dao, design.id, DesignHistory.describe(before, designWithTime), designWithTime.updatedAt)
             dao.insertDesignWithInventories(
                 designWithTime.toEntity(),
                 designWithTime.sizeInventories.map { it.toEntity(design.id) }
@@ -1990,8 +1997,26 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             val dao = awaitDao() ?: return@launch
             val now = System.currentTimeMillis()
             dao.setArchived(designId, archivedAt = if (archived) now else 0L, changedAt = now)
+            recordChange(dao, designId, listOf(if (archived) "Archived" else "Restored"), now)
             triggerLocalBackup()
         }
+    }
+
+    /** Appends one history entry, signed with whoever is signed in. No-op for no changes. */
+    private suspend fun recordChange(dao: DesignDao, designId: String, lines: List<String>, at: Long) {
+        if (lines.isEmpty()) return
+        val user = FirebaseAuth.getInstance().currentUser
+        dao.insertDesignChanges(
+            listOf(
+                DesignChangeEntity(
+                    id = java.util.UUID.randomUUID().toString(),
+                    designId = designId,
+                    at = at,
+                    byName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email ?: user?.phoneNumber,
+                    summary = lines.joinToString("\n"),
+                )
+            )
+        )
     }
 
     override fun deleteDesign(designId: String) {
@@ -2200,7 +2225,7 @@ internal fun adoptDatabaseFilesWithSuffix(
     return changed
 }
 
-/** Reads the complete v11 dataset snapshot directly from Room for Drive sync. */
+/** Reads the complete v12 dataset snapshot directly from Room for Drive sync. */
 internal suspend fun buildSnapshotFromDao(dao: DesignDao): BusinessIntelligenceData {
     val designs = dao.getAllDesignsOnce()
     val globals = dao.getAllGlobalCustomFields()
@@ -2216,7 +2241,9 @@ internal suspend fun buildSnapshotFromDao(dao: DesignDao): BusinessIntelligenceD
     val deletedActivities = dao.deletedActivitiesOnce()
     val jobWork = dao.allJobWorkOnce()
     val deletedJobWork = dao.deletedJobWorkOnce()
+    val history = dao.designHistoryOnce()
     return BusinessIntelligenceData(
+        designHistory = history.map { it.toDomain() },
         designs = designs.map { it.toDomain() },
         jobWork = jobWork.map { it.toDomain() },
         deletedJobWork = deletedJobWork.associate { it.id to it.deletedAt },

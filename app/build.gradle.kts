@@ -17,6 +17,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.services)
   alias(libs.plugins.ksp)
+  alias(libs.plugins.room)
   alias(libs.plugins.baselineprofile)
 }
 
@@ -120,6 +121,12 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Each database version's layout is saved under app/schemas and committed, so upgrade tests
+// can rebuild any earlier version exactly as it shipped.
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -181,6 +188,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
+  androidTestImplementation(libs.androidx.room.testing)
 
   // WorkManager & Security
   implementation(libs.androidx.work.runtime.ktx)
