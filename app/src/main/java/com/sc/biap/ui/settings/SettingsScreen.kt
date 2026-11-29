@@ -1,5 +1,10 @@
 package com.sc.biap.ui.settings
 
+import com.sc.biap.data.BackupFile
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Restore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -209,6 +214,92 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(28.dp))
 
+        SectionLabel("Backup file")
+
+        Spacer(Modifier.height(10.dp))
+
+        // A copy kept outside Google Drive, wherever the owner chooses to save it.
+        var backupMode by remember { mutableStateOf<String?>(null) } // "save" | "restore"
+        var backupError by remember { mutableStateOf<String?>(null) }
+        var backupBusy by remember { mutableStateOf(false) }
+        var pendingPassphrase by remember { mutableStateOf<CharArray?>(null) }
+        var restoreContents by remember { mutableStateOf<String?>(null) }
+        fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+
+        val createFile = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument(BackupFile.MIME)
+        ) { uri ->
+            AppLock.endTrustedFlow()
+            val passphrase = pendingPassphrase
+            pendingPassphrase = null
+            if (uri != null && passphrase != null) scope.launch {
+                val contents = repository.exportBackupFile(passphrase)
+                passphrase.fill(' ')
+                if (contents == null) {
+                    toast("The catalogue is still opening. Try again in a moment.")
+                } else {
+                    val written = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(contents.toByteArray()) }
+                        }.isSuccess
+                    }
+                    toast(if (written) "Backup file saved" else "Could not write the file there")
+                }
+            }
+        }
+        val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            AppLock.endTrustedFlow()
+            if (uri != null) scope.launch {
+                restoreContents = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
+                }
+                if (restoreContents == null) toast("Could not read that file") else { backupError = null; backupMode = "restore" }
+            }
+        }
+
+        ActionPair(
+            first = ActionSpec(Icons.Default.SaveAlt, "Save backup file", "An encrypted copy, kept wherever you choose.", {
+                backupError = null; backupMode = "save"
+            }),
+            second = ActionSpec(Icons.Default.Restore, "Restore from file", "Merges a saved file into this phone.", {
+                AppLock.beginTrustedFlow(); openFile.launch(arrayOf("*/*"))
+            }),
+        )
+
+        backupMode?.let { mode ->
+            BackupFilePassphraseDialog(
+                saving = mode == "save",
+                error = backupError,
+                busy = backupBusy,
+                onDismiss = { backupMode = null; restoreContents = null },
+                onConfirm = { passphrase ->
+                    if (mode == "save") {
+                        pendingPassphrase = passphrase
+                        backupMode = null
+                        AppLock.beginTrustedFlow()
+                        createFile.launch(BackupFile.fileName())
+                    } else {
+                        val contents = restoreContents ?: return@BackupFilePassphraseDialog
+                        backupBusy = true
+                        scope.launch {
+                            val failure = repository.restoreBackupFile(contents, passphrase)
+                            passphrase.fill(' ')
+                            backupBusy = false
+                            if (failure == null) {
+                                backupMode = null
+                                restoreContents = null
+                                toast("Backup restored and merged")
+                            } else {
+                                backupError = failure
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        Spacer(Modifier.height(28.dp))
+
         SectionLabel("Reminders")
 
         Spacer(Modifier.height(10.dp))
@@ -318,67 +409,47 @@ private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PassphraseRow(onChange: () -> Unit, onReset: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+    ActionPair(
+        first = ActionSpec(Icons.Default.Key, "Change backup passphrase", "Keeps your existing backup readable.", onChange),
+        second = ActionSpec(Icons.Default.LockReset, "Forgot passphrase", "Replaces the backup with a fresh copy from this phone.", onReset, muted = true),
+    )
+}
+
+private data class ActionSpec(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val supporting: String,
+    val onClick: () -> Unit,
+    val muted: Boolean = false,
+)
+
+/** Two related actions as one rounded group: large outer corners, tight inner ones. */
+@Composable
+private fun ActionPair(first: ActionSpec, second: ActionSpec) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(
-                    RoundedCornerShape(
-                        topStart = GroupRadiusLarge, topEnd = GroupRadiusLarge,
-                        bottomStart = GroupRadiusTight, bottomEnd = GroupRadiusTight,
-                    )
-                )
-                .background(scheme.surfaceContainerHigh)
-                .clickable(onClick = onChange)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(Icons.Default.Key, contentDescription = null, tint = scheme.onSurface,
-                modifier = Modifier.size(24.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Change backup passphrase",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = scheme.onSurface,
-                )
-                Text(
-                    "Keeps your existing backup readable.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(
-                    RoundedCornerShape(
-                        topStart = GroupRadiusTight, topEnd = GroupRadiusTight,
-                        bottomStart = GroupRadiusLarge, bottomEnd = GroupRadiusLarge,
-                    )
-                )
-                .background(scheme.surfaceContainerHigh)
-                .clickable(onClick = onReset)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(Icons.Default.LockReset, contentDescription = null,
-                tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Forgot passphrase",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = scheme.onSurfaceVariant,
-                )
-                Text(
-                    "Replaces the backup with a fresh copy from this phone.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
+        ActionRow(first, RoundedCornerShape(GroupRadiusLarge, GroupRadiusLarge, GroupRadiusTight, GroupRadiusTight))
+        ActionRow(second, RoundedCornerShape(GroupRadiusTight, GroupRadiusTight, GroupRadiusLarge, GroupRadiusLarge))
+    }
+}
+
+@Composable
+private fun ActionRow(spec: ActionSpec, shape: androidx.compose.ui.graphics.Shape) {
+    val scheme = MaterialTheme.colorScheme
+    val tint = if (spec.muted) scheme.onSurfaceVariant else scheme.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClick = spec.onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(spec.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(spec.title, style = MaterialTheme.typography.titleMediumEmphasized, color = tint)
+            Text(spec.supporting, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 }

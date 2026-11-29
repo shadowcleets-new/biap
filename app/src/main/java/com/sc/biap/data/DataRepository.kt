@@ -262,6 +262,15 @@ interface DataRepository {
 
     /** Designs held locally. Reset refuses when this is zero - see [resetSyncPassphrase]. */
     fun localDesignCount(): Int
+
+    /** The whole catalogue sealed under [passphrase], for a backup file. Null if not open yet. */
+    suspend fun exportBackupFile(passphrase: CharArray): String? = null
+
+    /**
+     * Merges a backup file into this phone, the same way a Drive sync merges (newest wins,
+     * nothing on the phone is wiped). Null on success, otherwise what went wrong, in words.
+     */
+    suspend fun restoreBackupFile(contents: String, passphrase: CharArray): String? = "Not available"
     fun signOut(onComplete: () -> Unit)
     fun resetSyncStatus()
 
@@ -847,6 +856,29 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override fun hasSyncPassphrase(): Boolean = PassphraseStore.isSet(context)
 
     override fun localDesignCount(): Int = _biData.value.designs.size
+
+    override suspend fun exportBackupFile(passphrase: CharArray): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao(timeoutMs = 10_000) ?: return@withContext null
+        BackupFile.seal(json.encodeToString(snapshotFromDao(dao)), passphrase)
+    }
+
+    override suspend fun restoreBackupFile(contents: String, passphrase: CharArray): String? =
+        withContext(Dispatchers.IO) {
+            val dao = awaitDao(timeoutMs = 10_000)
+                ?: return@withContext "The catalogue is still opening. Try again in a moment."
+            when (val opened = BackupFile.open(contents, passphrase)) {
+                BackupFile.Opened.NotABackup -> "This is not a BIAP backup file."
+                BackupFile.Opened.WrongPassphrase -> "That passphrase does not open this file."
+                is BackupFile.Opened.Ok -> {
+                    val fromFile = LegacyBackupDecoder.decode(opened.payloadJson)
+                        ?: return@withContext "This backup could not be read."
+                    // Merged, never replaced: a file older than the phone cannot roll it back.
+                    dao.importData(SyncMerger.merge(snapshotFromDao(dao), fromFile))
+                    triggerLocalBackup()
+                    null
+                }
+            }
+        }
 
     /**
      * Change the passphrase while keeping the backup readable.

@@ -13,6 +13,32 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:21:02] - Session `b2843762` - Encrypted backup file on the phone
+
+> **In plain English:** Settings > Backup file. "Save backup file" asks for a passphrase and
+> where to save (Downloads, a pen drive, another cloud) and writes one encrypted file of the
+> whole catalogue. "Restore from file" opens such a file and merges it in - nothing on the
+> phone is deleted, newest wins, exactly like a Drive sync. Photos are not inside the file;
+> they stay on the phone and in Drive.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The only off-phone copy lived in the owner's Google Drive.
+- **Specialist Personas Invoked:** Security engineer; Android storage engineer.
+- **The Strategy:** Reuse the Drive cryptography exactly - random AES-256-GCM data key, wrapped with a passphrase by `SyncPassphrase` (PBKDF2-HMAC-SHA256, 210k). The file's passphrase is separate from the Drive one. Storage Access Framework, so no storage permission. Restore goes through `SyncMerger.merge` + `importData`, so an old file can never roll the phone back.
+
+### 2. Surgical Technical Modifications
+- `data/BackupFile.kt` (new): `seal` / `open` (`Ok`, `WrongPassphrase`, `NotABackup`), `fileName`.
+- `data/DataRepository.kt`: `exportBackupFile`, `restoreBackupFile` (interface defaults keep test fakes compiling).
+- `ui/settings/PassphraseDialogs.kt`: `BackupFilePassphraseDialog` (twice to save, once to restore).
+- `ui/settings/SettingsScreen.kt`: "Backup file" section; `PassphraseRow` rebuilt on a shared `ActionPair` / `ActionRow`.
+- `androidTest/.../BackupFileTest.kt` (new, emulator only).
+- **Irreversible Actions:** None. **Payload/Schema Changes:** New file format `biap-backup` v1 (`.biap`).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** full unit suite pass; `BackupFileTest` OK on the emulator (round trip, ciphertext does not contain plaintext, wrong passphrase, non-backup).
+- **Not yet verified:** save + restore through the file picker (phone session).
+- **Next Sprint Phase:** Two-pane layout for tablets and foldables.
+
 ## [2026-11-29 16:18:01] - Session `b2843762` - Change history per design (database v12)
 
 > **In plain English:** Every design now has a "History" section at the bottom: when it was

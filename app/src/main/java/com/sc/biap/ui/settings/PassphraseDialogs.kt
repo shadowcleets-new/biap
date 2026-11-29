@@ -201,3 +201,64 @@ private fun PassphraseField(state: TextFieldState, label: String) {
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+/**
+ * Passphrase for a backup FILE. Saving asks twice (a typo would lock the file forever);
+ * restoring asks once. May differ from the Drive passphrase - the file stands on its own.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackupFilePassphraseDialog(
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (CharArray) -> Unit,
+    error: String? = null,
+    busy: Boolean = false,
+) {
+    val first = rememberTextFieldState()
+    val second = rememberTextFieldState()
+    val a = first.text.toString()
+    val b = second.text.toString()
+    val valid = a.length >= SyncPassphrase.MIN_LENGTH && (!saving || a == b)
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (saving) "Save backup file" else "Restore from file") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (saving) {
+                        "Choose a passphrase for this file. Without it the file cannot be " +
+                            "opened by anyone, including you - write it down somewhere safe."
+                    } else {
+                        "Enter the passphrase the file was saved with. Its designs are merged " +
+                            "into this phone; nothing here is deleted."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                PassphraseField(first, "Passphrase")
+                if (saving) PassphraseField(second, "Repeat passphrase")
+                val message = when {
+                    error != null -> error
+                    a.isNotEmpty() && a.length < SyncPassphrase.MIN_LENGTH ->
+                        "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
+                    saving && b.isNotEmpty() && a != b -> "The two passphrases do not match."
+                    else -> null
+                }
+                if (message != null) {
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                shapes = ButtonDefaults.shapes(),
+                enabled = valid && !busy,
+                onClick = { onConfirm(a.toCharArray()) },
+            ) { Text(if (busy) "Working…" else if (saving) "Choose where to save" else "Restore") }
+        },
+        dismissButton = {
+            TextButton(shapes = ButtonDefaults.shapes(), enabled = !busy, onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
