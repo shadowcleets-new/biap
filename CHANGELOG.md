@@ -13,6 +13,24 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:56:51] - Session `b2843762` - Scan a size label to restock (UX C)
+
+> **In plain English:** Scanning a size label now opens straight onto "Add batch for size L":
+> type how many pieces arrived and tap Add. Opening a size any other way works as before.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Receiving pieces at the rack took a scan plus finding the Add batch button.
+- **Specialist Personas Invoked:** Interaction designer.
+- **The Strategy:** A scan already opened that size's sheet; the sheet now accepts `startAdding`, set only for the scan path. Receiving through a batch keeps stock and the ledger together.
+
+### 2. Surgical Technical Modifications
+- `ui/design/SizeBatchSheet.kt`: `startAdding`. `ui/design/DesignDetailScreen.kt`: `scannedToRestock`.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles. Phone check at the end of the batch.
+- **Next Sprint Phase:** D (order again).
+
 ## [2026-11-29 22:56:14] - Session `b2843762` - Quick -1 / +1 stock from the catalogue (UX A)
 
 > **In plain English:** Long-press any size on the catalogue and a small panel opens with the

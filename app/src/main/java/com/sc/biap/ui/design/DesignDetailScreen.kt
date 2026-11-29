@@ -167,11 +167,14 @@ fun DesignDetailScreen(
     var sheetSize by remember { mutableStateOf<SizeInventory?>(null) }
     // Once only, so closing the sheet does not reopen it on the next recomposition.
     var openedScannedSize by rememberSaveable { mutableStateOf(false) }
+    // A scanned size label means "I am at the rack with new pieces": open on Add batch.
+    var scannedToRestock by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         val design = (state as? DesignDetailUiState.Success)?.design ?: return@LaunchedEffect
         if (openSize != null && !openedScannedSize) {
             openedScannedSize = true
             sheetSize = design.sizeInventories.firstOrNull { it.size.equals(openSize, ignoreCase = true) }
+            scannedToRestock = sheetSize != null
         }
     }
     var suggestedBatchNumber by remember { mutableStateOf(1) }
@@ -277,7 +280,8 @@ fun DesignDetailScreen(
             onCloseJob = { viewModel.closeJob(it) },
             onResetSize = { viewModel.resetSize(live.size) },
             onEditSizes = { sheetSize = null; isEditing = true },
-            onDismiss = { sheetSize = null },
+            onDismiss = { sheetSize = null; scannedToRestock = false },
+            startAdding = scannedToRestock,
         )
     }
 

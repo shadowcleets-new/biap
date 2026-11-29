@@ -107,13 +107,15 @@ fun SizeBatchSheet(
     onResetSize: () -> Unit,
     onEditSizes: () -> Unit,
     onDismiss: () -> Unit,
+    /** Open straight onto "Add batch" - used when a size label was scanned at the rack. */
+    startAdding: Boolean = false,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val scheme = MaterialTheme.colorScheme
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(startAdding) }
     var sending by remember { mutableStateOf(false) }
     var makingMore by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf<JobWork?>(null) }
