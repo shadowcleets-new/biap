@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -299,6 +300,11 @@ fun MainScreen(
             prefs.edit().putBoolean("asked_notifications", true).apply()
             askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    val catalogueListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val catalogueAtTop by remember {
+        derivedStateOf { catalogueListState.firstVisibleItemIndex == 0 }
     }
 
     var exportingCatalogue by remember { mutableStateOf(false) }
@@ -724,22 +730,21 @@ fun MainScreen(
         floatingActionButton = {
             // Extended and labelled, in the saturated primary role. A bare "+" is a guess;
             // each tab has one obvious thing to add and can afford to say which.
+            // Shrinks to a round "+" once the catalogue is scrolled, so it stops sitting over
+            // every row's sizes; back at the top it says what it adds again.
+            val label = if (tab == MainTab.INVENTORY) "Add design" else "New order"
             ExtendedFloatingActionButton(
                 onClick = {
                     onItemClick(if (tab == MainTab.INVENTORY) AddDesign else NewOrder())
                 },
+                expanded = tab != MainTab.INVENTORY || catalogueAtTop,
+                icon = { Icon(Icons.Default.Add, contentDescription = label) },
+                text = { Text(label, style = MaterialTheme.typography.titleMedium) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.height(64.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(AtelierSpacing.Compact))
-                Text(
-                    if (tab == MainTab.INVENTORY) "Add design" else "New order",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            )
         },
         bottomBar = { MainNavigationBar(selected = tab, onSelect = { tab = it }) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -817,6 +822,7 @@ fun MainScreen(
                                 )
                             } else {
                                 CatalogueList(
+                                    listState = catalogueListState,
                                     bottomClearance =
                                         paddingValues.calculateBottomPadding() + 96.dp,
                                     designs = data.designs,

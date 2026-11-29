@@ -13,6 +13,25 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:47:39] - Session `b2843762` - Add design button shrinks while scrolling (UX #3)
+
+> **In plain English:** The big "Add design" button now shrinks to a small round "+" once you
+> scroll down the catalogue, so it no longer hides the sizes of the designs underneath it. At
+> the top of the list it shows its words again.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The wide labelled button covered the 3XL/5XL chips of whichever row sat under it.
+- **Specialist Personas Invoked:** Compose UI engineer.
+- **The Strategy:** Material's own expanded/collapsed `ExtendedFloatingActionButton`, driven by whether the catalogue's first item (its header) is still showing. Orders tab unchanged.
+
+### 2. Surgical Technical Modifications
+- `ui/main/CatalogueList.kt`: `listState` parameter. `ui/main/MainScreen.kt`: hoisted state, `catalogueAtTop`, FAB `expanded`; icon carries the label for accessibility when collapsed.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles. Phone check at the end of the batch.
+- **Next Sprint Phase:** UX #4 (labelled design menu).
+
 ## [2026-11-29 22:46:56] - Session `b2843762` - Automatic backup and a 'not backed up' warning (UX #1)
 
 > **In plain English:** BIAP now backs up on its own - quietly, every time it is opened and

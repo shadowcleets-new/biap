@@ -1,5 +1,7 @@
 package com.sc.biap.ui.main
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -432,9 +434,11 @@ fun CatalogueList(
      * rest behind it - visible through the fade but not quite reachable.
      */
     bottomClearance: Dp = 96.dp,
+    listState: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomClearance,
