@@ -2,7 +2,7 @@
 credentials = "1.6.0"
 androidGradlePlugin = "9.5.3"
 androidxCore = "1.19.1"
-androidxLifecycle = "2.11.0"
+androidxLifecycle = "2.11.1"
 androidxActivity = "1.13.0"
 # 2026.11.01 carries material3 1.5.0 stable (Expressive APIs public) and foundation/ui
 # 1.13.0, which require compileSdk 37.1 (set in app/build.gradle.kts).
@@ -16,8 +16,8 @@ junit = "4.13.2"
 # No longer capped by KSP: KSP2 (2.3.13+) runs outside the Kotlin compiler, and the
 # Kotlin 2.4.21 + KSP 2.3.13 pair built Room codegen green in CI (Dependabot PR #9).
 kotlin = "2.4.21"
-nav3Core = "1.2.0"
-lifecycleViewmodelNav3 = "2.11.0"
+nav3Core = "1.2.2"
+lifecycleViewmodelNav3 = "2.11.1"
 room = "2.8.5"
 # KSP versions its own way now (plain semver, no Kotlin prefix).
 ksp = "2.3.14"
@@ -32,7 +32,7 @@ androidxSecurity = "1.1.0"
 firebase = "35.2.0"
 androidxDataStore = "1.3.0"
 androidxBiometric = "1.1.0"
-sqlcipher = "4.19.1"
+sqlcipher = "4.20.0"
 coil = "3.6.3"
 androidxSqlite = "2.7.1"
 

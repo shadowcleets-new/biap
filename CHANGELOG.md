@@ -13,6 +13,30 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 20:17:25] - Session `b2843762` - Every dependency to its latest stable version
+
+> **In plain English:** Every library in the app was checked against the newest version
+> available today. Most were already current; seven were a step behind and are now updated,
+> and the app now builds against Android 37.2. Everything still builds and passes its tests.
+> AGP was already 9.5.3 (the newest) - Android Studio was showing a snapshot from its last
+> sync on 26 November; File > Sync Project with Gradle Files refreshes it.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner saw AGP 9.4.1 in Android Studio and asked for everything at its latest.
+- **Specialist Personas Invoked:** Android build engineer; release engineer.
+- **The Strategy:** Script every catalog entry against Google Maven / Maven Central / Gradle Plugin Portal metadata (stable releases only), check BOMs, plugins, Gradle and the SDK repository by hand, update only what is behind, then run the whole verification ladder including the encrypted-database tests (SQLCipher is one of the updates).
+
+### 2. Surgical Technical Modifications
+- `gradle/libs.versions.toml`: AndroidX Lifecycle 2.11.0 -> 2.11.1 (5 artifacts), lifecycle-viewmodel-navigation3 2.11.0 -> 2.11.1, Navigation 3 1.2.0 -> 1.2.2, SQLCipher 4.19.1 -> 4.20.0.
+- `app/build.gradle.kts`: compileSdk 37.1 -> 37.2 (stable platform; targetSdk stays 37).
+- Already latest, unchanged: AGP 9.5.3, Gradle 9.9.3, Kotlin 2.4.21, KSP 2.3.14, Compose BOM 2026.11.01, Firebase BOM 35.2.0, google-services 4.6.0, Room 2.8.5, WorkManager 2.12.0, Credentials 1.6.0, play-services-auth 22.0.0, Glance 1.2.0, adaptive-navigation3 1.3.0, OkHttp 5.5.1, Coil 3.6.3, kotlinx-serialization 1.13.0, coroutines 1.11.0, ZXing 3.5.4, code-scanner 16.1.0, and the rest.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `testDebugUnitTest assembleDebug assembleRelease lintDebug assembleDebugAndroidTest :baselineprofile:assemble --warning-mode=all` BUILD SUCCESSFUL, no deprecation warnings, lint 0 errors (31 warnings, down from 42); all 5 instrumented tests OK on the emulator with SQLCipher 4.20.0 (v3 -> v12 chain, v11 -> v12, SecureStore migration, backup file).
+- **Not yet verified:** opening the phone's real database with SQLCipher 4.20.0 (phone not connected this session).
+- **Next Sprint Phase:** Install on the Pixel 9 and confirm the catalogue opens.
+
 ## [2026-11-29 17:32:57] - Session `b2843762` - Phone verification of the sprint; card crop and PDF size fixed
 
 > **In plain English:** Everything built today was tried on the owner's Pixel 9 with the real

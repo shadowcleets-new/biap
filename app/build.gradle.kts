@@ -30,9 +30,9 @@ android {
     // been tested against SDK 37 behaviour and wants it applied rather than the
     // compatibility shims. So it has to be re-verified on a real device after an upgrade,
     // not just compiled.
-    // 37.1 (minor API level) is required by Compose foundation/ui 1.13.0.
+    // 37.1 (minor API level) is required by Compose foundation/ui 1.13.0; 37.2 is the latest stable.
     compileSdk {
-        version = release(37) { minorApiLevel = 1 }
+        version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
         applicationId = "com.sc.biap"
