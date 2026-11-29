@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 15:37:28] - Session `b2843762` - Share a design as a WhatsApp card
+
+> **In plain English:** A "Share" button under a design's name makes a picture card - the
+> photo, name, category and the sizes in stock, with the price range if you choose "With
+> prices" - and opens the share sheet so you can send it on WhatsApp (or anywhere else). The
+> same details go along as a text message.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Sending a design to a buyer meant screenshots and typing out sizes.
+- **Specialist Personas Invoked:** Compose UI engineer; visual designer.
+- **The Strategy:** Draw the card natively (Canvas, 1080x1350 = WhatsApp's 4:5), cover photo from disk or Drive via the existing `DriveImageStore`, shared through the existing FileProvider from a `share/` cache folder that is wiped on every share.
+
+### 2. Surgical Technical Modifications
+- `util/DesignShare.kt` (new): `sizesInStock`, `priceRange`, `caption` (pure, tested), `coverFile`, `decode` (EXIF-upright on API 28+), `renderCard`, `cardFile`, `shareDir`, `share`.
+- `ui/components/PriceChoiceDialog.kt` (new): "With prices / Without prices".
+- `ui/design/DesignDetailScreen.kt`: Share button under the title, dialog, share launch.
+- `res/xml/file_paths.xml`: `share/` cache path added.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `DesignShareTest` (3) + full unit suite pass; a sample card rendered on the emulator and inspected (long-name ellipsis, out-of-stock sizes omitted, price pill).
+- **Next Sprint Phase:** Catalogue PDF / lookbook.
+
 ## [2026-11-29 15:33:28] - Session `b2843762` - Duplicate a design as a new colour
 
 > **In plain English:** A new copy button on a design makes "<name> (copy)" with the same

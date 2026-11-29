@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Exactly one shareable location: the folder the camera writes a capture into.
+  Two shareable locations: the folder the camera writes a capture into, and the share/
+  folder holding only what the owner explicitly chose to share (cards, PDFs, labels).
 
   This previously exposed path="." for BOTH the cache and files directories, which meant
   every design photo and every decrypted copy fetched from Drive sat inside the sharable
@@ -9,4 +10,7 @@
 -->
 <paths>
     <cache-path name="camera_cache" path="camera/" />
+    <!-- Cards, catalogue PDFs and label sheets the owner chooses to share. Rewritten on every
+         share, so nothing accumulates here. -->
+    <cache-path name="share" path="share/" />
 </paths>

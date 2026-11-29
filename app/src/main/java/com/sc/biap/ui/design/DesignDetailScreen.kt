@@ -17,6 +17,10 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthReject
 import com.sc.biap.data.GarmentPiece
+import com.sc.biap.ui.components.PriceChoiceDialog
+import com.sc.biap.util.DesignShare
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.filled.Share
 import com.sc.biap.data.GarmentPieces
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -132,6 +136,7 @@ fun DesignDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(startEditing) }
+    var sharing by remember { mutableStateOf(false) }
 
     // Edit states
     val editName = rememberTextFieldState()
@@ -456,7 +461,26 @@ fun DesignDetailScreen(
                         isEditing = isEditing,
                         editName = editName,
                         editCategory = editCategory,
+                        onShare = { sharing = true },
                     )
+
+                    if (sharing) {
+                        PriceChoiceDialog(
+                            title = "Share ${design.name}",
+                            onDismiss = { sharing = false },
+                            onChoose = { withPrices ->
+                                sharing = false
+                                scope.launch {
+                                    val card = DesignShare.cardFile(context, design, withPrices)
+                                    DesignShare.share(
+                                        context, card, "image/png",
+                                        text = DesignShare.caption(design, withPrices),
+                                        title = "Share design",
+                                    )
+                                }
+                            },
+                        )
+                    }
 
                     // Inventory & Pricing
                     if (isEditing) {
@@ -1589,6 +1613,7 @@ private fun TitleCategoryCard(
     isEditing: Boolean,
     editName: TextFieldState,
     editCategory: TextFieldState,
+    onShare: () -> Unit = {},
 ) {
 // Product Title & Category Card
 if (isEditing) {
@@ -1635,6 +1660,15 @@ if (isEditing) {
                 stats.outSizes > 0 -> StatePill(
                     "${stats.outSizes} size${if (stats.outSizes == 1) "" else "s"} out"
                 )
+            }
+        }
+        // Things that send this design out of the app, kept apart from the top bar's record
+        // actions (edit, archive) so the two kinds never sit side by side.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onShare, shapes = ButtonDefaults.shapes()) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Share")
             }
         }
     }
