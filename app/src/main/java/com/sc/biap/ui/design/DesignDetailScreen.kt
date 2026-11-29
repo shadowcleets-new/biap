@@ -15,7 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.sc.biap.ui.components.InputFilters
@@ -1560,13 +1560,13 @@ if (isEditing) {
         WellTextField(
             label = "Design name / code",
             state = editName,
-            inputTransformation = InputTransformation.maxLength(80),
+            inputTransformation = InputTransformation.maxLengthReject(80),
             placeholder = "e.g. Green Panel - Style 2",
         )
         WellTextField(
             label = "Category",
             state = editCategory,
-            inputTransformation = InputTransformation.maxLength(80),
+            inputTransformation = InputTransformation.maxLengthReject(80),
             placeholder = "e.g. Salwar Kameez",
         )
     }

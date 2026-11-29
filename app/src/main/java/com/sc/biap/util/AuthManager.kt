@@ -107,7 +107,7 @@ class AuthManager(private val context: Context) {
         ) { "Unexpected credential type" }
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         val account = DriveAccount(
-            email = google.id,
+            email = checkNotNull(google.email) { "Google did not share the account email" },
             displayName = google.displayName,
             photoUrl = google.profilePictureUri?.toString(),
         )

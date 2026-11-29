@@ -16,7 +16,6 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.services)
-  kotlin("android")
   alias(libs.plugins.ksp)
   alias(libs.plugins.baselineprofile)
 }

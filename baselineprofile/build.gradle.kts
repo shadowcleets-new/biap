@@ -20,7 +20,6 @@
  */
 plugins {
     alias(libs.plugins.android.test)
-    kotlin("android")
     alias(libs.plugins.baselineprofile)
 }
 

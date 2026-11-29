@@ -42,7 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -440,14 +440,14 @@ private fun BasicDetailsCard(
             WellTextField(
                 label = "Design name / code",
                 state = name,
-                inputTransformation = InputTransformation.maxLength(MAX_NAME_LENGTH),
+                inputTransformation = InputTransformation.maxLengthReject(MAX_NAME_LENGTH),
                 placeholder = "e.g. Green Panel - Style 2",
             )
 
             WellTextField(
                 label = "Category",
                 state = category,
-                inputTransformation = InputTransformation.maxLength(MAX_CATEGORY_LENGTH),
+                inputTransformation = InputTransformation.maxLengthReject(MAX_CATEGORY_LENGTH),
                 placeholder = "e.g. Salwar Kameez",
             )
         }
@@ -711,7 +711,7 @@ private fun KarigarAssignmentCard(
             WellTextField(
                 label = "Karigar name",
                 state = newKarigarName,
-                inputTransformation = InputTransformation.maxLength(MAX_KARIGAR_NAME_LENGTH),
+                inputTransformation = InputTransformation.maxLengthReject(MAX_KARIGAR_NAME_LENGTH),
                 placeholder = "e.g. Master Salim",
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 onKeyboardAction = { commit() },

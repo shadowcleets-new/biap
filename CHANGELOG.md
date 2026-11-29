@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 10:25:08] - Session `b2843762` - Build files on AGP 9 built-in Kotlin and new DSL (issue #18)
+
+> **In plain English:** Behind-the-scenes tidy-up of how the app is built, so it stays on the
+> supported path for future Android tools. Nothing in the app looks or works differently.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** AGP 9.5.3 warned that the separate `org.jetbrains.kotlin.android` plugin and the old `android {}` DSL were deprecated; both were kept alive by `android.builtInKotlin=false` / `android.newDsl=false`.
+- **Specialist Personas Invoked:** Android build engineer.
+- **The Strategy:** Follow the AGP 9 migration (agp-9-upgrade skill): drop the plugin, drop the opt-out flags. No kapt, no custom BuildConfig, no `kotlinOptions` / `kotlin.sourceSets`, so nothing else needed moving. KSP 2.3.14 already meets the 2.3.6 floor.
+
+### 2. Surgical Technical Modifications
+- `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`: removed `kotlin("android")`; Kotlin now comes from AGP.
+- `gradle.properties`: removed `android.builtInKotlin=false` and `android.newDsl=false`.
+- Two deprecations surfaced by `--warning-mode=all`:
+  - `ui/design/AddDesignScreen.kt`, `ui/design/DesignDetailScreen.kt`: `InputTransformation.maxLength` -> `maxLengthReject` (same behaviour: an over-long edit is refused).
+  - `util/AuthManager.kt`: `GoogleIdTokenCredential.id` -> `email`; a missing email now fails sign-in instead of storing a blank key.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `gradlew help` and `gradlew build --dry-run` pass; `testDebugUnitTest assembleDebug assembleRelease :baselineprofile:assemble --rerun-tasks --warning-mode=all` passes with no plugin or DSL deprecation warnings; `lintDebug` 0 errors.
+- **Resulting App State:** Unchanged behaviour.
+- **Next Sprint Phase:** Backlog clear. Remaining deprecation: EncryptedSharedPreferences / MasterKey (security-crypto) - needs its own issue.
+
 ## [2026-11-29 10:16:40] - Session `b2843762` - Device test of the upgrade (issue #13)
 
 > **In plain English:** The updated app was installed on the owner's Pixel 9 (Android 17) over
