@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 10:16:40] - Session `b2843762` - Device test of the upgrade (issue #13)
+
+> **In plain English:** The updated app was installed on the owner's Pixel 9 (Android 17) over
+> the old one, with all data kept. Sign-in, Drive backup, team roles, designs, orders, work and
+> the typing rules were all tried and work. One small display fix: prices in the edit screen now
+> read "1150" instead of "1150.0".
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The Firebase 35, Compose BOM 2026.11 / M3 1.5, AGP 9.5 / Kotlin 2.4 upgrades, the TextFieldState migration (#14) and the Credential Manager port (#15) had not run on a phone.
+- **Specialist Personas Invoked:** Android QA engineer; identity / security engineer.
+- **The Strategy:** App data backed up off the phone first (`run-as tar`), then an in-place `adb install -r` (same debug key, no data loss), then each screen driven over adb with uiautomator dumps and logcat.
+
+### 2. Surgical Technical Modifications
+- `ui/design/DesignDetailScreen.kt` (`priceFieldText`): whole rupees shown without a trailing ".0"; paise shown with two digits. Comparisons already go through `parsePriceToCents`, so the change is display-only.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Passed on device:** existing data survived the upgrade (25 designs, 9 orders); Connect Drive via Credential Manager + silent AuthorizationClient grant; three Drive syncs SUCCESS; Drive photos load; Team Access roles read from Firestore with App Check after the #17 key restriction; design detail and edit fields; stock / price / phone / country-code input rules; Work management sheet and size-batch step; New order search and clear; Profile, Settings; sign-out clears the Drive account; Google sign-in returns to the same catalogue with Drive already connected; app lock prompts on cold start. No BIAP crashes in the crash buffer.
+- **Not exercised:** email sign-in and phone OTP end to end (screens and input rules checked; needs the owner's credentials / SMS). The price display fix was verified by build, not on screen (app lock needs the owner's fingerprint).
+- **Observed, unchanged:** leaving design edit with Back discards edits without asking; New order keeps its scroll position after clearing the search.
+- **Next Sprint Phase:** #18 build-file clean-up.
+
 ## [2026-11-29 09:17:53] - Session `b2843762` - Google Sign-In moved to Credential Manager (issue #15)
 
 > **In plain English:** "Continue with Google" and "Connect Drive" now use Android's current

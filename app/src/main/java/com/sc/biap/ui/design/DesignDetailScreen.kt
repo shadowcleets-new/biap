@@ -1919,5 +1919,9 @@ private fun formatPace(v: Double): String =
 // #endregion
 
 /** How a stored price shows in its field: blank when unpriced, rupees otherwise. */
-private fun priceFieldText(paise: Long): String =
-    if (paise == 0L) "" else (paise / 100.0).toString()
+/** "1150" for whole rupees, "1150.50" otherwise - never "1150.0". */
+private fun priceFieldText(paise: Long): String = when {
+    paise == 0L -> ""
+    paise % 100 == 0L -> (paise / 100).toString()
+    else -> "${paise / 100}." + (paise % 100).toString().padStart(2, '0')
+}
