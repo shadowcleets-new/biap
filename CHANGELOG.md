@@ -13,6 +13,23 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:08:24] - Session `b2843762` - Unlock button verified on the phone
+
+> **In plain English:** The "Unlock" button on the "BIAP is locked" screen was tested on the
+> owner's phone without anyone touching it: it brings up the fingerprint prompt every time.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Confirm the d00864c fix for the dead Unlock button.
+- **Specialist Personas Invoked:** Android QA engineer.
+- **The Strategy:** Drive the real lock screen over adb, dismissing the system prompt with its own Cancel button (the prompt is screenshot-protected; its controls are read from the accessibility tree).
+
+### 2. Surgical Technical Modifications
+- None (verification only). **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Passed on the Pixel 9:** cold start -> prompt -> Cancel -> "BIAP is locked"; Unlock tapped three times, each opened the fingerprint prompt, each Cancel returned to the lock screen; Home while locked -> reopen -> Unlock opened the prompt. The app stayed locked throughout.
+- **Next Sprint Phase:** Owner re-adds the two lost photos.
+
 ## [2026-11-29 22:05:38] - Session `b2843762` - Share without stock counts; lock screen Unlock button fixed
 
 > **In plain English:** Sharing a catalogue PDF or a design card now asks two things -
