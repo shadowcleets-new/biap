@@ -27,7 +27,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.sc.biap.ui.components.ShareOptionsDialog
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
 import com.sc.biap.util.QrLabels
@@ -305,25 +304,28 @@ fun MainScreen(
     var exportingCatalogue by remember { mutableStateOf(false) }
     if (exportingCatalogue) {
         val all = (state as? MainScreenUiState.Success)?.data?.designs.orEmpty()
-        ShareOptionsDialog(
-            title = "Catalogue PDF",
-            onDismiss = { exportingCatalogue = false },
-            onShare = { options ->
+        val inStock = remember(all) { CataloguePdf.designsFor(all) }
+        if (inStock.isEmpty()) {
+            LaunchedEffect(Unit) {
                 exportingCatalogue = false
-                scope.launch {
-                    val designs = CataloguePdf.designsFor(all)
-                    if (designs.isEmpty()) {
-                        snackbarHostState.showSnackbar("No designs in stock to put in a catalogue")
-                        return@launch
+                snackbarHostState.showSnackbar("No designs in stock to put in a catalogue")
+            }
+        } else {
+            CatalogueExportSheet(
+                designs = inStock,
+                onDismiss = { exportingCatalogue = false },
+                onShare = { options, designs ->
+                    exportingCatalogue = false
+                    scope.launch {
+                        // Photos may need fetching from Drive, so say something is happening.
+                        val note = launch { snackbarHostState.showSnackbar("Preparing catalogue of ${designs.size} designs…") }
+                        val pdf = CataloguePdf.build(activityContext, designs, options)
+                        note.cancel()
+                        DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
                     }
-                    // Photos may need fetching from Drive, so say something is happening.
-                    val note = launch { snackbarHostState.showSnackbar("Preparing catalogue of ${designs.size} designs…") }
-                    val pdf = CataloguePdf.build(activityContext, designs, options)
-                    note.cancel()
-                    DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
-                }
-            },
-        )
+                },
+            )
+        }
     }
 
     passphrasePrompt?.let { prompt ->

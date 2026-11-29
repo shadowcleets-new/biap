@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:25:11] - Session `b2843762` - Choose which designs go into the catalogue PDF
+
+> **In plain English:** "Catalogue PDF" now opens a sheet: the Prices and Stock counts
+> switches at the top, then every in-stock design with its photo and a tick box (all ticked
+> to start, with All / None and a live "N of 25" count), and a "Share N designs" button.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The catalogue always contained every in-stock design.
+- **Specialist Personas Invoked:** Compose UI engineer; product designer.
+- **The Strategy:** One bottom sheet for the whole export decision instead of a dialog plus a second picker; default all ticked so the common case is still one tap. Share options extracted into a reusable `ShareOptionsState` + `ShareOptionSwitches`, so the single-design dialog and this sheet remember the same choices.
+
+### 2. Surgical Technical Modifications
+- `ui/main/CatalogueExportSheet.kt` (new): switches, All/None, checkbox list (bounded height, Share always on screen), disabled "Pick at least one design" at zero.
+- `ui/components/ShareOptionsDialog.kt`: `ShareOptionsState`, `rememberShareOptionsState`, `ShareOptionSwitches`.
+- `ui/main/MainScreen.kt`: Catalogue PDF opens the sheet; empty catalogue still says so.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **On the Pixel 9 (finger-like swipes):** sheet shows 25 designs with thumbnails and sizes; None -> "0 of 25" and a disabled button; ticking two -> "Share 2 designs"; the shared PDF had exactly those two, prices on, no stock counts (854 KB).
+- **Lock re-check:** app locked, five finger-like pokes at hidden controls (Add design, a design row, the account avatar, Orders, a swipe) left it locked, and no catalogue content was visible to accessibility while locked.
+- **Pending owner check:** unlock and confirm the catalogue is on Portfolio, unscrolled.
+
 ## [2026-11-29 22:16:30] - Session `b2843762` - Unlock button: the real cause (finger movement), fixed
 
 > **In plain English:** The Unlock button still did nothing for the owner after the last fix.

@@ -1,6 +1,7 @@
 package com.sc.biap.ui.components
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,32 @@ import com.sc.biap.util.ShareOptions
  * Asked before anything leaves the app for a buyer: are prices and stock counts part of it?
  * Remembers the last answer, so a routine share is one tap.
  */
+/** The two choices, remembered between shares (prefs `biap_share`). */
+class ShareOptionsState internal constructor(private val prefs: SharedPreferences) {
+    var prices by mutableStateOf(prefs.getBoolean("prices", true))
+    var stockCounts by mutableStateOf(prefs.getBoolean("stock", false))
+
+    /** Saves the choice for next time and returns it. */
+    fun commit(): ShareOptions {
+        prefs.edit { putBoolean("prices", prices); putBoolean("stock", stockCounts) }
+        return ShareOptions(prices = prices, stockCounts = stockCounts)
+    }
+}
+
+@Composable
+fun rememberShareOptionsState(): ShareOptionsState {
+    val context = LocalContext.current
+    return remember { ShareOptionsState(context.getSharedPreferences("biap_share", Context.MODE_PRIVATE)) }
+}
+
+@Composable
+fun ShareOptionSwitches(state: ShareOptionsState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionRow("Prices", "The price range for the sizes in stock.", state.prices) { state.prices = it }
+        OptionRow("Stock counts", "How many of each size. Off shows only which sizes are available.", state.stockCounts) { state.stockCounts = it }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShareOptionsDialog(
@@ -37,24 +64,13 @@ fun ShareOptionsDialog(
     onShare: (ShareOptions) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val prefs = LocalContext.current.getSharedPreferences("biap_share", Context.MODE_PRIVATE)
-    var prices by remember { mutableStateOf(prefs.getBoolean("prices", true)) }
-    var stock by remember { mutableStateOf(prefs.getBoolean("stock", false)) }
-
+    val options = rememberShareOptionsState()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OptionRow("Prices", "The price range for the sizes in stock.", prices) { prices = it }
-                OptionRow("Stock counts", "How many of each size. Off shows only which sizes are available.", stock) { stock = it }
-            }
-        },
+        text = { ShareOptionSwitches(options) },
         confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = {
-                prefs.edit { putBoolean("prices", prices); putBoolean("stock", stock) }
-                onShare(ShareOptions(prices = prices, stockCounts = stock))
-            }) { Text("Share") }
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = { onShare(options.commit()) }) { Text("Share") }
         },
         dismissButton = {
             TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text("Cancel") }
