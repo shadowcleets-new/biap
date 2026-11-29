@@ -1,5 +1,13 @@
 package com.sc.biap.ui.design
 
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -211,13 +219,31 @@ fun ReadingTopBar(
             }
             CircleButton(Icons.Default.Delete, "Delete permanently", onDelete, tint = scheme.error)
         } else {
-            // Reset sits beside edit rather than behind an overflow: it is a thing the
-            // owner does deliberately and often enough to look for, and it confirms before
-            // doing anything, so a mis-tap costs a dialog rather than the stock.
-            CircleButton(Icons.Default.RestartAlt, "Reset all stock", onResetStock)
-            CircleButton(Icons.Default.ContentCopy, "Duplicate as a new colour", onDuplicate)
+            // Edit is the everyday action, so it stays one tap away. The rest live in a menu
+            // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".
             CircleButton(Icons.Default.Edit, "Edit design", onEdit)
-            CircleButton(Icons.Default.Archive, "Archive", onArchive)
+            Box {
+                var menuOpen by remember { mutableStateOf(false) }
+                CircleButton(Icons.Default.MoreVert, "More actions", { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Duplicate as a new colour") },
+                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                        onClick = { menuOpen = false; onDuplicate() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Archive") },
+                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                        onClick = { menuOpen = false; onArchive() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Reset all stock to 0", color = scheme.error) },
+                        leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = scheme.error) },
+                        onClick = { menuOpen = false; onResetStock() },
+                    )
+                }
+            }
         }
     }
 }

@@ -13,6 +13,25 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:48:05] - Session `b2843762` - Design actions in a labelled menu (UX #4)
+
+> **In plain English:** On a design, the top bar now shows Edit and a "â‹®" button. The â‹® menu
+> lists "Duplicate as a new colour", "Archive" and, in red at the bottom, "Reset all stock to
+> 0" - in words, so the reset can no longer be mistaken for a refresh button.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Four unlabelled circle icons; reset-all-stock used a circular-arrow glyph that reads as "refresh".
+- **Specialist Personas Invoked:** UX designer; Compose UI engineer.
+- **The Strategy:** Keep the everyday action (Edit) visible; move the rest into a labelled overflow, destructive action last and in the error colour. The reset still confirms before acting.
+
+### 2. Surgical Technical Modifications
+- `ui/design/DetailPieces.kt` (`ReadingTopBar`): Edit + More menu.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles. Phone check at the end of the batch.
+- **Next Sprint Phase:** UX #7 (small fixes).
+
 ## [2026-11-29 22:47:39] - Session `b2843762` - Add design button shrinks while scrolling (UX #3)
 
 > **In plain English:** The big "Add design" button now shrinks to a small round "+" once you
