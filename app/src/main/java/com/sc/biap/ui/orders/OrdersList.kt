@@ -1,5 +1,6 @@
 package com.sc.biap.ui.orders
 
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +109,7 @@ fun OrdersList(
     orders: List<Order>,
     designs: Map<String, Design>,
     onEdit: (Order) -> Unit,
+    onRepeat: (Order) -> Unit = {},
     onCancel: (Order) -> Unit,
     modifier: Modifier = Modifier,
     /** Room at the end for the navigation bar the list now scrolls underneath. */
@@ -125,6 +127,7 @@ fun OrdersList(
                 order = order,
                 designs = designs,
                 onEdit = { onEdit(order) },
+                onRepeat = { onRepeat(order) },
                 onCancel = { onCancel(order) },
             )
         }
@@ -148,6 +151,7 @@ private fun OrderCard(
     order: Order,
     designs: Map<String, Design>,
     onEdit: () -> Unit,
+    onRepeat: () -> Unit = {},
     onCancel: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -292,6 +296,11 @@ private fun OrderCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text("Edit order")
+                }
+                TextButton(onClick = onRepeat, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Order again")
                 }
                 TextButton(
                     onClick = { confirming = true },

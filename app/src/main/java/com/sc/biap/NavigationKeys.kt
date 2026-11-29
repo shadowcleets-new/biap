@@ -27,7 +27,11 @@ import kotlinx.serialization.Serializable
  * over it - editing an order IS picking pieces, so it is the same screen rather than a second,
  * worse copy of the same controls.
  */
-@Serializable data class NewOrder(val orderId: String? = null) : NavKey
+@Serializable data class NewOrder(
+    val orderId: String? = null,
+    /** Start a new order filled from this earlier one ("Order again"). */
+    val repeatOf: String? = null,
+) : NavKey
 @Serializable data object Profile : NavKey
 @Serializable data object AccessManagement : NavKey
 @Serializable data object Settings : NavKey

@@ -108,9 +108,9 @@ private val ThumbRadius = 20.dp
 // #region 2. The screen
 
 @Composable
-fun defaultNewOrderViewModel(orderId: String?): NewOrderViewModel {
+fun defaultNewOrderViewModel(orderId: String?, repeatOf: String? = null): NewOrderViewModel {
     val context = LocalContext.current.applicationContext
-    return viewModel { NewOrderViewModel(DefaultDataRepository.getInstance(context), orderId) }
+    return viewModel { NewOrderViewModel(DefaultDataRepository.getInstance(context), orderId, repeatOf) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -119,7 +119,8 @@ fun NewOrderScreen(
     orderId: String? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: NewOrderViewModel = defaultNewOrderViewModel(orderId),
+    repeatOf: String? = null,
+    viewModel: NewOrderViewModel = defaultNewOrderViewModel(orderId, repeatOf),
 ) {
     val designs by viewModel.designs.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()

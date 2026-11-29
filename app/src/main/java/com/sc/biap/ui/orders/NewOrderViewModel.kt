@@ -63,6 +63,8 @@ class NewOrderViewModel(
     private val dataRepository: DataRepository,
     /** Null for a new order; an id opens that order for editing. */
     private val orderId: String? = null,
+    /** An earlier order to start a NEW one from: same pieces, today's prices and stock. */
+    private val repeatOf: String? = null,
 ) : ViewModel() {
 
     val isEditing: Boolean = orderId != null
@@ -110,6 +112,25 @@ class NewOrderViewModel(
     init {
         viewModelScope.launch {
             snapshotFlow { queryField.text.toString() }.collect { _query.value = it }
+        }
+        if (repeatOf != null) {
+            viewModelScope.launch {
+                val order = dataRepository.orderById(repeatOf)
+                val stock = dataRepository.biData.value.designs
+                    .filterNot { it.isArchived }
+                    .flatMap { d -> d.sizeInventories.map { PieceKey(d.id, it.size) to it.stock } }
+                    .toMap()
+                val wanted = order?.lines.orEmpty().groupBy { PieceKey(it.designId, it.size) }
+                    .mapValues { (_, l) -> l.sumOf { it.quantity } }
+                val picks = wanted.mapNotNull { (key, qty) ->
+                    val have = stock[key] ?: 0
+                    if (have <= 0) null else key to qty.coerceAtMost(have)
+                }.toMap()
+                _picks.value = picks
+                if (picks != wanted) {
+                    _error.value = "Some pieces have less stock now, so their quantities were reduced."
+                }
+            }
         }
         if (orderId != null) {
             viewModelScope.launch {

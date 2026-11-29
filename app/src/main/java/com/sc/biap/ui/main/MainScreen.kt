@@ -932,6 +932,7 @@ fun MainScreen(
                                 orders = orders,
                                 designs = designsById,
                                 onEdit = { onItemClick(NewOrder(orderId = it.id)) },
+                                onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
                                 onCancel = { viewModel.cancelOrder(it.id) },
                             )
                         }

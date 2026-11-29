@@ -13,6 +13,25 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:57:44] - Session `b2843762` - Order again (UX D)
+
+> **In plain English:** Each order now has "Order again" beside Edit and Cancel. It opens a new
+> order filled with the same pieces at today's prices; if a size has less stock now, its
+> quantity is reduced and the screen says so.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Buyers reorder the same mix; it had to be picked again by hand.
+- **Specialist Personas Invoked:** Product designer.
+- **The Strategy:** `NewOrder(repeatOf)` seeds picks from the old order, capped to current stock, archived/sold-out sizes dropped; prices are not carried over.
+
+### 2. Surgical Technical Modifications
+- `ui/orders/NewOrderViewModel.kt`, `NewOrderScreen.kt`, `OrdersList.kt`, `NavigationKeys.kt`, `Navigation.kt`, `ui/main/MainScreen.kt`.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass. Not yet on the phone.
+- **Next Sprint Phase:** E (crop/rotate photos), then one phone session for the whole batch + NudgeStockTest on the emulator.
+
 ## [2026-11-29 22:56:51] - Session `b2843762` - Scan a size label to restock (UX C)
 
 > **In plain English:** Scanning a size label now opens straight onto "Add batch for size L":

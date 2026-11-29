@@ -169,6 +169,7 @@ fun MainNavigation() {
         entry<NewOrder> { key ->
           NewOrderScreen(
             orderId = key.orderId,
+            repeatOf = key.repeatOf,
             onBack = { backStack.removeLastOrNull() },
             modifier = Modifier.safeDrawingPadding()
           )
