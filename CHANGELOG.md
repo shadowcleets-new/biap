@@ -13,6 +13,26 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:30:56] - Session `b2843762` - Database upgrade tests, v3 to v12, on SQLCipher
+
+> **In plain English:** There is now an automatic check that the oldest version of the app's
+> database still in use (v3) upgrades through every step to today's (v12) without losing
+> anything - run on an encrypted database exactly like the phone's. It passes.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** TASKLIST open item - migrations had never been run against a real encrypted database.
+- **Specialist Personas Invoked:** Database architect; test engineer.
+- **The Strategy:** v3 was never exported, but every migration since is additive, so v3 = v12 minus exactly what each step adds. Build that v3 with SQLCipher, insert a design/size/field, run `ALL_MIGRATIONS`, and let `MigrationTestHelper` validate against `12.json`; then assert every value and default.
+
+### 2. Surgical Technical Modifications
+- `androidTest/.../data/room/MigrationChainTest.kt` (new).
+- `TASKLIST.md`: item ticked, with the emulator-only run commands; WAL/UI tests left open.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** all 5 instrumented tests OK on the API 36.1 emulator (`am instrument`, never the phone).
+- **Next Sprint Phase:** Regenerate the start-up (baseline) profile.
+
 ## [2026-11-29 16:24:27] - Session `b2843762` - Two-pane layout for tablets and foldables
 
 > **In plain English:** On a tablet, or a foldable opened up, the catalogue stays on the left
