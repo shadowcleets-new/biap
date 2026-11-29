@@ -100,7 +100,9 @@ object DesignShare {
             val sw = (w / scale).toInt()
             val sh = (photoH / scale).toInt()
             val sx = (photo.width - sw) / 2
-            val sy = (photo.height - sh) / 2
+            // Biased towards the top: catalogue shots are portraits, and a centred crop cuts
+            // the model's face off while keeping floor.
+            val sy = ((photo.height - sh) * 0.15f).toInt()
             c.drawBitmap(photo, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, w, photoH), Paint(Paint.FILTER_BITMAP_FLAG))
         } else {
             c.drawRect(0f, 0f, w.toFloat(), photoH.toFloat(), Paint().apply { color = 0xFFEDE7F0.toInt() })

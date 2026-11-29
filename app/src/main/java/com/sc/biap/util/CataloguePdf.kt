@@ -93,19 +93,29 @@ object CataloguePdf {
         val photoH = cellH - 96f
         val photoRect = RectF(left, top, left + cellW, top + photoH)
 
-        // 3x the point size keeps print sharp without holding full camera originals in memory.
+        // Android's PDF writer stores pictures uncompressed, so the photo is cut to exactly
+        // what shows and sized at 1.5 px per point - sharp on a phone screen, and a 25-design
+        // catalogue stays a WhatsApp-friendly few MB instead of tens.
         val photo = DesignShare.coverFile(context, d)?.let { DesignShare.decode(it, (cellW * 3).toInt()) }
         if (photo != null) {
             val scale = maxOf(photoRect.width() / photo.width, photoRect.height() / photo.height)
-            val sw = (photoRect.width() / scale).toInt()
-            val sh = (photoRect.height() / scale).toInt()
+            val sw = (photoRect.width() / scale).toInt().coerceAtMost(photo.width)
+            val sh = (photoRect.height() / scale).toInt().coerceAtMost(photo.height)
             val sx = (photo.width - sw) / 2
-            val sy = (photo.height - sh) / 2
-            c.save()
-            c.clipRect(photoRect)
-            c.drawBitmap(photo, Rect(sx, sy, sx + sw, sy + sh), photoRect, Paint(Paint.FILTER_BITMAP_FLAG))
-            c.restore()
-            photo.recycle()
+            // Biased towards the top: catalogue shots are portraits, and a centred crop cuts
+            // the model's face off while keeping floor.
+            val sy = ((photo.height - sh) * 0.15f).toInt()
+            val cropped = android.graphics.Bitmap.createBitmap(photo, sx, sy, sw, sh)
+            val visible = android.graphics.Bitmap.createScaledBitmap(
+                cropped,
+                (photoRect.width() * 1.5f).toInt(),
+                (photoRect.height() * 1.5f).toInt(),
+                true,
+            )
+            if (cropped !== photo && cropped !== visible) cropped.recycle()
+            if (photo !== visible) photo.recycle()
+            c.drawBitmap(visible, null, photoRect, Paint(Paint.FILTER_BITMAP_FLAG))
+            visible.recycle()
         } else {
             c.drawRect(photoRect, Paint().apply { color = 0xFFEDE7F0.toInt() })
         }

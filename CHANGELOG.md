@@ -13,6 +13,27 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 17:32:57] - Session `b2843762` - Phone verification of the sprint; card crop and PDF size fixed
+
+> **In plain English:** Everything built today was tried on the owner's Pixel 9 with the real
+> catalogue. Two things were fixed from what showed up: photos on the share card and in the
+> catalogue were cutting the model's head off (now cropped from near the top), and the
+> catalogue PDF was 34.5 MB (now 9.2 MB for all 25 designs).
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Verify the sprint on real data; fix what the real photos exposed.
+- **Specialist Personas Invoked:** Android QA engineer; print/layout designer.
+- **The Strategy:** Data backed up off the phone first, in-place upgrade, each feature driven over adb. Android's `PdfDocument` stores pictures uncompressed and embeds the whole bitmap even when clipped, so each photo is now cut to the visible area at 1.5 px/pt before drawing.
+
+### 2. Surgical Technical Modifications
+- `util/DesignShare.kt`, `util/CataloguePdf.kt`: top-biased crop (15%); PDF draws a cropped, 1.5x bitmap, with recycling guarded for shared instances.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Passed on the phone:** SecureStore migrated all three secrets (old file kept); catalogue opened (DB key correct, v11 -> v12 on real data); Drive sync SUCCESS x2; share card + share sheet (WhatsApp listed); real QR label sheet; Google scanner opens; catalogue PDF 34.5 -> 9.2 MB, faces in frame; duplicate -> edit -> Pieces off -> save -> History ("Created", Dupatta fields removed, Hub karigars) -> archive -> delete (count back to 25); weekly reminder scheduled for Monday 10:00 with notification permission granted; widget registered with the launcher; two-pane at tablet width (density 190, then reset); backup file saved to Downloads (95 KB, no plaintext), wrong passphrase refused, restore merged with no change, test file deleted. No crashes.
+- **Not exercised:** scanning a printed label with the camera, the widget on the home screen, the Monday notification itself (WorkManager refuses early runs), email/OTP sign-in.
+- **Next Sprint Phase:** Customers & measurements (deferred by owner); module/Hilt restructure (skipped for now).
+
 ## [2026-11-29 16:40:47] - Session `b2843762` - Start-up (baseline) profile regenerated
 
 > **In plain English:** The list of code Android pre-compiles for a fast app start was rebuilt
