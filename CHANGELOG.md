@@ -13,6 +13,26 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 16:24:27] - Session `b2843762` - Two-pane layout for tablets and foldables
+
+> **In plain English:** On a tablet, or a foldable opened up, the catalogue stays on the left
+> and the design you tap opens on the right. Phones are unchanged.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Wide screens showed one stretched screen at a time.
+- **Specialist Personas Invoked:** Adaptive-layout engineer.
+- **The Strategy:** Material 3 Adaptive's Navigation 3 `ListDetailSceneStrategy`: `Main` is the list pane (with a "Pick a design" placeholder), `DesignDetail` the detail pane. The strategy falls back to single-pane below the expanded width class, so the phone path is untouched.
+
+### 2. Surgical Technical Modifications
+- `Navigation.kt`: `sceneStrategies = listOf(rememberListDetailSceneStrategy())`, pane metadata on `Main` / `DesignDetail`, `DetailPlaceholder`.
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`: + `androidx.compose.material3.adaptive:adaptive-navigation3` 1.3.0.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass.
+- **Not yet verified:** wide-screen rendering (phone session, by temporarily lowering screen density).
+- **Next Sprint Phase:** On-phone database upgrade tests (emulator), then the start-up profile.
+
 ## [2026-11-29 16:21:02] - Session `b2843762` - Encrypted backup file on the phone
 
 > **In plain English:** Settings > Backup file. "Save backup file" asks for a passphrase and

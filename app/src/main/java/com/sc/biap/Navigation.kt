@@ -20,6 +20,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.runtime.NavKey
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.navigationevent.NavigationEvent
 import com.sc.biap.ui.PerformanceProfile
 import com.sc.biap.ui.main.MainScreen
@@ -35,14 +39,19 @@ import com.sc.biap.ui.hub.WorkManagementScreen
 import com.sc.biap.ui.profile.ProfileScreen
 import com.sc.biap.ui.rememberPerformanceProfile
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun MainNavigation() {
   val backStack = rememberNavBackStack(Splash)
   val profile = rememberPerformanceProfile()
+  // On a tablet or an unfolded foldable the catalogue (list) and the open design (detail) sit
+  // side by side; on a phone this resolves to one screen at a time, exactly as before.
+  val listDetail = rememberListDetailSceneStrategy<NavKey>()
 
   NavDisplay(
     backStack = backStack,
     onBack = { backStack.removeLastOrNull() },
+    sceneStrategies = listOf(listDetail),
     // Scope ViewModels to the NAV ENTRY, not the Activity.
     //
     // NavDisplay's default is listOf(rememberSaveableStateHolderNavEntryDecorator()) only -
@@ -139,7 +148,11 @@ fun MainNavigation() {
             modifier = Modifier.fillMaxSize()
           )
         }
-        entry<Main> {
+        entry<Main>(
+          metadata = ListDetailSceneStrategy.listPane(
+            detailPlaceholder = { DetailPlaceholder() },
+          ),
+        ) {
           MainScreen(
             onItemClick = { navKey -> backStack.add(navKey) },
             // MainScreen manages its own insets so the list can scroll behind the floating
@@ -198,7 +211,7 @@ fun MainNavigation() {
             modifier = Modifier.safeDrawingPadding()
           )
         }
-        entry<DesignDetail> { key ->
+        entry<DesignDetail>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
           DesignDetailScreen(
             designId = key.designId,
             focusSize = key.focusSize,
@@ -211,4 +224,19 @@ fun MainNavigation() {
         }
       },
   )
+}
+
+/** The empty right-hand pane on a wide screen, before any design is opened. */
+@Composable
+private fun DetailPlaceholder() {
+  androidx.compose.foundation.layout.Box(
+    modifier = Modifier.fillMaxSize(),
+    contentAlignment = androidx.compose.ui.Alignment.Center,
+  ) {
+    androidx.compose.material3.Text(
+      "Pick a design to see it here",
+      style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+      color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
 }
