@@ -363,6 +363,7 @@ fun MainScreen(
      * its own, and an age or a date once it does not.
      */
     val piecesWithKarigars by viewModel.piecesWithKarigars.collectAsStateWithLifecycle()
+    val photosNotBackedUp by viewModel.photosNotBackedUp.collectAsStateWithLifecycle()
 
     val catalogueStatusLine: (MainScreenUiState, Boolean, Long) -> String = { s, syncing, syncedAt ->
         if (syncing) {
@@ -383,8 +384,14 @@ fun MainScreen(
                         // showing neither.
                         val withKarigars =
                             if (piecesWithKarigars > 0) " · $piecesWithKarigars WITH KARIGARS" else ""
-                        "$designs$withKarigars · " +
-                            syncStamp(syncedAt, System.currentTimeMillis(), use24Hour)
+                        // A photo not yet in Drive outranks the sync time: it is the one thing
+                        // here that can still be lost.
+                        val tail = when (photosNotBackedUp) {
+                            0 -> syncStamp(syncedAt, System.currentTimeMillis(), use24Hour)
+                            1 -> "1 PHOTO NOT BACKED UP"
+                            else -> "$photosNotBackedUp PHOTOS NOT BACKED UP"
+                        }
+                        "$designs$withKarigars · $tail"
                     }
                 }
             }

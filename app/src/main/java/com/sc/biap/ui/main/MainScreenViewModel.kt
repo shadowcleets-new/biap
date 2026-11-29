@@ -183,6 +183,19 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     .flowOn(Dispatchers.Default)
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+  /**
+   * Photos with no copy in Drive yet: either still uploading, or lost before they got there.
+   * Both mean "not backed up", which is what the owner needs to know.
+   */
+  val photosNotBackedUp: StateFlow<Int> = dataRepository.biData
+    .map { data ->
+      data.designs.filterNot { it.isArchived }.sumOf { d ->
+        d.photos.count { it.ref.isNullOrBlank() && !it.localPath.isNullOrBlank() }
+      }
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
   val orders: StateFlow<List<com.sc.biap.data.Order>> = dataRepository.biData
     .map { data -> data.orders.sortedByDescending { it.createdAt } }
     .flowOn(Dispatchers.Default)

@@ -76,9 +76,17 @@ private const val STALLED_REQUEST_MS = 90_000L
 class MainActivity : FragmentActivity() {
     private lateinit var auth: FirebaseAuth
 
+    // Opening the app pulls in other devices' changes; leaving it backs up this one's. Both
+    // are quiet: no message unless something needs the owner (re-approval, passphrase).
+    override fun onStart() {
+        super.onStart()
+        DefaultDataRepository.getInstance(applicationContext).autoSync()
+    }
+
     // Leaving the app is when stock has most likely changed, so the widget catches up then.
     override fun onStop() {
         super.onStop()
+        DefaultDataRepository.getInstance(applicationContext).autoSync()
         lifecycleScope.launch { AttentionWidget().updateAll(applicationContext) }
     }
 

@@ -240,6 +240,12 @@ interface DataRepository {
     val lastSyncAt: StateFlow<Long>
     val syncStatus: StateFlow<SyncStatus>
     fun syncWithGoogleDrive()
+
+    /**
+     * A background sync with no messages: started when the app opens and when it is left.
+     * Does nothing unless Drive is connected and the passphrase is set (it never prompts).
+     */
+    fun autoSync() {}
     /** Store the passphrase that wraps the sync key, then retry the sync. */
     fun setSyncPassphrase(passphrase: CharArray)
     fun hasSyncPassphrase(): Boolean
@@ -990,11 +996,23 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         _syncStatus.value = SyncStatus.Idle
     }
 
-    override fun syncWithGoogleDrive() {
+    // True while the current sync is an automatic one, whose outcome is not announced.
+    @Volatile private var quietSync = false
+
+    override fun autoSync() {
+        if (_isSyncing.value) return
+        if (authManager.currentUser.value == null || !hasSyncPassphrase()) return
+        startSync(quiet = true)
+    }
+
+    override fun syncWithGoogleDrive() = startSync(quiet = false)
+
+    private fun startSync(quiet: Boolean) {
         // Debounce: ignore taps while a sync is already in flight rather than enqueueing
         // another one. REPLACE would cancel the running job and restart it, which is both
         // wasteful and the reason rapid taps used to end with no status at all.
         if (_isSyncing.value) return
+        quietSync = quiet
 
         if (authManager.currentUser.value == null) {
             _syncStatus.value = SyncStatus.Error("No Google account signed in.")
@@ -1043,12 +1061,19 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                         androidx.work.WorkInfo.State.SUCCEEDED -> {
                             _isSyncing.value = false
                             recordSyncCompleted()
-                            _syncStatus.value = SyncStatus.Success("Sync completed successfully.")
+                            // An automatic sync only moves the header's "synced at" time.
+                            _syncStatus.value = if (quietSync) SyncStatus.Idle
+                                else SyncStatus.Success("Sync completed successfully.")
+                            quietSync = false
                             return@collect   // terminal: stop observing
                         }
                         androidx.work.WorkInfo.State.FAILED -> {
                             _isSyncing.value = false
-                            _syncStatus.value = SyncStatus.Error("Sync failed in background execution.")
+                            // Quiet failures are not announced either; the header's ageing
+                            // "synced" time is the signal, and the next open tries again.
+                            _syncStatus.value = if (quietSync) SyncStatus.Idle
+                                else SyncStatus.Error("Sync failed in background execution.")
+                            quietSync = false
                             return@collect   // terminal: stop observing
                         }
                         androidx.work.WorkInfo.State.CANCELLED -> {

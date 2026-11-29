@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-29 22:46:56] - Session `b2843762` - Automatic backup and a 'not backed up' warning (UX #1)
+
+> **In plain English:** BIAP now backs up on its own - quietly, every time it is opened and
+> every time you leave it - so the "synced at" time stays current without tapping anything.
+> If a photo has not reached Drive yet, the header says "1 PHOTO NOT BACKED UP" instead of
+> the sync time, so it can never again go missing unnoticed.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Sync ran only on a tap or pull; the owner's last sync was 6 h old, and the two lost photos never uploaded with no warning.
+- **Specialist Personas Invoked:** Sync engineer; UX writer.
+- **The Strategy:** Trigger on Activity start/stop (when changes appear and when they need saving) rather than a periodic job: no edits happen while the app is closed. Automatic syncs are quiet (no success/failure snackbar; the header time is the signal) and never prompt - skipped unless Drive is connected and the passphrase is set. Re-approval prompts still surface.
+
+### 2. Surgical Technical Modifications
+- `data/DataRepository.kt`: `autoSync()`, `startSync(quiet)`; quiet outcomes set `Idle`.
+- `MainActivity.kt`: `autoSync()` in `onStart` / `onStop`.
+- `ui/main/MainScreenViewModel.kt`: `photosNotBackedUp`; `ui/main/MainScreen.kt`: shown in place of the sync time.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** compiles; unit suite pass. Phone check at the end of the batch.
+- **Next Sprint Phase:** UX #3 (Add design covering the list).
+
 ## [2026-11-29 22:25:11] - Session `b2843762` - Choose which designs go into the catalogue PDF
 
 > **In plain English:** "Catalogue PDF" now opens a sheet: the Prices and Stock counts
