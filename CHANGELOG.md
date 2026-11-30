@@ -13,6 +13,27 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-30 09:07:15] - Session `b2843762` - Crop and rotate design photos when adding (UX E)
+
+> **In plain English:** After you pick or take a design photo, a crop screen opens: drag the
+> corners to frame it, rotate if it came out sideways, then tap "Use photo". Backing out adds
+> nothing. Photos are saved at full quality, as before.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Catalogue cards and PDFs showed photos as shot - crooked, sideways or badly framed.
+- **Specialist Personas Invoked:** Android engineer; security reviewer.
+- **The Strategy:** The maintained CanHub cropper (`com.vanniktech:android-image-cropper` 4.7.0) between the picker/camera and `copyUriToInternalStorage`, behind one `rememberPhotoCropper` helper. JPEG quality 100, full resolution (owner's no-compression rule). The library's activity is declared exported with no theme; overridden to `exported=false` and an AppCompat DayNight theme so it cannot be launched by other apps and does not crash on the app's platform theme. Trusted-flow bracketing keeps the app lock from firing mid-crop.
+
+### 2. Surgical Technical Modifications
+- `ui/components/PhotoCrop.kt` (new). `ui/design/AddDesignScreen.kt`, `ui/design/DesignDetailScreen.kt`: picker and camera route through it.
+- `res/values/themes.xml` (`Theme.Biap.Crop`), `AndroidManifest.xml` (activity override, tools namespace).
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`: + image cropper 4.7.0.
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** unit suite, debug + release builds pass; lint 0 errors; merged manifest shows the override.
+- **Next Sprint Phase:** Emulator tests, then the phone check of the whole UX batch.
+
 ## [2026-11-29 22:57:44] - Session `b2843762` - Order again (UX D)
 
 > **In plain English:** Each order now has "Order again" beside Edit and Cancel. It opens a new

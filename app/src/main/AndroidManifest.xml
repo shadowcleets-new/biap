@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Spoken notes on alterations and samples. Asked for the first time one is recorded,
          never at launch, so the app does not demand a microphone before it has explained
@@ -84,6 +85,14 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/attention_widget_info" />
         </receiver>
+
+        <!-- Photo crop screen (library). Not reachable from other apps - the library declares it
+             exported, which BIAP does not need - and given an AppCompat theme it can run in. -->
+        <activity
+            android:name="com.canhub.cropper.CropImageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Biap.Crop"
+            tools:replace="android:exported" />
 
         <!-- Pre-fetches Google's QR scanner module at install, so the first scan does not wait. -->
         <meta-data

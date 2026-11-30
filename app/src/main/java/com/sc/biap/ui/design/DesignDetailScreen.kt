@@ -1,5 +1,6 @@
 package com.sc.biap.ui.design
 
+import com.sc.biap.ui.components.rememberPhotoCropper
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -225,32 +226,29 @@ fun DesignDetailScreen(
 
     val scope = rememberCoroutineScope()
 
+    // Every new photo goes through crop / rotate before it is kept.
+    val cropPhoto = rememberPhotoCropper { cropped ->
+        scope.launch {
+                val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
+                if (localPath != null && editPhotos.size < Design.MAX_PHOTOS) {
+                    editPhotos = editPhotos + DesignPhoto(localPath = localPath)
+                }
+        }
+    }
+
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         AppLock.endTrustedFlow()
-        if (uri != null) {
-            scope.launch {
-                val localPath = FileUtils.copyUriToInternalStorage(context, uri)
-                if (localPath != null && editPhotos.size < Design.MAX_PHOTOS) {
-                    editPhotos = editPhotos + DesignPhoto(localPath = localPath)
-                }
-            }
-        }
+        if (uri != null) cropPhoto(uri)
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success: Boolean ->
         AppLock.endTrustedFlow()
-        if (success && tempPhotoUri != null) {
-            scope.launch {
-                val localPath = FileUtils.copyUriToInternalStorage(context, tempPhotoUri!!)
-                if (localPath != null && editPhotos.size < Design.MAX_PHOTOS) {
-                    editPhotos = editPhotos + DesignPhoto(localPath = localPath)
-                }
-            }
-        }
+        val captured = tempPhotoUri
+        if (success && captured != null) cropPhoto(captured)
     }
 
     sheetSize?.let { inventory ->

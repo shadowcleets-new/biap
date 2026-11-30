@@ -27,6 +27,7 @@ package com.sc.biap.ui.design
  */
 
 // #region 1. Imports & Dependencies
+import com.sc.biap.ui.components.rememberPhotoCropper
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -164,28 +165,27 @@ fun AddDesignScreen(
         tempPhotoUriString?.let { Uri.parse(it) }
     }
 
+    // Every new photo goes through crop / rotate before it is kept.
+    val cropPhoto = rememberPhotoCropper { cropped ->
+        scope.launch {
+                val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
+                viewModel.onImageSelected(localPath)
+        }
+    }
+
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         AppLock.endTrustedFlow()
-        if (uri != null) {
-            scope.launch {
-                val localPath = FileUtils.copyUriToInternalStorage(context, uri)
-                viewModel.onImageSelected(localPath)
-            }
-        }
+        if (uri != null) cropPhoto(uri)
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success: Boolean ->
         AppLock.endTrustedFlow()
-        if (success && tempPhotoUri != null) {
-            scope.launch {
-                val localPath = FileUtils.copyUriToInternalStorage(context, tempPhotoUri)
-                viewModel.onImageSelected(localPath)
-            }
-        }
+        val captured = tempPhotoUri
+        if (success && captured != null) cropPhoto(captured)
     }
 
     // Anything the user has actually typed or chosen counts as work worth protecting.

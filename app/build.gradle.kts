@@ -175,6 +175,7 @@ dependencies {
   implementation(libs.credentials.play.services.auth)
   implementation(libs.googleid)
   implementation(libs.zxing.core)
+  implementation(libs.image.cropper)
   implementation(libs.androidx.glance.appwidget)
   implementation(libs.androidx.compose.material3.adaptive.navigation3)
   implementation(libs.androidx.glance.material3)

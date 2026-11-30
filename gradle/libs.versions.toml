@@ -80,6 +80,8 @@ credentials-play-services-auth = { module = "androidx.credentials:credentials-pl
 # app needs no CAMERA permission for scanning.
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version = "1.2.0" }
 androidx-glance-material3 = { module = "androidx.glance:glance-material3", version = "1.2.0" }
+# Crop / rotate a design photo when it is added (the maintained CanHub cropper).
+image-cropper = { module = "com.vanniktech:android-image-cropper", version = "4.7.0" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version = "1.2.1" }

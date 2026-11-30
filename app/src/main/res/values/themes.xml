@@ -2,4 +2,8 @@
 <resources>
 
     <style name="Theme.Biap" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- The photo crop screen comes from a library built on AppCompat; it needs an AppCompat
+         theme (with its action bar, which holds the "Use photo" button). Follows light/dark. -->
+    <style name="Theme.Biap.Crop" parent="Theme.AppCompat.DayNight.DarkActionBar" />
 </resources>
