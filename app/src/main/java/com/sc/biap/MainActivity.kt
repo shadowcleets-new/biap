@@ -116,6 +116,7 @@ class MainActivity : FragmentActivity() {
         // flip to another a frame later.
         ThemePreference.load(this)
         com.sc.biap.data.StockLevel.load(this)
+        com.sc.biap.data.HouseSizes.load(this)
 
         auth = Firebase.auth
 

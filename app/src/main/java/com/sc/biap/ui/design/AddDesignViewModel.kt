@@ -38,7 +38,8 @@ data class AddDesignUiState(
      */
     val photoPaths: List<String> = emptyList(),
     val sizes: List<SizeInventory> = emptyList(),
-    val availableSizes: List<String> = SizeUtils.sortSizes(listOf("S", "M", "L", "XL", "XXL")),
+    /** The sizes set in Business Hub › Settings. */
+    val availableSizes: List<String> = com.sc.biap.data.HouseSizes.sizes,
     val customFields: Map<String, String> = emptyMap(),
     val globalCustomFields: Set<String> = emptySet(),
     val karigars: List<String> = emptyList(),

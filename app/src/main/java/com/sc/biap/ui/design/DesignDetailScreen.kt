@@ -993,7 +993,7 @@ private fun SizeStockPriceEditorCard(
             var showCustomSizeDialog by remember { mutableStateOf(false) }
             var newSizeInput by remember { mutableStateOf("") }
             var sizeToRemove by remember { mutableStateOf<String?>(null) }
-            val availableSizes = remember { mutableStateListOf(*SizeUtils.sortSizes(listOf("S", "M", "L", "XL", "XXL")).toTypedArray()) }
+            val availableSizes = remember { mutableStateListOf(*com.sc.biap.data.HouseSizes.sizes.toTypedArray()) }
             val sizeCache = remember { mutableMapOf<String, SizeInventory>() }
             
             LaunchedEffect(editSizes) {

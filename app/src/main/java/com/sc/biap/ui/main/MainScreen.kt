@@ -470,6 +470,7 @@ fun MainScreen(
     // A widget, app-icon shortcut or quick action asked for a task. Acted on once the
     // catalogue has loaded and the app is unlocked, so nothing opens behind the fingerprint.
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val launchLink by com.sc.biap.reminders.LaunchLink.pending.collectAsStateWithLifecycle()
     val locked by AppLock.isLocked.collectAsStateWithLifecycle()
     LaunchedEffect(launchLink, locked, state is MainScreenUiState.Success) {
@@ -484,12 +485,14 @@ fun MainScreen(
             else -> when (link.lastPathSegment) {
                 "attention" -> { tab = MainTab.INVENTORY; viewModel.showAttention() }
                 "scan" -> scanLabel()
-                "add" -> onItemClick(AddDesign)
-                "order" -> onItemClick(NewOrder())
+                // "add" and "order" are opened by MainNavigation, from whatever screen is showing.
                 "search" -> {
                     tab = MainTab.INVENTORY
-                    kotlinx.coroutines.delay(300)   // the field is composed with the tab
+                    // The field is composed with the tab, and the window only takes the
+                    // keyboard once the app is fully in front, so ask after a beat.
+                    kotlinx.coroutines.delay(600)
                     runCatching { searchFocus.requestFocus() }
+                    keyboard?.show()
                 }
             }
         }
@@ -939,6 +942,7 @@ fun MainScreen(
                             onBack = null,
                             onKarigarsAndActivities = { onItemClick(KarigarActivities) },
                             onWorkManagement = { onItemClick(WorkManagement) },
+                            onSettings = { onItemClick(com.sc.biap.HubSettings) },
                             modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
                         )
                         MainTab.ORDERS -> if (orders.isEmpty()) {

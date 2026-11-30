@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -76,6 +77,7 @@ fun BusinessHubScreen(
     onBack: (() -> Unit)?,
     onKarigarsAndActivities: () -> Unit,
     onWorkManagement: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BusinessHubViewModel = defaultBusinessHubViewModel(),
 ) {
@@ -152,6 +154,13 @@ fun BusinessHubScreen(
                 // the whole point of the screen behind it is noticing before being told.
                 alert = outWithKarigars.any { it.oldestDaysOut >= com.sc.biap.data.JOB_OVERDUE_DAYS },
                 onClick = onWorkManagement,
+            )
+            HubMenuRow(
+                icon = Icons.Default.Tune,
+                title = "Settings",
+                body = "Choices made once for the whole business.",
+                status = "Sizes: " + com.sc.biap.data.HouseSizes.sizes.joinToString(", "),
+                onClick = onSettings,
             )
             if (attributeDrifts.isNotEmpty()) {
                 HubMenuRow(

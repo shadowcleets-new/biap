@@ -13,6 +13,29 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-30 10:55:00] - Session house-sizes
+### 1. Intent, Roles, & Context
+- **The Problem:** Add Design offered S, M, L, XL, XXL (hard-coded). The business makes L, XL, 2XL, 3XL, 5XL, so 3XL and 5XL were typed under Custom on every design. Widget follow-ups: the large Stock check lost its footer, widget taps did nothing while another BIAP screen was open, and Search did not raise the keyboard.
+- **Specialist Personas Invoked:** Android UI engineer, UX designer.
+- **The Strategy:** One owner-set list (`HouseSizes`, saved like `StockLevel`) feeds Add Design and the design size editor, set from a new Business Hub › Settings page. 2XL is saved as XXL, the catalogue's existing spelling.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `data/HouseSizes.kt` (new): sizes list, load/set, normalise (2XL→XXL, XXXL→3XL).
+  - `ui/hub/HubSettingsScreen.kt` (new): "Sizes you make", with tap-to-remove, common sizes one tap away, and a field for other sizes.
+  - `ui/hub/BusinessHubMenu.kt`: Settings row. `NavigationKeys.kt`/`Navigation.kt`: `HubSettings` route. `MainScreen.kt`: Workshop tab passes `onSettings`.
+  - `ui/design/AddDesignViewModel.kt`, `DesignDetailScreen.kt`: size chips come from `HouseSizes`.
+  - `MainActivity.kt`: loads `HouseSizes`.
+  - `reminders/AttentionWidget.kt`: size and design rows in their own column (Glance draws at most 10 children per column).
+  - `Navigation.kt`: links push Add design / New order from any screen; scan, search and attention close plain screens but never an editor. `MainScreen.kt`: Search shows the keyboard.
+- **Irreversible Actions:** None.
+- **Payload/Schema Changes:** New prefs file `biap_sizes`. Saved on this phone only; not synced.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `gradlew assembleDebug testDebugUnitTest` passed. On the Pixel 9 (data backed up first): sizes set to L XL XXL 3XL 5XL through the new page; Add Design showed exactly those plus Custom; the setting survived reinstall. The large widget footer showed after the fix. The widget's "See which designs" opened the Needs-attention catalogue.
+- **Resulting App State:** Sizes are set once; widget taps act from any screen.
+- **Next Sprint Phase:** Re-check Search keyboard, Scan, New order and app-icon shortcuts on the phone after the fingerprint.
+
 ## [2026-11-30 10:20:00] - Session widgets-rebuild
 ### 1. Intent, Roles, & Context
 - **The Problem:** The home-screen widget only ever showed a design count, often "Open BIAP to load", because it opened the whole database itself with a 15 s timeout. One fixed layout, no preview, and tapping only opened the app.

@@ -160,7 +160,8 @@ private fun LargeCounts(snap: WidgetSnapshot, now: Long) {
         Spacer(GlanceModifier.height(10.dp))
         Caption("Designs short in each size")
         Spacer(GlanceModifier.height(6.dp))
-        snap.sizes.take(7).forEach { s ->
+        // Glance draws at most 10 children per column: the rows get a column of their own.
+        Column(GlanceModifier.fillMaxWidth()) { snap.sizes.take(7).forEach { s ->
             Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.size, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.width(44.dp))
                 Row(GlanceModifier.width(barMax).height(10.dp).cornerRadius(5.dp).background(c.surfaceVariant)) {
@@ -174,7 +175,7 @@ private fun LargeCounts(snap: WidgetSnapshot, now: Long) {
                     maxLines = 1,
                 )
             }
-        }
+        } }
         Spacer(GlanceModifier.defaultWeight())
         Footer(snap, now, "See which designs")
     }
@@ -198,7 +199,7 @@ private fun LargeNames(snap: WidgetSnapshot, now: Long) {
     Column(GlanceModifier.fillMaxSize()) {
         Headline(snap, "Selling fastest first")
         Spacer(GlanceModifier.height(4.dp))
-        snap.top.take(5).forEach { DesignRow(it, sold = true) }
+        Column(GlanceModifier.fillMaxWidth()) { snap.top.take(5).forEach { DesignRow(it, sold = true) } }
         Spacer(GlanceModifier.defaultWeight())
         Footer(snap, now, "See all", more = snap.attention - snap.top.size)
     }

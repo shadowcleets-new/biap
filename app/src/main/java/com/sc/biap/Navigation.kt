@@ -13,6 +13,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -47,6 +49,28 @@ fun MainNavigation() {
   // On a tablet or an unfolded foldable the catalogue (list) and the open design (detail) sit
   // side by side; on a phone this resolves to one screen at a time, exactly as before.
   val listDetail = rememberListDetailSceneStrategy<NavKey>()
+
+  // A widget, shortcut or quick action link arriving while another screen is open. Screens
+  // that open on top are pushed here; the rest belong to the catalogue, so plain screens
+  // (settings, hub) are closed to reach it. Never an editor: what is typed there is kept, and
+  // the link waits until the owner goes back.
+  val link by com.sc.biap.reminders.LaunchLink.pending.collectAsStateWithLifecycle()
+  val locked by com.sc.biap.security.AppLock.isLocked.collectAsStateWithLifecycle()
+  androidx.compose.runtime.LaunchedEffect(link, locked, backStack.lastOrNull()) {
+    val uri = link ?: return@LaunchedEffect
+    if (locked || Main !in backStack) return@LaunchedEffect
+    val top = backStack.last()
+    val pushed: NavKey? = when (uri.lastPathSegment) {
+      "add" -> AddDesign
+      "order" -> NewOrder()
+      else -> null
+    }
+    when {
+      pushed != null -> { com.sc.biap.reminders.LaunchLink.pending.value = null; backStack.add(pushed) }
+      top == Main || top is AddDesign || top is NewOrder || top is DesignDetail -> {}   // Main acts; editors keep their work
+      else -> while (backStack.last() != Main) backStack.removeLastOrNull()
+    }
+  }
 
   NavDisplay(
     backStack = backStack,
@@ -191,6 +215,13 @@ fun MainNavigation() {
             onBack = { backStack.removeLastOrNull() },
             onKarigarsAndActivities = { backStack.add(KarigarActivities) },
             onWorkManagement = { backStack.add(WorkManagement) },
+            onSettings = { backStack.add(HubSettings) },
+            modifier = Modifier.safeDrawingPadding()
+          )
+        }
+        entry<HubSettings> {
+          com.sc.biap.ui.hub.HubSettingsScreen(
+            onBack = { backStack.removeLastOrNull() },
             modifier = Modifier.safeDrawingPadding()
           )
         }
