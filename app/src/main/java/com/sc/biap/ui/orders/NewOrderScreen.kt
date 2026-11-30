@@ -408,7 +408,7 @@ private fun SizePickerRow(
         // Read together they are one fact - "L, three left, ₹995" - and one line of it fits
         // four sizes in the space three used to take.
         Text(
-            text = size.size,
+            text = com.sc.biap.util.SizeUtils.label(size.size),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = primaryText,
             modifier = Modifier.widthIn(min = 44.dp),

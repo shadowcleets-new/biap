@@ -367,7 +367,7 @@ interface DesignDao {
         for (line in order.lines) {
             val changed = decrementStock(line.designId, line.size, line.quantity)
             require(changed == 1) {
-                "Not enough stock left for size ${line.size}"
+                "Not enough stock left for size ${com.sc.biap.util.SizeUtils.label(line.size)}"
             }
             takeFromLedger(line.designId, line.size, line.quantity, order.createdAt)
             touchDesign(line.designId, order.createdAt)
@@ -400,7 +400,7 @@ interface DesignDao {
             val (designId, size) = key
             if (delta > 0) {
                 val changed = decrementStock(designId, size, delta)
-                require(changed == 1) { "Not enough stock left for size $size" }
+                require(changed == 1) { "Not enough stock left for size ${com.sc.biap.util.SizeUtils.label(size)}" }
                 takeFromLedger(designId, size, delta, now)
             } else {
                 incrementStock(designId, size, -delta)

@@ -219,7 +219,7 @@ data class WorkLot(
     /** "L 8 · XL 8 · XXL 4", or empty when the lot has no sizes worth listing. */
     val sizeBreakdown: String
         get() = rows.filter { it.size.isNotBlank() }
-            .joinToString("  ") { "${it.size} ${it.outstanding.takeIf { q -> q > 0 } ?: it.sentQuantity}" }
+            .joinToString("  ") { "${com.sc.biap.util.SizeUtils.label(it.size)} ${it.outstanding.takeIf { q -> q > 0 } ?: it.sentQuantity}" }
 }
 // #endregion
 

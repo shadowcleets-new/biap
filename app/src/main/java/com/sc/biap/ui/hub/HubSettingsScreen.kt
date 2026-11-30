@@ -96,7 +96,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sizes.forEach { size ->
                     TonalPill(
-                        text = size,
+                        text = com.sc.biap.util.SizeUtils.label(size),
                         selected = true,
                         // At least one size stays, or Add Design would have nothing to offer.
                         onClick = { if (sizes.size > 1) HouseSizes.set(context, sizes - size) },
@@ -111,7 +111,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     missing.forEach { size ->
                         TonalPill(
-                            text = size,
+                            text = com.sc.biap.util.SizeUtils.label(size),
                             selected = false,
                             onClick = { add(size) },
                             leading = { Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp)) },
@@ -137,11 +137,6 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Button(onClick = { add(typed) }, enabled = canAdd) { Text("Add") }
             }
 
-            Text(
-                "2XL is saved as XXL, the spelling your catalogue already uses, so both count as one size.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

@@ -37,6 +37,21 @@ object SizeUtils {
     }
 
     /**
+     * What the owner sees. The business calls it 2XL; the catalogue has always stored XXL, and
+     * keeps doing so, so old QR labels, orders and backups still line up.
+     */
+    fun label(size: String): String = if (size.trim().equals("XXL", ignoreCase = true)) "2XL" else size
+
+    /** [label] inside a sentence, e.g. a history line "Stock XXL: 3 -> 2". */
+    fun labels(text: String): String = text.replace(Regex("""\bXXL\b"""), "2XL")
+
+    /** Typed or scanned in: back to the stored spelling ("2xl" -> "XXL", "XXXL" -> "3XL"). */
+    fun stored(size: String): String {
+        val s = size.trim().uppercase()
+        return aliases[s] ?: s
+    }
+
+    /**
      * Sorts a list of size strings logically.
      */
     fun sortSizes(sizes: List<String>): List<String> {

@@ -130,7 +130,7 @@ fun SizeBatchSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                "Size ${inventory.size}",
+                "Size ${com.sc.biap.util.SizeUtils.label(inventory.size)}",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -279,7 +279,7 @@ fun SizeBatchSheet(
 
     if (confirmingReset) {
         ResetConfirmation(
-            title = "Reset size ${inventory.size} to 0?",
+            title = "Reset size ${com.sc.biap.util.SizeUtils.label(inventory.size)} to 0?",
             body = "The ${inventory.stock} pieces in stock are cleared. The price, the " +
                 "karigars and every other detail stay exactly as they are, and the batch " +
                 "history is kept - each batch just shows nothing left.",

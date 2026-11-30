@@ -13,6 +13,26 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-30 11:00:00] - Session size-2xl
+### 1. Intent, Roles, & Context
+- **The Problem:** The owner calls the size 2XL; the app showed XXL everywhere, including the widgets. Found while testing: a widget already on screen kept showing the summary from when its Glance session opened (stale sync time, old labels).
+- **Specialist Personas Invoked:** Android UI engineer, data-integrity reviewer.
+- **The Strategy:** Display-only rename. Stored data stays "XXL", so QR labels, orders, batches, Drive backups and other devices keep matching. `SizeUtils.label`/`labels` show 2XL; `SizeUtils.stored` turns typed or scanned 2XL back into XXL.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `util/SizeUtils.kt`: `label`, `labels`, `stored`. `data/HouseSizes.kt`: `normalise` uses `stored`.
+  - Display sites: AddDesignScreen (chips, remove dialog, custom size input), DesignDetailScreen (chips, size tabs, cut suggestion, history lines, custom size input), DetailPieces, CatalogueRow, SizeBatchSheet, WorkDialogs, NewOrderScreen, OrdersList, JobWork summary, DesignShare (card + PDF), QrLabels (printed text; scans normalised), HubSettingsScreen, BusinessHubMenu, MainScreenViewModel (search "2XL"), DataRepository/DesignDao messages.
+  - `reminders/WidgetSnapshot.kt`: labels in the snapshot; `saves` flow. `AttentionWidget.kt`: reads the snapshot inside `provideContent`, keyed on `saves`.
+  - `test/.../util/SizeLabelTest.kt` (new).
+- **Irreversible Actions:** None; no stored data changed.
+- **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `gradlew assembleDebug testDebugUnitTest` passed. On the Pixel 9 (backed up first), the Stock check widget shows L, XL, 2XL, 3XL, 5XL and redrew with "Synced 10:57 AM" after the app was opened and closed.
+- **Resulting App State:** The owner sees 2XL everywhere; the data is unchanged.
+- **Next Sprint Phase:** With the fingerprint, sweep in-app screens for any remaining "XXL", then test Search keyboard, Scan, New order and the shortcuts.
+
 ## [2026-11-30 10:55:00] - Session house-sizes
 ### 1. Intent, Roles, & Context
 - **The Problem:** Add Design offered S, M, L, XL, XXL (hard-coded). The business makes L, XL, 2XL, 3XL, 5XL, so 3XL and 5XL were typed under Custom on every design. Widget follow-ups: the large Stock check lost its footer, widget taps did nothing while another BIAP screen was open, and Search did not raise the keyboard.

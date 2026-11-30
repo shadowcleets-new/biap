@@ -563,7 +563,7 @@ private fun SizeScaleChipRow(
         availableSizes.forEach { size ->
             val isEnabled = sizes.any { it.size == size }
             TonalPill(
-                text = size,
+                text = com.sc.biap.util.SizeUtils.label(size),
                 selected = isEnabled,
                 onClick = { onToggleSize(size, !isEnabled) },
                 leading = if (isEnabled) {
@@ -1114,7 +1114,7 @@ private fun RemoveSizeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove Size $size?") },
+        title = { Text("Remove Size ${com.sc.biap.util.SizeUtils.label(size)}?") },
         text = {
             Text("This will clear the price and stock values configured for this size. Are you sure you want to remove it?")
         },
@@ -1148,7 +1148,7 @@ private fun CustomSizeDialog(
     var newSizeInput by remember { mutableStateOf("") }
 
     // Sizes are matched case-insensitively, so "xl" and "XL" are the same size.
-    val normalizedInput = newSizeInput.trim().uppercase()
+    val normalizedInput = com.sc.biap.util.SizeUtils.stored(newSizeInput)
     val sizeExists = remember(newSizeInput, availableSizes) {
         normalizedInput.isNotEmpty() && availableSizes.contains(normalizedInput)
     }

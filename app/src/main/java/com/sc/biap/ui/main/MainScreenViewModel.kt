@@ -65,7 +65,7 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
 
         // 3. Search by size inventory (e.g. searching "L" or "XL" matches designs that have stock > 0 in size L or XL)
         val matchesSize = design.sizeInventories.any { sizeInv ->
-          sizeInv.stock > 0 && sizeInv.size.equals(query, ignoreCase = true)
+          sizeInv.stock > 0 && sizeInv.size.equals(com.sc.biap.util.SizeUtils.stored(query), ignoreCase = true)
         }
 
         // 4. Search by assigned karigar names (case-insensitive)

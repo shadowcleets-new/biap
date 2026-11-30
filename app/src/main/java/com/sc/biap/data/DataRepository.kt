@@ -1434,7 +1434,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 val design = dao.getDesignById(line.designId)
                     ?: return "A design in this order no longer exists."
                 val inventory = design.inventories.firstOrNull { it.size == line.size }
-                    ?: return "Size ${line.size} is no longer on ${design.design.name}."
+                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}."
                 line.copy(unitPrice = inventory.price)
             }
             dao.placeOrder(
@@ -1485,7 +1485,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 val design = dao.getDesignById(line.designId)
                     ?: return "A design in this order no longer exists."
                 val inventory = design.inventories.firstOrNull { it.size == line.size }
-                    ?: return "Size ${line.size} is no longer on ${design.design.name}."
+                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}."
                 line.copy(unitPrice = inventory.price)
             }
 
@@ -1552,7 +1552,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
         val row = dao.getDesignById(designId) ?: return@withContext "That design is gone."
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
-        if (quantity > inStock) return@withContext "Only $inStock in stock for $size."
+        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}."
 
         val now = System.currentTimeMillis()
         val job = JobWork(
@@ -1661,7 +1661,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
         val row = dao.getDesignById(designId) ?: return@withContext "That design is gone."
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
-        if (quantity > inStock) return@withContext "Only $inStock in stock for $size."
+        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}."
 
         val now = System.currentTimeMillis()
         val id = java.util.UUID.randomUUID().toString()
@@ -1855,7 +1855,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         withContext(Dispatchers.IO) {
             val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
             val now = System.currentTimeMillis()
-            if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in $size."
+            if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}."
             val after = dao.getDesignById(designId)?.toDomain()
             val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
             recordChange(dao, designId, listOf("Stock $size: ${stock?.minus(delta)} → $stock (quick ${if (delta > 0) "+" else ""}$delta)"), now)

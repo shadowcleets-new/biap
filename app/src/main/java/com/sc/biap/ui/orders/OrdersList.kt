@@ -266,7 +266,7 @@ private fun OrderCard(
                             maxLines = 1,
                         )
                         Text(
-                            text = "Size ${line.size}",
+                            text = "Size ${com.sc.biap.util.SizeUtils.label(line.size)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )

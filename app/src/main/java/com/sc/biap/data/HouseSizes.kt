@@ -32,9 +32,5 @@ object HouseSizes {
     }
 
     /** "2xl " -> "XXL", "xxxl" -> "3XL", anything else trimmed and upper-cased. */
-    fun normalise(size: String): String = when (val s = size.trim().uppercase()) {
-        "2XL" -> "XXL"
-        "XXXL" -> "3XL"
-        else -> s
-    }
+    fun normalise(size: String): String = SizeUtils.stored(size)
 }

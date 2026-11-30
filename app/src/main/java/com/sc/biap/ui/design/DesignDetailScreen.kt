@@ -1023,7 +1023,7 @@ private fun SizeStockPriceEditorCard(
                 availableSizes.forEach { size ->
                     val isEnabled = editSizes.any { it.size == size }
                     TonalPill(
-                        text = size,
+                        text = com.sc.biap.util.SizeUtils.label(size),
                         selected = isEnabled,
                         onClick = {
                             if (isEnabled) {
@@ -1189,7 +1189,7 @@ private fun SizeStockPriceEditorCard(
                     confirmButton = {
                         Button(shapes = ButtonDefaults.shapes(), onClick = {
                                 if (newSizeInput.isNotBlank() && !sizeExists) {
-                                    val norm = newSizeInput.trim().uppercase()
+                                    val norm = com.sc.biap.util.SizeUtils.stored(newSizeInput)
                                     if (!availableSizes.contains(norm)) {
                                         availableSizes.add(norm)
                                         val sorted = SizeUtils.sortSizes(availableSizes.toList())
@@ -1353,7 +1353,7 @@ private fun InventoryPricingCard(design: Design, focusSize: String? = null) {
                         InputChip(
                             selected = isSelected,
                             onClick = { selectedSizeIndexRaw = index },
-                            label = { Text(inv.size, style = MaterialTheme.typography.labelLargeStrong) },
+                            label = { Text(com.sc.biap.util.SizeUtils.label(inv.size), style = MaterialTheme.typography.labelLargeStrong) },
                             colors = InputChipDefaults.inputChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -2028,7 +2028,7 @@ private fun LedgerSaysCard(insights: DesignInsights) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            c.size,
+                            com.sc.biap.util.SizeUtils.label(c.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.width(52.dp),
@@ -2095,7 +2095,7 @@ private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 change.summary.lines().forEach { line ->
-                    Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(com.sc.biap.util.SizeUtils.labels(line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

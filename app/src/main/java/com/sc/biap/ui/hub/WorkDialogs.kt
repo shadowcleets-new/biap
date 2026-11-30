@@ -428,7 +428,7 @@ internal fun ReceiveLotDialog(
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(row.size, style = MaterialTheme.typography.titleSmall)
+                            Text(com.sc.biap.util.SizeUtils.label(row.size), style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 "${row.outstanding} still out",

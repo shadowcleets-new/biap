@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.sc.biap.util.SizeUtils
 // #endregion
 
 // #region 2. Types
@@ -70,6 +71,9 @@ object WidgetSnapshots {
     private const val KEY_NAMES = "show_names"
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Bumped on every save, so a widget already on screen re-reads what was saved. */
+    val saves = MutableStateFlow(0)
+
     fun showNames(context: Context) = prefs(context).getBoolean(KEY_NAMES, false)
 
     fun setShowNames(context: Context, on: Boolean) {
@@ -93,6 +97,7 @@ object WidgetSnapshots {
             val snap = build(repo.biData.value, repo.lastSyncAt.value, showNames(context), System.currentTimeMillis())
             prefs(context).edit().putString(KEY_SNAPSHOT, json.encodeToString(WidgetSnapshot.serializer(), snap)).apply()
         }
+        saves.value++
         AttentionWidget().updateAll(context)
     }
 
@@ -126,7 +131,7 @@ object WidgetSnapshots {
                 TopDesign(
                     id = d.id,
                     name = d.name,
-                    label = if (shown.size > 3) "${shown.size} sizes $word" else "${shown.joinToString(" ")} $word",
+                    label = if (shown.size > 3) "${shown.size} sizes $word" else "${shown.joinToString(" ") { SizeUtils.label(it) }} $word",
                     out = out.isNotEmpty(),
                     sold = pace.sold,
                 )
@@ -139,7 +144,7 @@ object WidgetSnapshots {
             attention = summary.designsNeedingAttention,
             low = summary.designsLow,
             out = summary.designsOut,
-            sizes = bySize.filter { it.value[0] + it.value[1] > 0 }.map { SizeShort(it.key, it.value[0], it.value[1]) }
+            sizes = bySize.filter { it.value[0] + it.value[1] > 0 }.map { SizeShort(SizeUtils.label(it.key), it.value[0], it.value[1]) }
                 .sortedBy { sizeRank(it.size) },
             top = top,
         )
@@ -162,7 +167,7 @@ object WidgetSnapshots {
     /** Garment order: XS S M L XL XXL 3XL 4XL..., anything else (free size, 38) after. */
     internal fun sizeRank(size: String): Int {
         val s = size.trim().uppercase()
-        val fixed = listOf("XS", "S", "M", "L", "XL", "XXL").indexOf(s)
+        val fixed = listOf("XS", "S", "M", "L", "XL", "XXL").indexOf(SizeUtils.stored(s))
         if (fixed >= 0) return fixed
         Regex("""^(\d)XL$""").find(s)?.let { return 6 + it.groupValues[1].toInt() }   // 3XL -> 9
         return 100

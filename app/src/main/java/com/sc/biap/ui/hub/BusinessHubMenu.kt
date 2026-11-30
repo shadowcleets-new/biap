@@ -159,7 +159,7 @@ fun BusinessHubScreen(
                 icon = Icons.Default.Tune,
                 title = "Settings",
                 body = "Choices made once for the whole business.",
-                status = "Sizes: " + com.sc.biap.data.HouseSizes.sizes.joinToString(", "),
+                status = "Sizes: " + com.sc.biap.data.HouseSizes.sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) },
                 onClick = onSettings,
             )
             if (attributeDrifts.isNotEmpty()) {

@@ -323,7 +323,7 @@ private fun SizeCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = inventory.size.uppercase(),
+            text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,

@@ -16,6 +16,9 @@ package com.sc.biap.reminders
 // #region 1. Imports
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,10 +71,16 @@ class AttentionWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val signedIn = FirebaseAuth.getInstance().currentUser != null
-        val snap = if (signedIn) WidgetSnapshots.load(context) else null
-        val names = WidgetSnapshots.showNames(context)
-        provideContent { GlanceTheme { Content(snap, signedIn, names) } }
+        provideContent {
+            // Read inside the content, keyed on each save: Glance keeps a widget's session
+            // alive between updates and only recomposes it, so data read before
+            // provideContent would stay as it was when the session opened.
+            val saved by WidgetSnapshots.saves.collectAsState()
+            val signedIn = remember(saved) { FirebaseAuth.getInstance().currentUser != null }
+            val snap = remember(saved) { if (signedIn) WidgetSnapshots.load(context) else null }
+            val names = remember(saved) { WidgetSnapshots.showNames(context) }
+            GlanceTheme { Content(snap, signedIn, names) }
+        }
     }
 
     // The widget picker's picture: sample counts, never the catalogue's real names.

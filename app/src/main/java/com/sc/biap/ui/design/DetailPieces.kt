@@ -149,7 +149,7 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = inventory.size.uppercase(),
+            text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,
@@ -576,7 +576,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = if (sizes.size == 1) {
-                    "Size ${sizes.single()} has no price"
+                    "Size ${com.sc.biap.util.SizeUtils.label(sizes.single())} has no price"
                 } else {
                     "${sizes.size} sizes have no price"
                 },
@@ -587,7 +587,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
                 text = if (sizes.size == 1) {
                     "It cannot be sold or quoted until a price is set."
                 } else {
-                    "${sizes.joinToString(", ")} cannot be sold or quoted until priced."
+                    "${sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) }} cannot be sold or quoted until priced."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onError.copy(alpha = 0.85f),
