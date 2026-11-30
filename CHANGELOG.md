@@ -13,6 +13,27 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-30 09:19:17] - Session `b2843762` - UX batch verified on the phone; New order notices stay longer
+
+> **In plain English:** Every change from the UX list was tried on the owner's Pixel 9 with
+> finger-like taps, and works. One adjustment came out of it: the "quantities were reduced"
+> note on Order again vanished after 4 seconds, so New order's notes now stay up longer.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Verify UX items 1, 2, 3, 4, 5, 7, A, C, D, E on real data.
+- **Specialist Personas Invoked:** QA engineer.
+- **The Strategy:** Phone data backed up first; in-place install; every interaction as an `input swipe` with movement; personal gallery content never screenshotted.
+
+### 2. Surgical Technical Modifications
+- `ui/orders/NewOrderScreen.kt`: notices use `SnackbarDuration.Long` (not yet installed on the phone).
+- **Irreversible Actions:** None. **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Emulator:** all 6 instrumented tests OK, including the new `NudgeStockTest` (oldest-batch out, newest-batch back, never below zero, `updatedAt` touched).
+- **Phone:** automatic sync ran on open (SUCCESS); header "25 DESIGNS Â· 2 PHOTOS NOT BACKED UP"; PDF icon and Workshop tab present; Add design collapses to "+" when scrolled and expands at the top; long-press L -> panel, +1 -> 2, -1 -> 1 (stock unchanged net); design â‹® menu worded, reset last in red; Duplicate -> Back -> "Keep this copy?" -> Delete copy -> back on the original, 25 designs; Workshop tab: 11 karigars, nothing out, no double insets; Order again -> 22 of the order's 23 pieces with the reduced-quantity note, backed out without placing (still 9 orders); Settings "Running low at" 3 -> 5 changed the banner 20 -> 24, back to 3 -> 20; Add design -> gallery -> crop screen ("Crop photo", Rotate, USE PHOTO) -> cancel added nothing, no lock interruption. No crashes.
+- **Not exercised:** scanning a printed size label (needs a printed label), the widget on the home screen.
+- **Owner data touched:** two quick-stock history entries on "Orange cream blue bouta neck work" (+1 then -1).
+
 ## [2026-11-30 09:07:15] - Session `b2843762` - Crop and rotate design photos when adding (UX E)
 
 > **In plain English:** After you pick or take a design photo, a crop screen opens: drag the

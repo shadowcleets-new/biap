@@ -1,5 +1,6 @@
 package com.sc.biap.ui.orders
 
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,7 +137,8 @@ fun NewOrderScreen(
 
     LaunchedEffect(error) {
         val message = error ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
+        // Long: these say something went wrong or was changed for you, and need reading.
+        snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Long)
         viewModel.dismissError()
     }
 
