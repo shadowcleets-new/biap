@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -359,6 +360,22 @@ private fun DesignPicker(
                     style = MaterialTheme.typography.bodySmall,
                     color = onCardMuted,
                 )
+            }
+        }
+
+        // The whole lot going to one customer: every size, every piece, in one tap rather than
+        // a stepper per size. Tapped again once everything is taken, it puts them all back.
+        val ceilings = orderable.associateWith { it.stock + (held[PieceKey(design.id, it.size)] ?: 0) }
+        val everything = ceilings.values.sum()
+        val allTaken = everything > 0 && ceilings.all { (s, max) -> (picks[PieceKey(design.id, s.size)] ?: 0) == max }
+        if (everything > 0) {
+            Spacer(Modifier.height(12.dp))
+            FilledTonalButton(
+                onClick = { ceilings.forEach { (s, max) -> onSetQuantity(s, if (allTaken) 0 else max) } },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (allTaken) "Put all $everything back" else "Take all $everything pieces")
             }
         }
 
