@@ -13,6 +13,30 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-11-30 10:20:00] - Session widgets-rebuild
+### 1. Intent, Roles, & Context
+- **The Problem:** The home-screen widget only ever showed a design count, often "Open BIAP to load", because it opened the whole database itself with a 15 s timeout. One fixed layout, no preview, and tapping only opened the app.
+- **Specialist Personas Invoked:** Android widget engineer, UX designer, privacy reviewer.
+- **The Strategy:** The app saves a small ready-made summary (`WidgetSnapshot`) whenever it goes to the background, after a Drive sync, and when the names setting changes; widgets only draw that. Designs approved on the canvas (medium = big count, quick actions bar + square, 2-day stale warning).
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `reminders/WidgetSnapshot.kt` (new): snapshot model, build/save/load/refresh, picker previews, `LaunchLink` (biap:// links).
+  - `reminders/AttentionWidget.kt`: "Stock check" rewritten, responsive 2x2 / 4x2 / 4x4; names-on variants; all stocked, signed out, out-of-date states.
+  - `reminders/QuickActionsWidget.kt` (new): Scan label, Add design, Search, New order; 4x1 bar or 2x2 square.
+  - `res/xml/shortcuts.xml` (new), `quick_actions_widget_info.xml` (new), `attention_widget_info.xml`, `ic_widget_*.xml` icons, `AndroidManifest.xml` (second receiver, shortcuts, MainActivity singleTop).
+  - `MainActivity.kt`: takes links on launch and `onNewIntent`; refreshes the snapshot on stop.
+  - `ui/main/MainScreen.kt`, `MainScreenViewModel.kt` (`showAttention`), `CatalogueList.kt` (`fieldModifier`): act on a link once loaded and unlocked.
+  - `ui/settings/SettingsScreen.kt`: "Show design names on widgets" switch, off by default.
+  - `util/DriveSyncWorker.kt`: refreshes the snapshot after a sync.
+- **Irreversible Actions:** None.
+- **Payload/Schema Changes:** New prefs file `biap_widgets` (snapshot JSON, show_names, previews_for). No database change.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `gradlew testDebugUnitTest assembleDebug` passed; new `WidgetSnapshotTest` 4/4. Installed on the Pixel 9 (data backed up first to the scratchpad). The phone lists both widgets and the four shortcuts. The snapshot is written on leaving the app: 25 designs, 20 need attention, sizes L XL XXL 3XL 5XL.
+- **Resulting App State:** Widgets draw instantly from the saved summary. Design names are never stored unless the switch is on.
+- **Next Sprint Phase:** Owner places both widgets and tries each tap. Workshop and Orders widgets are later.
+
 ## [2026-11-30 09:19:17] - Session `b2843762` - UX batch verified on the phone; New order notices stay longer
 
 > **In plain English:** Every change from the UX list was tried on the owner's Pixel 9 with

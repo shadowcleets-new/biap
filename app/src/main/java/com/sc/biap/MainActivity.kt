@@ -5,9 +5,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.sc.biap.data.DefaultDataRepository
-import com.sc.biap.reminders.AttentionWidget
+import com.sc.biap.reminders.LaunchLink
+import com.sc.biap.reminders.WidgetSnapshots
 import com.sc.biap.reminders.WeeklyReminder
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import com.sc.biap.util.NoGoogleAccountException
 import kotlinx.coroutines.launch
@@ -87,12 +87,20 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         DefaultDataRepository.getInstance(applicationContext).autoSync()
-        lifecycleScope.launch { AttentionWidget().updateAll(applicationContext) }
+        lifecycleScope.launch { WidgetSnapshots.refresh(applicationContext) }
+    }
+
+    // A widget, shortcut or quick action tapped while BIAP is already open.
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        LaunchLink.take(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not on a re-creation: that would replay a link already acted on.
+        if (savedInstanceState == null) LaunchLink.take(intent)
 
         Firebase.initialize(this)
 
@@ -113,6 +121,7 @@ class MainActivity : FragmentActivity() {
 
         // Monday stock reminder: scheduled once, kept (not reset) on every later launch.
         WeeklyReminder.sync(this)
+        lifecycleScope.launch { runCatching { WidgetSnapshots.publishPreviews(applicationContext) } }
 
         setContent {
             BiapTheme {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.input.clearText
 
 class MainScreenViewModel(private val dataRepository: DataRepository) : ViewModel() {
   /** The search field's own text. The field edits it; [searchQuery] follows it. */
@@ -143,6 +144,12 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
 
   fun updateSearchQuery(query: String) {
     searchField.setTextAndPlaceCursorAtEnd(query)
+  }
+
+  /** From a widget: the catalogue narrowed to what needs attention, search cleared. */
+  fun showAttention() {
+    searchField.clearText()
+    _filters.update { it.copy(attentionOnly = true, category = null, showArchived = false) }
   }
 
   fun toggleAttentionFilter() {

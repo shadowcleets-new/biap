@@ -172,6 +172,8 @@ fun CatalogueSearchField(
     modifier: Modifier = Modifier,
     /** When set, an empty field offers a QR scan in place of the clear button. */
     onScan: (() -> Unit)? = null,
+    /** On the text field itself, e.g. to focus it from a Search shortcut. */
+    fieldModifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val hasText = state.text.isNotEmpty()
@@ -204,7 +206,7 @@ fun CatalogueSearchField(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
                 cursorBrush = SolidColor(scheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = fieldModifier.fillMaxWidth(),
             )
         }
         if (hasText) {

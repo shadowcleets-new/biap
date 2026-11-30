@@ -3,4 +3,9 @@
     <string name="app_name">BIAP</string>
     <string name="default_web_client_id">641571185711-hhjdaooj678ekgn004qrvkeq7inalo9u.apps.googleusercontent.com</string>
     <string name="attention_widget_description">How many designs need attention</string>
+    <string name="quick_actions_widget_description">Scan label, add design, search, new order</string>
+    <string name="shortcut_scan">Scan label</string>
+    <string name="shortcut_add">Add design</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_order">New order</string>
 </resources>

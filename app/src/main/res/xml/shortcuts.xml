@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the BIAP icon. Each opens the app at that task, after the fingerprint. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_scan"
+        android:shortcutShortLabel="@string/shortcut_scan">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="biap://open/scan"
+            android:targetPackage="com.sc.biap"
+            android:targetClass="com.sc.biap.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="add"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_add"
+        android:shortcutShortLabel="@string/shortcut_add">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="biap://open/add"
+            android:targetPackage="com.sc.biap"
+            android:targetClass="com.sc.biap.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="biap://open/search"
+            android:targetPackage="com.sc.biap"
+            android:targetClass="com.sc.biap.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="order"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_order"
+        android:shortcutShortLabel="@string/shortcut_order">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="biap://open/order"
+            android:targetPackage="com.sc.biap"
+            android:targetClass="com.sc.biap.MainActivity" />
+    </shortcut>
+</shortcuts>

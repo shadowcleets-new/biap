@@ -2,6 +2,7 @@ package com.sc.biap.ui.settings
 
 import com.sc.biap.data.StockLevel
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Add
 import com.sc.biap.data.BackupFile
@@ -339,6 +340,26 @@ fun SettingsScreen(
                 enabled = lowAt < StockLevel.RANGE.last,
             ) { Icon(Icons.Default.Add, contentDescription = "More") }
         }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Off by default: a home screen is seen by anyone near the phone, locked or not.
+        var widgetNames by remember { mutableStateOf(com.sc.biap.reminders.WidgetSnapshots.showNames(context)) }
+        val widgetScope = rememberCoroutineScope()
+        SettingsSwitchRow(
+            icon = Icons.Default.Widgets,
+            title = "Show design names on widgets",
+            supporting = if (widgetNames) "Anyone who sees your home screen can read which designs are low, even while BIAP is locked."
+                else "Widgets show counts only.",
+            checked = widgetNames,
+            enabled = true,
+            onCheckedChange = { on ->
+                widgetNames = on
+                com.sc.biap.reminders.WidgetSnapshots.setShowNames(context, on)
+                widgetScope.launch { com.sc.biap.reminders.WidgetSnapshots.refresh(context.applicationContext) }
+            },
+            shape = RoundedCornerShape(GroupRadiusLarge),
+        )
 
         Spacer(Modifier.height(28.dp))
 

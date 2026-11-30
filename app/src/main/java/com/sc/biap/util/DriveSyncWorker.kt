@@ -3,9 +3,7 @@ package com.sc.biap.util
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import androidx.glance.appwidget.updateAll
 import com.sc.biap.data.DefaultDataRepository
-import com.sc.biap.reminders.AttentionWidget
 
 class DriveSyncWorker(
     appContext: Context,
@@ -30,7 +28,7 @@ class DriveSyncWorker(
 
         val result = repository.performSyncInternal(token, googleEmail)
         // A sync can bring in another device's stock changes.
-        if (result == Result.success()) AttentionWidget().updateAll(applicationContext)
+        if (result == Result.success()) com.sc.biap.reminders.WidgetSnapshots.refresh(applicationContext)
         // Hard retry cap (~10s + 20s + 40s + 80s of backoff already spent).
         // Result.Retry overrides equals() to compare class; avoids RestrictedApi on Result.Retry.
         return if (result == Result.retry() && runAttemptCount >= 4) Result.failure() else result

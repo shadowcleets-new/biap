@@ -42,6 +42,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.focusRequester
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
 import com.sc.biap.data.SyncStatus
@@ -465,6 +466,34 @@ fun MainScreen(
     }
 
     var tab by rememberSaveable { mutableStateOf(MainTab.INVENTORY) }
+
+    // A widget, app-icon shortcut or quick action asked for a task. Acted on once the
+    // catalogue has loaded and the app is unlocked, so nothing opens behind the fingerprint.
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val launchLink by com.sc.biap.reminders.LaunchLink.pending.collectAsStateWithLifecycle()
+    val locked by AppLock.isLocked.collectAsStateWithLifecycle()
+    LaunchedEffect(launchLink, locked, state is MainScreenUiState.Success) {
+        val link = launchLink ?: return@LaunchedEffect
+        val loaded = state as? MainScreenUiState.Success ?: return@LaunchedEffect
+        if (locked) return@LaunchedEffect
+        com.sc.biap.reminders.LaunchLink.pending.value = null
+        when (link.host) {
+            "design" -> link.lastPathSegment
+                ?.takeIf { id -> loaded.data.designs.any { it.id == id } }
+                ?.let { onItemClick(DesignDetail(it)) }
+            else -> when (link.lastPathSegment) {
+                "attention" -> { tab = MainTab.INVENTORY; viewModel.showAttention() }
+                "scan" -> scanLabel()
+                "add" -> onItemClick(AddDesign)
+                "order" -> onItemClick(NewOrder())
+                "search" -> {
+                    tab = MainTab.INVENTORY
+                    kotlinx.coroutines.delay(300)   // the field is composed with the tab
+                    runCatching { searchFocus.requestFocus() }
+                }
+            }
+        }
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showMergePrompt by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -847,6 +876,7 @@ fun MainScreen(
                             CatalogueSearchField(
                                 state = viewModel.searchField,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                fieldModifier = Modifier.focusRequester(searchFocus),
                                 onScan = { scanLabel() },
                             )
 
