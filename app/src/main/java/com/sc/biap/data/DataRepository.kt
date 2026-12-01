@@ -388,8 +388,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     private var syncObserverJob: Job? = null
 
     init {
+        followCompany()
         repositoryScope.launch {
             signedInUserKeyFlow().collect { userKey ->
+                com.sc.biap.data.company.Membership.follow(FirebaseAuth.getInstance().currentUser)
                 dbLock.withLock {
                     _isDatabaseReady.value = false
                     _biData.value = BusinessIntelligenceData()
@@ -1002,13 +1004,52 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     // True while the current sync is an automatic one, whose outcome is not announced.
     @Volatile private var quietSync = false
 
-    override fun autoSync() {
+    // The catalogue now lives with the company (CompanySync), which follows changes live.
+    // These two only nudge it: on opening and leaving the app, and from pull-to-refresh.
+    override fun autoSync() = com.sc.biap.data.company.CompanySync.kick()
+
+    override fun syncWithGoogleDrive() {
         if (_isSyncing.value) return
-        if (authManager.currentUser.value == null || !hasSyncPassphrase()) return
-        startSync(quiet = true)
+        val m = com.sc.biap.data.company.Membership.state.value
+        if (m !is com.sc.biap.data.company.MemberState.Member || !m.isActive) {
+            _syncStatus.value = SyncStatus.Error("You are not part of the company yet.")
+            return
+        }
+        repositoryScope.launch {
+            _isSyncing.value = true
+            com.sc.biap.data.company.CompanySync.syncNow()
+            _isSyncing.value = false
+            _syncStatus.value = SyncStatus.Success("Up to date with the company.")
+        }
     }
 
-    override fun syncWithGoogleDrive() = startSync(quiet = false)
+    // #region Company sync hooks
+
+    /** This phone's catalogue as one snapshot, for the company sync. */
+    suspend fun companySnapshot(): BusinessIntelligenceData? = awaitDao()?.let { snapshotFromDao(it) }
+
+    /** Replace this phone's catalogue with the reconciled one, in a single transaction. */
+    suspend fun importCompanyData(data: BusinessIntelligenceData) {
+        awaitDao()?.importData(data)
+    }
+
+    /** The header's "synced at": the company has confirmed everything this phone holds. */
+    fun markCompanySynced() = recordSyncCompleted()
+
+    private fun followCompany() {
+        repositoryScope.launch {
+            kotlinx.coroutines.flow.combine(
+                com.sc.biap.data.company.Membership.state, _isDatabaseReady,
+            ) { m, ready -> m to ready }.collect { (m, ready) ->
+                if (ready && m is com.sc.biap.data.company.MemberState.Member && m.isActive) {
+                    com.sc.biap.data.company.CompanySync.start(context, m)
+                } else {
+                    com.sc.biap.data.company.CompanySync.stop()
+                }
+            }
+        }
+    }
+    // #endregion
 
     private fun startSync(quiet: Boolean) {
         // Debounce: ignore taps while a sync is already in flight rather than enqueueing

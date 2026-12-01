@@ -174,11 +174,15 @@ object CompanyDocs {
             change.summary.lines().filter { it.isNotBlank() }.groupBy(HistoryKind::of).forEach { (kind, lines) ->
                 if (kind == HistoryKind.PRICE && !caps.seePrices) return@forEach
                 if (kind == HistoryKind.WORKSHOP && !caps.seeWorkshop) return@forEach
-                out["history/${change.id}-$kind"] = obj(
+                val path = "history/${change.id}-$kind"
+                out[path] = obj(
                     "changeId" to JsonPrimitive(change.id),
                     "designId" to JsonPrimitive(change.designId),
                     "at" to JsonPrimitive(change.at),
-                    "by" to JsonPrimitive(change.by ?: me),
+                    // "by" is the writer's account, which the server checks; "byName" is what
+                    // people read. An entry already in the company keeps its original writer.
+                    "by" to (remote[path]?.get("by") ?: JsonPrimitive(me)),
+                    "byName" to JsonPrimitive(change.by.orEmpty()),
                     "kind" to JsonPrimitive(kind),
                     "summary" to JsonPrimitive(lines.joinToString("\n")),
                 )
@@ -308,7 +312,7 @@ object CompanyDocs {
                     id = changeId,
                     designId = first["designId"]!!.jsonPrimitive.content,
                     at = long(first["at"]),
-                    by = first["by"]?.jsonPrimitive?.contentOrNull,
+                    by = first["byName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     // Stock lines first, then price, then workshop - the order describe() writes.
                     summary = parts.sortedBy { listOf(HistoryKind.STOCK, HistoryKind.PRICE, HistoryKind.WORKSHOP)
                         .indexOf(it["kind"]?.jsonPrimitive?.content) }

@@ -59,50 +59,46 @@ data class UserProfile(
  * turn that choice into a demotion.
  */
 enum class AccessLevel(val label: String, val description: String, val tier: Int) {
-    SUPER_ADMIN("Super Admin", "Above all. Can appoint or remove Admins", tier = 0),
-    ADMIN("Admin", "Full access, and can set access for everyone below Admin", tier = 1),
-    MANAGER("Manager", "Can add and edit designs, stock and pricing", tier = 2),
-    ACCOUNTANT("Accountant", "Can see and edit pricing and costs across the catalogue", tier = 2),
-    SUPPORT_STAFF("Support Staff", "Can add and edit designs and stock, but not pricing", tier = 3),
+    OWNER("Owner", "Everything. Appoints Owners and Admins", tier = 0),
+    ADMIN("Admin", "Everything, and manages everyone below Admin", tier = 1),
+    MANAGER("Manager", "Designs, stock, orders, prices and the workshop", tier = 2),
+    ACCOUNTANT("Accountant", "Looks at designs and stock; sees and edits prices", tier = 2),
+    STAFF("Staff", "Designs, stock and orders. No prices, no workshop", tier = 3),
 
-    // Not in the requested hierarchy, and deliberately kept: something has to be the
-    // fail-closed answer when a role cannot be read, and it must grant the least possible.
-    // Promoting an unreadable role to Support Staff would mean a Firestore outage handing
-    // out edit rights.
-    VIEWER("Viewer", "Can look at the catalogue but change nothing", tier = 99);
+    // Also the fail-closed answer when a role cannot be read: it grants the least possible,
+    // so an outage can never hand out edit rights.
+    VIEWER("Viewer", "Looks at designs and stock. No prices, no workshop", tier = 99);
 
-    /** May open the access-management screen at all. */
-    val canManageAccess: Boolean get() = this == SUPER_ADMIN || this == ADMIN
+    /** May manage people at all. Mirrors managesPeople() in firestore.rules. */
+    val canManageAccess: Boolean get() = this == OWNER || this == ADMIN
+
+    // What each role may do. Mirrors firestore.rules, which is what actually enforces it:
+    // these only stop the app offering what the server would refuse.
+    val canEditCatalogue: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER, STAFF)
+    val canSeePrices: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER, ACCOUNTANT)
+    val canSeeWorkshop: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER)
+    /** WhatsApp card, catalogue PDF, QR labels. */
+    val canShare: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER)
 
     /**
-     * Whether this level may move [target] to [newLevel].
-     *
-     * Mirrors firestore.rules exactly. The rules are what actually enforce this - these
-     * checks only stop the app offering a change it knows the server will reject, so the
-     * user gets a disabled control instead of a failure after the fact. If the two ever
-     * disagree, the server wins and the app is the one that is wrong.
+     * Whether this level may move [target] to [newLevel]. Mirrors canAssign() in
+     * firestore.rules: an Owner sets anything; an Admin works only below Admin.
      */
     fun canAssign(target: AccessLevel, newLevel: AccessLevel): Boolean = when (this) {
-        // A Super Admin may set anything for anyone.
-        SUPER_ADMIN -> true
-        // An Admin manages everyone BELOW Admin, and cannot mint peers or superiors.
-        // Without this, any Admin could promote themselves a deputy and the distinction
-        // between the two top levels would not survive the first afternoon.
+        OWNER -> true
         ADMIN -> !target.canManageAccess && !newLevel.canManageAccess
         else -> false
     }
 
     companion object {
-        /**
-         * The level a person has until an admin says otherwise.
-         *
-         * VIEWER, not ADMIN: an unreadable or missing role must fail closed. Defaulting to
-         * full access would mean a Firestore outage silently handing everybody the keys.
-         */
+        /** Until a role is read: the least possible. */
         val DEFAULT = VIEWER
 
-        fun fromName(raw: String?): AccessLevel =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+        fun fromName(raw: String?): AccessLevel = when (raw?.trim()?.uppercase()) {
+            "SUPER_ADMIN" -> OWNER
+            "SUPPORT_STAFF" -> STAFF
+            else -> entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+        }
     }
 }
 

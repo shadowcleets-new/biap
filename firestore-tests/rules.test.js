@@ -84,6 +84,19 @@ describe('claiming the company', () => {
     await assertFails(b.commit());
   });
 
+  test('a stranger may see that the company exists, and nothing else', async () => {
+    const db = as('stranger');
+    await assertSucceeds(getDoc(doc(db, 'company/main')));
+    await assertFails(getDoc(doc(db, 'catalogue/fields')));
+  });
+
+  test('custom detail names: editors change them, Accountant and Viewer only read', async () => {
+    await assertSucceeds(setDoc(doc(as('staff'), 'catalogue/fields'), { fields: { Fabric: 1 } }));
+    await assertSucceeds(getDoc(doc(as('viewer'), 'catalogue/fields')));
+    await assertFails(setDoc(doc(as('accountant'), 'catalogue/fields'), { fields: {} }));
+    await assertFails(setDoc(doc(as('viewer'), 'catalogue/fields'), { fields: {} }));
+  });
+
   test('a stranger cannot join without an invite', async () => {
     const db = as('stranger', { phone_number: '+919999999999' });
     await assertFails(setDoc(doc(db, 'members/stranger'), { role: 'VIEWER', status: 'active' }));

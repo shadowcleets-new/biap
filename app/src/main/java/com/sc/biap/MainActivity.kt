@@ -96,6 +96,20 @@ class MainActivity : FragmentActivity() {
         LaunchLink.take(intent)
     }
 
+    /**
+     * Debug builds only: with files/use_emulators present, talk to the Firebase emulators on
+     * the computer instead of the live company. Used to test sign-in, roles and sync
+     * end-to-end without touching real data. A real phone never has the file.
+     */
+    private fun useLocalFirebaseIfAsked() {
+        val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable || !java.io.File(filesDir, "use_emulators").exists()) return
+        runCatching {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance().useEmulator("10.0.2.2", 8080)
+            com.google.firebase.auth.FirebaseAuth.getInstance().useEmulator("10.0.2.2", 9099)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -103,6 +117,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) LaunchLink.take(intent)
 
         Firebase.initialize(this)
+        useLocalFirebaseIfAsked()
 
         // Provider is chosen by build variant via source sets (src/debug, src/release),
         // not by a runtime flag. See AppCheckInit.kt in each variant.
@@ -160,7 +175,8 @@ fun BiapApp(
         // Authenticated: hand off to the restored app. MainScreen's own profile
         // menu owns in-app sign-out (Drive/AuthManager); Firebase sign-out is
         // reached from there too.
-        MainNavigation()
+        // Only an active member of the company reaches the catalogue.
+        com.sc.biap.ui.auth.CompanyGate { MainNavigation() }
     } else {
         AuthNavigationScreen(
             auth = auth,

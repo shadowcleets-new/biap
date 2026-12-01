@@ -101,7 +101,9 @@ service cloud.firestore {
     // write that would leave the company with none: every change of an Owner's role must
     // move this list in the same batch, and the list may never become empty.
     match /company/main {
-      allow read: if active();
+      // Anyone signed in may see whether the company is set up yet - that is how the app
+      // knows to offer "Set up" or "Ask for an invite". It holds only Owner ids and a name.
+      allow read: if signedIn();
 
       // Claiming the company: the very first person to set it up becomes its Owner, in one
       // batch with their own membership. Once company/main exists this can never run again.
@@ -291,6 +293,12 @@ service cloud.firestore {
       allow read: if active();
       allow create, update: if editsCatalogue() && stampedByMe();
       allow delete: if false;
+    }
+
+    // The names of the custom details (Fabric, Work ...) offered on every design.
+    match /catalogue/{doc} {
+      allow read: if active();
+      allow write: if editsCatalogue();
     }
 
     // Business settings: the sizes the business makes, the "running low" level.

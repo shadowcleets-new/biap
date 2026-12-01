@@ -19,8 +19,8 @@ class AccessLevelTest {
         for (target in everyLevel) {
             for (next in everyLevel) {
                 assertTrue(
-                    "SUPER_ADMIN should be able to move $target to $next",
-                    AccessLevel.SUPER_ADMIN.canAssign(target, next)
+                    "OWNER should be able to move $target to $next",
+                    AccessLevel.OWNER.canAssign(target, next)
                 )
             }
         }
@@ -29,25 +29,25 @@ class AccessLevelTest {
     private val belowAdmin = listOf(
         AccessLevel.MANAGER,
         AccessLevel.ACCOUNTANT,
-        AccessLevel.SUPPORT_STAFF,
+        AccessLevel.STAFF,
         AccessLevel.VIEWER,
     )
 
     @Test
     fun `the hierarchy is Super Admin, Admin, then Manager and Accountant as peers, then Support Staff`() {
-        assertTrue(AccessLevel.SUPER_ADMIN.tier < AccessLevel.ADMIN.tier)
+        assertTrue(AccessLevel.OWNER.tier < AccessLevel.ADMIN.tier)
         assertTrue(AccessLevel.ADMIN.tier < AccessLevel.MANAGER.tier)
         // Peers: neither outranks the other, whatever order they are declared in.
         assertEquals(AccessLevel.MANAGER.tier, AccessLevel.ACCOUNTANT.tier)
-        assertTrue(AccessLevel.MANAGER.tier < AccessLevel.SUPPORT_STAFF.tier)
-        assertTrue(AccessLevel.ACCOUNTANT.tier < AccessLevel.SUPPORT_STAFF.tier)
+        assertTrue(AccessLevel.MANAGER.tier < AccessLevel.STAFF.tier)
+        assertTrue(AccessLevel.ACCOUNTANT.tier < AccessLevel.STAFF.tier)
         // Viewer is the fail-closed floor, below everything.
-        assertTrue(AccessLevel.SUPPORT_STAFF.tier < AccessLevel.VIEWER.tier)
+        assertTrue(AccessLevel.STAFF.tier < AccessLevel.VIEWER.tier)
     }
 
     @Test
     fun `only the top two can manage access`() {
-        assertTrue(AccessLevel.SUPER_ADMIN.canManageAccess)
+        assertTrue(AccessLevel.OWNER.canManageAccess)
         assertTrue(AccessLevel.ADMIN.canManageAccess)
         belowAdmin.forEach { assertFalse("${'$'}it must not manage access", it.canManageAccess) }
     }
@@ -56,7 +56,7 @@ class AccessLevelTest {
     fun `admin cannot create another admin or a super admin`() {
         for (target in belowAdmin) {
             assertFalse(AccessLevel.ADMIN.canAssign(target, AccessLevel.ADMIN))
-            assertFalse(AccessLevel.ADMIN.canAssign(target, AccessLevel.SUPER_ADMIN))
+            assertFalse(AccessLevel.ADMIN.canAssign(target, AccessLevel.OWNER))
         }
     }
 
@@ -64,7 +64,7 @@ class AccessLevelTest {
     fun `admin cannot touch a peer or a superior`() {
         for (next in everyLevel) {
             assertFalse(AccessLevel.ADMIN.canAssign(AccessLevel.ADMIN, next))
-            assertFalse(AccessLevel.ADMIN.canAssign(AccessLevel.SUPER_ADMIN, next))
+            assertFalse(AccessLevel.ADMIN.canAssign(AccessLevel.OWNER, next))
         }
     }
 
@@ -101,12 +101,28 @@ class AccessLevelTest {
 
     @Test
     fun `role names survive reordering because they are stored by name`() {
-        assertEquals(AccessLevel.SUPER_ADMIN, AccessLevel.fromName("SUPER_ADMIN"))
+        assertEquals(AccessLevel.OWNER, AccessLevel.fromName("SUPER_ADMIN"))
         assertEquals(AccessLevel.ADMIN, AccessLevel.fromName("admin"))
         assertEquals(AccessLevel.MANAGER, AccessLevel.fromName(" Manager "))
         assertEquals(AccessLevel.ACCOUNTANT, AccessLevel.fromName("ACCOUNTANT"))
-        assertEquals(AccessLevel.SUPPORT_STAFF, AccessLevel.fromName("support_staff"))
-        // The old name is gone; anything unrecognised must fail closed, not guess.
-        assertEquals(AccessLevel.VIEWER, AccessLevel.fromName("STAFF"))
+        assertEquals(AccessLevel.STAFF, AccessLevel.fromName("support_staff"))
+        assertEquals(AccessLevel.STAFF, AccessLevel.fromName("STAFF"))
+        // Anything unrecognised must fail closed, not guess.
+        assertEquals(AccessLevel.VIEWER, AccessLevel.fromName("SUPERVISOR"))
+    }
+}
+
+class AccessLevelPermissionsTest {
+    @org.junit.Test fun permissionsMatchTheAgreedTable() {
+        val prices = AccessLevel.entries.filter { it.canSeePrices }.toSet()
+        val workshop = AccessLevel.entries.filter { it.canSeeWorkshop }.toSet()
+        val share = AccessLevel.entries.filter { it.canShare }.toSet()
+        val edit = AccessLevel.entries.filter { it.canEditCatalogue }.toSet()
+        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.ACCOUNTANT), prices)
+        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), workshop)
+        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), share)
+        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.STAFF), edit)
+        org.junit.Assert.assertEquals(AccessLevel.OWNER, AccessLevel.fromName("SUPER_ADMIN"))
+        org.junit.Assert.assertEquals(AccessLevel.VIEWER, AccessLevel.fromName(null))
     }
 }

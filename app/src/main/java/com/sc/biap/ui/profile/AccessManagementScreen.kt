@@ -167,7 +167,7 @@ fun AccessManagementScreen(
                     item {
                         Text(
                             "You are ${state.myLevel.label}. " + when (state.myLevel) {
-                                AccessLevel.SUPER_ADMIN ->
+                                AccessLevel.OWNER ->
                                     "You can set anyone's level, including Admins."
                                 else ->
                                     "You can set levels below Admin. Only a Super Admin can " +
@@ -361,7 +361,7 @@ private fun InviteDialog(
     onInvite: (String, AccessLevel) -> Unit,
 ) {
     var phone by remember { mutableStateOf("+91") }
-    var level by remember { mutableStateOf(levels.lastOrNull() ?: AccessLevel.SUPPORT_STAFF) }
+    var level by remember { mutableStateOf(levels.lastOrNull() ?: AccessLevel.STAFF) }
     var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
