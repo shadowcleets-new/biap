@@ -13,6 +13,37 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-01 11:10:00] - Session company-stage2-3
+### 1. Intent, Roles, & Context
+- **The Problem:** Stage 2 and 3 of the access overhaul: managing people on the new model, screens that follow the role, password-free sign-in with recovery, removal that takes effect on the phone, and an activity log.
+- **Specialist Personas Invoked:** Security auditor, UX designer, Android engineer.
+- **The Strategy:** Server rules stay the enforcement. The UI reads the role through a CompositionLocal and hides what the role cannot use. Removal is acted on by the phone itself when the server-confirmed membership says so.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `data/AccessLevelStore.kt`, `data/InviteStore.kt` (rewritten): members/invites; phone or Google email invites lasting 7 days; pause, give access again, remove, re-invite; Owners list kept in step.
+  - `ui/profile/AccessManagement*`: new actions, invite by email, activity section.
+  - `ui/Permissions.kt` (new) + `CompanyGate` provides `LocalRole`. Gated: prices (catalogue, design, sheets, orders, Add Design), karigars/Workshop/Business Hub, sharing (PDF, card, QR), editing (FAB, long-press, sheet actions, orders). Accountant edits prices only.
+  - `ui/auth/AuthChoiceScreen.kt`, `MainActivity.kt`: Google or phone only (email only for emulator test accounts); copy updated.
+  - `ui/profile/ProfileScreen.kt`: add a Google account or phone number to the same account.
+  - `data/company/Audit.kt` (new): access actions logged; `DataRepository.wipeCompanyData` on pause/removal.
+  - `ui/main/MainScreen.kt`: header no longer depends on a Drive grant; account button labelled for screen readers.
+- **Irreversible Actions:** None. Nothing deployed.
+- **Payload/Schema Changes:** `audit` entries now written.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** 275 unit tests and 48 rule tests pass. On the emulator against local emulators:
+  - Team Access lists members.
+  - Pausing works.
+  - Promote to Owner and back keeps the Owners list right.
+  - An email invite is stored lower-cased with a 7-day expiry, and the share sheet opens.
+  - The Staff view has no prices, karigars or sharing.
+  - The Accountant sees prices but no karigars.
+  - A paused Staff phone wipes its data and photos; given access again, the data returns.
+  - The activity log shows "Paused staff".
+- **Resulting App State:** Ready for go-live, pending the owner's go-ahead.
+- **Next Sprint Phase:** Go-live: deploy rules, install on the owner's phone (backup first), set up the company there, and check the upload and photos. Not yet tested on a device: re-invite acceptance and linking a second sign-in method (both use the same rule paths tested on the emulator).
+
 ## [2026-12-01 10:45:00] - Session company-stage1
 ### 1. Intent, Roles, & Context
 - **The Problem:** Access was cosmetic. Each person's catalogue lived in their own Google Drive, so employees saw nothing, roles enforced nothing, anyone could sign up, and there was no removal or audit.

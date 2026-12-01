@@ -20,6 +20,8 @@ data class AccessManagementUiState(
     val myLevel: AccessLevel = AccessLevel.DEFAULT,
     val members: List<OrgMember> = emptyList(),
     val invites: List<InviteStore.Invite> = emptyList(),
+    /** Who changed access, newest first. Owner and Admin only. */
+    val activity: List<com.sc.biap.data.company.Audit.Entry> = emptyList(),
     val isLoading: Boolean = true,
     /** uid currently being written, so only that row shows a spinner. */
     val pendingUid: String? = null,
@@ -53,11 +55,13 @@ class AccessManagementViewModel : ViewModel() {
             val level = AccessLevelStore.current()
             val members = if (level.level.canManageAccess) AccessLevelStore.members() else emptyList()
             val invites = if (level.level.canManageAccess) InviteStore.pending() else emptyList()
+            val activity = if (level.level.canManageAccess) com.sc.biap.data.company.Audit.recent() else emptyList()
             _uiState.update {
                 it.copy(
                     myLevel = level.level,
                     members = members,
                     invites = invites,
+                    activity = activity,
                     isLoading = false,
                     // An empty list for a genuine manager means the read was refused or the
                     // rules are not published yet - worth saying, rather than showing an
@@ -188,7 +192,13 @@ class AccessManagementViewModel : ViewModel() {
         _uiState.update { it.copy(smsToSend = null) }
     }
 
+    /** Called once a change's message has been shown - the moment to bring the log up to date. */
     fun clearMessages() {
+        val changed = _uiState.value.lastChange != null
         _uiState.update { it.copy(error = null, lastChange = null) }
+        if (changed && _uiState.value.myLevel.canManageAccess) viewModelScope.launch {
+            val activity = com.sc.biap.data.company.Audit.recent()
+            _uiState.update { it.copy(activity = activity) }
+        }
     }
 }

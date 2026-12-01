@@ -42,6 +42,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.focusRequester
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
@@ -689,7 +691,8 @@ fun MainScreen(
                                     // rather than a square behind a round avatar.
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .clickable { showMenu = true },
+                                        .clickable { showMenu = true }
+                                        .semantics { contentDescription = "Account" },
                                 )
                                 AccountMenu(
                                     expanded = showMenu,

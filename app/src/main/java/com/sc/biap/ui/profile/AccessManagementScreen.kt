@@ -247,6 +247,30 @@ fun AccessManagementScreen(
                             InviteRow(invite = invite, onRevoke = { viewModel.revokeInvite(invite) })
                         }
                     }
+
+                    // Nobody can edit or delete these - not even an Owner.
+                    if (state.activity.isNotEmpty()) {
+                        item {
+                            Text(
+                                "Activity",
+                                style = MaterialTheme.typography.labelLargeStrong,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = AtelierSpacing.Base)
+                            )
+                        }
+                        items(state.activity.size) { i ->
+                            val entry = state.activity[i]
+                            Column(Modifier.fillMaxWidth().padding(vertical = AtelierSpacing.Micro)) {
+                                Text(entry.what, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault())
+                                        .format(java.util.Date(entry.at)) + " · " + entry.byName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

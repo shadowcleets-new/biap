@@ -1033,6 +1033,20 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         awaitDao()?.importData(data)
     }
 
+    /**
+     * Remove the company's catalogue, photos and widget summary from this phone. The person's
+     * own profile stays. Run when their access is paused or removed.
+     */
+    private suspend fun wipeCompanyData(uid: String) {
+        val dao = awaitDao() ?: return
+        if (dao.getAllDesignsOnce().isEmpty() && dao.getAllOrdersOnce().isEmpty()) return
+        dao.importData(BusinessIntelligenceData())
+        java.io.File(context.filesDir, "company").listFiles()?.filter { it.name.startsWith(uid) }?.forEach { it.delete() }
+        listOf("cloud_images", "cloud_voice").forEach { java.io.File(context.filesDir, it).deleteRecursively() }
+        runCatching { com.sc.biap.reminders.WidgetSnapshots.refresh(context) }
+        android.util.Log.i("DataRepository", "access ended: company data removed from this phone")
+    }
+
     /** The header's "synced at": the company has confirmed everything this phone holds. */
     fun markCompanySynced() = recordSyncCompleted()
 
@@ -1045,6 +1059,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     com.sc.biap.data.company.CompanySync.start(context, m)
                 } else {
                     com.sc.biap.data.company.CompanySync.stop()
+                    // Paused, removed or replaced, as the server confirms: this phone stops
+                    // holding the company's data. It comes back if access is given again.
+                    if (ready && m is com.sc.biap.data.company.MemberState.Member) wipeCompanyData(m.uid)
                 }
             }
         }

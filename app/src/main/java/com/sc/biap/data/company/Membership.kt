@@ -123,6 +123,7 @@ object Membership {
             ))
             batch.commit().await()
             CompanySync.markClaimedHere(context, user.uid)
+            Audit.log("Set up the company as Owner")
             null
         } catch (e: Exception) {
             Log.w(TAG, "claim failed: ${e.message}")
@@ -154,6 +155,7 @@ object Membership {
                     "owners", owners.filterNot { it == invite.replaces } + user.uid)
             }
             batch.commit().await()
+            Audit.log("Joined as ${invite.role.label}" + if (invite.replaces != null) " (re-invited on a new sign-in)" else "")
             null
         } catch (e: Exception) {
             Log.w(TAG, "accept failed: ${e.message}")

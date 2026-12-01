@@ -82,6 +82,9 @@ object InviteStore {
                     put("expiresAt", Timestamp(Date(System.currentTimeMillis() + DAYS_VALID * 86_400_000L)))
                     replaces?.let { put("replaces", it) }
                 }).await()
+                com.sc.biap.data.company.Audit.log(
+                    (if (replaces != null) "Re-invited " else "Invited ") + key.substringAfter(':') + " as ${level.label}"
+                )
                 null
             } catch (e: Exception) {
                 Log.w(TAG, "could not create invite: ${e.message}")
@@ -112,6 +115,7 @@ object InviteStore {
     suspend fun revoke(key: String): String? = withContext(Dispatchers.IO) {
         try {
             invites.document(key).delete().await()
+            com.sc.biap.data.company.Audit.log("Withdrew the invite for ${key.substringAfter(':')}")
             null
         } catch (e: Exception) {
             "Could not withdraw that invite. ${e.localizedMessage.orEmpty()}".trim()

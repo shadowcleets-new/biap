@@ -111,6 +111,14 @@ object AccessLevelStore {
             if (updated.isEmpty()) return@withContext "The company must keep at least one Owner."
             if (updated != owners) batch.update(db.document("company/main"), "owners", updated)
             batch.commit().await()
+            com.sc.biap.data.company.Audit.log(when {
+                status != member.status -> when (status) {
+                    "suspended" -> "Paused ${member.displayName}"
+                    "removed" -> "Removed ${member.displayName}"
+                    else -> "Gave ${member.displayName} access again"
+                }
+                else -> "Changed ${member.displayName} from ${member.level.label} to ${role.label}"
+            })
             null
         } catch (e: Exception) {
             Log.w(TAG, "could not change ${member.uid}: ${e.message}")
