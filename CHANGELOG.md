@@ -13,6 +13,26 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-01 22:10:00] - Session versions-sweep
+**In plain English:** Checked every version in the project again, not just the app's libraries. The app's libraries, Gradle and Android SDK were already the newest. Three things were behind and are now current: the tools that test the cloud security rules (Firebase 11 to 13.4), the Java level the app is compiled for (17 to 21, the newest Android supports), and the CodeQL label in the security scan. All rule tests pass.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner asked for every package and API at its latest version, nothing left behind.
+- **Specialist Personas Invoked:** Build engineer, release engineer.
+- **The Strategy:** Query Google Maven, Maven Central and the Gradle Plugin Portal for every catalogue entry (newest stable, no alpha/beta/rc); BOMs, Gradle, SDK platforms, GitHub Actions and npm checked separately.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `firestore-tests/package.json` + lock: `firebase` ^13.4.0, `@firebase/rules-unit-testing` ^6.0.0 (grpc-js override kept, 0 vulnerabilities).
+  - `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`: Java 17 -> 21 (source/target and Kotlin toolchain). CI already installs 21.
+  - `.github/workflows/codeql.yml`: comment names the pinned release exactly (v4.39.5, newest v4).
+- **Already newest (no change):** every `libs.versions.toml` entry incl. MediaPipe 1.2.3, Compose BOM 2026.11.01, Firebase BOM 35.2.0, AGP 9.5.3, Kotlin 2.4.21, KSP 2.3.14, Gradle 9.9.3, SDK 37.2, checkout v7.0.1, setup-java v6.3.0, upload-artifact v7.0.2.
+- **Irreversible Actions:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `npm test` in firestore-tests: 48/48 pass. `spotlessCheck testDebugUnitTest assembleDebug lintDebug :baselineprofile:assemble` on Java 21.
+- **Next Sprint Phase:** Visual scan step 3 (size from tag) and step 4 (company-wide learning).
+
 ## [2026-12-01 21:40:00] - Session visual-scan-step1
 **In plain English:** Tapping Scan now opens "Find by photo". Pick one or more photos (up to 10) and the app finds every catalogue design in each one, even when several packs are side by side, archived designs included. A design it is sure of is marked "found"; anything less shows the closest 3 to tap, never a guess. Every tap teaches it that garment. Printed QR labels still scan from the button at the top. Works offline.
 
