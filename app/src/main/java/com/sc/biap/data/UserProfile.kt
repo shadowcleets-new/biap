@@ -115,4 +115,6 @@ data class OrgMember(
     val contact: String,
     val level: AccessLevel,
     val isSelf: Boolean,
+    /** active, suspended or removed. */
+    val status: String = "active",
 )

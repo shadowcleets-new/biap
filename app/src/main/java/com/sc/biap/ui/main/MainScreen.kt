@@ -208,8 +208,8 @@ fun MainScreen(
 
     // Drives whether the access-management entry is offered at all. Hiding it is a
     // courtesy, not the control: firestore.rules refuses the writes regardless.
-    var myAccessLevel by remember { mutableStateOf(AccessLevel.DEFAULT) }
-    LaunchedEffect(Unit) { myAccessLevel = AccessLevelStore.current().level }
+    val member by com.sc.biap.data.company.Membership.state.collectAsStateWithLifecycle()
+    val myAccessLevel = (member as? com.sc.biap.data.company.MemberState.Member)?.role ?: AccessLevel.DEFAULT
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

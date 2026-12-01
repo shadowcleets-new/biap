@@ -35,7 +35,8 @@ data class AccessManagementUiState(
     val lastChange: String? = null,
 )
 
-data class PendingSms(val phone: String, val body: String)
+/** An invite ready to send: by SMS to a number, or shared (WhatsApp, email) for a Google account. */
+data class PendingSms(val phone: String, val body: String, val isEmail: Boolean = false)
 
 class AccessManagementViewModel : ViewModel() {
 
@@ -111,51 +112,72 @@ class AccessManagementViewModel : ViewModel() {
     }
 
     /**
-     * Store an invite, then hand the SMS to the screen to open in the messaging app.
-     *
-     * The record is written FIRST. If it were the other way round, a message could go out
-     * promising access that was never granted - and the recipient would arrive to a Viewer
-     * account with no explanation.
+     * Store an invite for a phone number or a Google account email, then hand the message to
+     * the screen to send. The record is written FIRST, so a message can never promise access
+     * that was not granted. [replaces] makes it a re-invite: the same person, new login.
      */
-    fun invite(rawPhone: String, level: AccessLevel) {
-        val phone = InviteStore.normalise(rawPhone)
-        if (phone == null) {
-            _uiState.update { it.copy(error = "That does not look like a phone number.") }
+    fun invite(raw: String, level: AccessLevel, replaces: String? = null) {
+        val key = InviteStore.keyFor(raw)
+        if (key == null) {
+            _uiState.update { it.copy(error = "Enter a phone number or a Google account email.") }
             return
         }
-
         viewModelScope.launch {
             _uiState.update { it.copy(isInviting = true, error = null, lastChange = null) }
-            val error = InviteStore.invite(_uiState.value.myLevel, phone, level)
+            val error = InviteStore.invite(_uiState.value.myLevel, key, level, replaces)
             if (error != null) {
                 _uiState.update { it.copy(isInviting = false, error = error) }
                 return@launch
             }
             val invites = InviteStore.pending()
-            val stored = invites.firstOrNull { it.phone == phone }
-                ?: InviteStore.Invite(phone, level, "")
+            val stored = invites.firstOrNull { it.key == key } ?: InviteStore.Invite(key, level, "", replaces)
             _uiState.update {
                 it.copy(
                     invites = invites,
                     isInviting = false,
-                    smsToSend = PendingSms(phone, InviteStore.messageFor(stored)),
-                    lastChange = "Invited $phone as ${level.label}.",
+                    smsToSend = PendingSms(stored.contact, InviteStore.messageFor(stored), stored.isEmail),
+                    lastChange = "Invited ${stored.contact} as ${level.label}.",
                 )
             }
         }
     }
 
+    /** Suspend, remove or reactivate someone. */
+    fun setStatus(member: OrgMember, status: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(pendingUid = member.uid, error = null, lastChange = null) }
+            val error = AccessLevelStore.setStatus(_uiState.value.myLevel, member, status)
+            val members = if (error == null) AccessLevelStore.members() else _uiState.value.members
+            _uiState.update {
+                it.copy(
+                    members = members,
+                    pendingUid = null,
+                    error = error,
+                    lastChange = if (error == null) "${member.displayName} " + when (status) {
+                        "suspended" -> "is paused."
+                        "removed" -> "has been removed."
+                        else -> "has access again."
+                    } else null,
+                )
+            }
+        }
+    }
+
+    /** May this actor change [member] at all (status, re-invite)? */
+    fun canManage(member: OrgMember): Boolean =
+        !member.isSelf && _uiState.value.myLevel.canAssign(member.level, member.level)
+
     fun revokeInvite(invite: InviteStore.Invite) {
         viewModelScope.launch {
-            val error = InviteStore.revoke(invite.phone)
+            val error = InviteStore.revoke(invite.key)
             if (error != null) {
                 _uiState.update { it.copy(error = error) }
                 return@launch
             }
             _uiState.update {
                 it.copy(
-                    invites = it.invites.filterNot { existing -> existing.phone == invite.phone },
-                    lastChange = "Invite for ${invite.phone} withdrawn.",
+                    invites = it.invites.filterNot { existing -> existing.key == invite.key },
+                    lastChange = "Invite for ${invite.contact} withdrawn.",
                 )
             }
         }

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -76,8 +77,14 @@ fun AccessManagementScreen(
     // Hand the finished invite to the messaging app. The app composes; the human sends.
     LaunchedEffect(state.smsToSend) {
         val sms = state.smsToSend ?: return@LaunchedEffect
-        val intent = Intent(Intent.ACTION_SENDTO, "smsto:${sms.phone}".toUri()).apply {
-            putExtra("sms_body", sms.body)
+        val intent = if (sms.isEmail) {
+            // A Google account has no SMS: share the invite (WhatsApp, email ...) instead.
+            Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, sms.body)
+            }, "Send the invite")
+        } else {
+            Intent(Intent.ACTION_SENDTO, "smsto:${sms.phone}".toUri()).apply { putExtra("sms_body", sms.body) }
         }
         // Leaving for the SMS app looks exactly like leaving BIAP, and without this the
         // fingerprint prompt greets you on the way back.
@@ -113,15 +120,49 @@ fun AccessManagementScreen(
         }
     }
 
+    var reinviting by remember { mutableStateOf<OrgMember?>(null) }
+    var removing by remember { mutableStateOf<OrgMember?>(null) }
+
     if (showInviteDialog) {
         InviteDialog(
             levels = viewModel.invitableLevels(),
             isSending = state.isInviting,
             onDismiss = { showInviteDialog = false },
-            onInvite = { phone, level ->
+            onInvite = { contact, level ->
                 showInviteDialog = false
-                viewModel.invite(phone, level)
+                viewModel.invite(contact, level)
             }
+        )
+    }
+
+    // Account recovery: the same person, on a new number or Google account, keeping their role.
+    reinviting?.let { member ->
+        InviteDialog(
+            levels = listOf(member.level),
+            isSending = state.isInviting,
+            title = "Re-invite ${member.displayName}",
+            note = "For a lost phone, a new number or a forgotten Google account. They come back " +
+                "as the same person, with the same role, and their old sign-in stops working.",
+            onDismiss = { reinviting = null },
+            onInvite = { contact, level ->
+                reinviting = null
+                viewModel.invite(contact, level, replaces = member.uid)
+            }
+        )
+    }
+
+    removing?.let { member ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${member.displayName}?") },
+            text = { Text("They lose access to the company at once. Their past changes stay in the records under their name. You can invite them again later.") },
+            confirmButton = {
+                TextButton(shapes = ButtonDefaults.shapes(), onClick = {
+                    removing = null
+                    viewModel.setStatus(member, "removed")
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { removing = null }) { Text("Cancel") } },
         )
     }
 
@@ -168,10 +209,10 @@ fun AccessManagementScreen(
                         Text(
                             "You are ${state.myLevel.label}. " + when (state.myLevel) {
                                 AccessLevel.OWNER ->
-                                    "You can set anyone's level, including Admins."
+                                    "You can set anyone's level, including Owners and Admins."
                                 else ->
-                                    "You can set levels below Admin. Only a Super Admin can " +
-                                        "appoint or change an Admin."
+                                    "You can manage everyone below Admin. Only an Owner can " +
+                                        "appoint or change an Owner or Admin."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,9 +223,14 @@ fun AccessManagementScreen(
                     items(state.members, key = { it.uid }) { member ->
                         MemberRow(
                             member = member,
-                            assignable = viewModel.assignableLevels(member),
+                            assignable = if (member.status == "active") viewModel.assignableLevels(member) else emptyList(),
                             isPending = state.pendingUid == member.uid,
-                            onAssign = { viewModel.assign(member, it) }
+                            onAssign = { viewModel.assign(member, it) },
+                            manageable = viewModel.canManage(member),
+                            onSuspend = { viewModel.setStatus(member, "suspended") },
+                            onReactivate = { viewModel.setStatus(member, "active") },
+                            onRemove = { removing = member },
+                            onReinvite = { reinviting = member },
                         )
                     }
 
@@ -197,7 +243,7 @@ fun AccessManagementScreen(
                                 modifier = Modifier.padding(top = AtelierSpacing.Base)
                             )
                         }
-                        items(state.invites, key = { "invite:${it.phone}" }) { invite ->
+                        items(state.invites, key = { "invite:${it.key}" }) { invite ->
                             InviteRow(invite = invite, onRevoke = { viewModel.revokeInvite(invite) })
                         }
                     }
@@ -214,7 +260,13 @@ private fun MemberRow(
     assignable: List<AccessLevel>,
     isPending: Boolean,
     onAssign: (AccessLevel) -> Unit,
+    manageable: Boolean,
+    onSuspend: () -> Unit,
+    onReactivate: () -> Unit,
+    onRemove: () -> Unit,
+    onReinvite: () -> Unit,
 ) {
+    var actions by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     val locked = assignable.isEmpty()
 
@@ -242,6 +294,13 @@ private fun MemberRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (member.status != "active") {
+                    Text(
+                        if (member.status == "suspended") "Paused" else "Removed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
 
             when {
@@ -257,8 +316,10 @@ private fun MemberRow(
                         // reads as a bug rather than a rule.
                         contentDescription = if (member.isSelf) {
                             "Nobody can change their own access level"
+                        } else if (member.status != "active") {
+                            "Give access again before changing the level"
                         } else {
-                            "Only a Super Admin can change this level"
+                            "Only an Owner can change this level"
                         },
                         modifier = Modifier.size(LockedIconSize),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -304,6 +365,23 @@ private fun MemberRow(
                     }
                 }
             }
+
+            if (manageable && !isPending) Box {
+                IconButton(onClick = { actions = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More for ${member.displayName}")
+                }
+                DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                    if (member.status == "active") {
+                        DropdownMenuItem(text = { Text("Pause access") }, onClick = { actions = false; onSuspend() })
+                    } else {
+                        DropdownMenuItem(text = { Text("Give access again") }, onClick = { actions = false; onReactivate() })
+                    }
+                    DropdownMenuItem(text = { Text("Re-invite (new number or account)") }, onClick = { actions = false; onReinvite() })
+                    if (member.status != "removed") {
+                        DropdownMenuItem(text = { Text("Remove from company") }, onClick = { actions = false; onRemove() })
+                    }
+                }
+            }
         }
     }
 }
@@ -332,9 +410,10 @@ private fun InviteRow(invite: InviteStore.Invite, onRevoke: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
             Column(Modifier.weight(1f)) {
-                Text(invite.phone, style = MaterialTheme.typography.bodyMediumStrong)
+                Text(invite.contact, style = MaterialTheme.typography.bodyMediumStrong)
                 Text(
-                    "Will join as ${invite.level.label}",
+                    (if (invite.replaces != null) "Re-invite · " else "") + "Will join as ${invite.level.label}" +
+                        if (invite.isEmail) " · Google account" else " · phone",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -359,22 +438,26 @@ private fun InviteDialog(
     isSending: Boolean,
     onDismiss: () -> Unit,
     onInvite: (String, AccessLevel) -> Unit,
+    title: String = "Invite someone",
+    note: String = "They sign in with exactly this number (SMS code) or this Google account. " +
+        "The invite lasts 7 days; your messaging app opens with it ready to send.",
 ) {
-    var phone by remember { mutableStateOf("+91") }
+    var phone by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(levels.lastOrNull() ?: AccessLevel.STAFF) }
     var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Invite someone") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("Phone number") },
+                    label = { Text("Phone number or Google email") },
+                    placeholder = { Text("98765 43210 or name@gmail.com") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -406,8 +489,7 @@ private fun InviteDialog(
                 }
 
                 Text(
-                    "They must sign in with this exact number to accept. " +
-                        "Your messaging app opens with the invite ready to send.",
+                    note,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -441,9 +523,9 @@ private fun NotPermitted(modifier: Modifier = Modifier) {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text("Only Admins can manage access", style = MaterialTheme.typography.bodyMediumStrong)
+        Text("Only Owners and Admins can manage access", style = MaterialTheme.typography.bodyMediumStrong)
         Text(
-            "Ask a Super Admin or Admin to change access levels.",
+            "Ask an Owner or Admin to change access levels.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
