@@ -88,8 +88,13 @@ class AttentionWidget : GlanceAppWidget() {
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val sample = WidgetSnapshot(
-            savedAt = System.currentTimeMillis(), syncedAt = 0, designs = 25, attention = 20, low = 17, out = 3,
-            sizes = listOf(SizeShort("L", 9, 0), SizeShort("XL", 5, 0), SizeShort("XXL", 8, 1)),
+            savedAt = System.currentTimeMillis(),
+            syncedAt = 0,
+            designs = 25,
+            attention = 20,
+            low = 17,
+            out = 3,
+            sizes = listOf(SizeShort("L", 9, 0), SizeShort("XL", 5, 0), SizeShort("XXL", 8, 1))
         )
         provideContent { GlanceTheme { Content(sample, signedIn = true, names = false) } }
     }
@@ -107,15 +112,19 @@ private fun Content(snap: WidgetSnapshot?, signedIn: Boolean, names: Boolean) {
     val now = System.currentTimeMillis()
     Box(
         modifier = GlanceModifier.fillMaxSize().cornerRadius(28.dp)
-            .background(GlanceTheme.colors.widgetBackground).padding(16.dp),
+            .background(GlanceTheme.colors.widgetBackground).padding(16.dp)
     ) {
         when {
             !signedIn || snap == null -> SignedOut(signedIn)
+
             snap.attention == 0 -> AllStocked(snap)
+
             size.width >= LARGE.width && size.height >= LARGE.height ->
                 if (names && snap.top.isNotEmpty()) LargeNames(snap, now) else LargeCounts(snap, now)
+
             size.width >= MEDIUM.width ->
                 if (names && snap.top.isNotEmpty()) MediumNames(snap) else Medium(snap, now)
+
             else -> Small(snap)
         }
     }
@@ -170,21 +179,23 @@ private fun LargeCounts(snap: WidgetSnapshot, now: Long) {
         Caption("Designs short in each size")
         Spacer(GlanceModifier.height(6.dp))
         // Glance draws at most 10 children per column: the rows get a column of their own.
-        Column(GlanceModifier.fillMaxWidth()) { snap.sizes.take(7).forEach { s ->
-            Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.size, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.width(44.dp))
-                Row(GlanceModifier.width(barMax).height(10.dp).cornerRadius(5.dp).background(c.surfaceVariant)) {
-                    if (s.out > 0) Box(GlanceModifier.width(barMax * s.out / most).height(10.dp).background(c.error)) {}
-                    if (s.low > 0) Box(GlanceModifier.width(barMax * s.low / most).height(10.dp).background(c.tertiary)) {}
+        Column(GlanceModifier.fillMaxWidth()) {
+            snap.sizes.take(7).forEach { s ->
+                Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.size, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.width(44.dp))
+                    Row(GlanceModifier.width(barMax).height(10.dp).cornerRadius(5.dp).background(c.surfaceVariant)) {
+                        if (s.out > 0) Box(GlanceModifier.width(barMax * s.out / most).height(10.dp).background(c.error)) {}
+                        if (s.low > 0) Box(GlanceModifier.width(barMax * s.low / most).height(10.dp).background(c.tertiary)) {}
+                    }
+                    Text(
+                        listOfNotNull(s.low.takeIf { it > 0 }?.let { "$it low" }, s.out.takeIf { it > 0 }?.let { "$it out" }).joinToString(" · "),
+                        style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp),
+                        modifier = GlanceModifier.padding(start = 10.dp),
+                        maxLines = 1
+                    )
                 }
-                Text(
-                    listOfNotNull(s.low.takeIf { it > 0 }?.let { "$it low" }, s.out.takeIf { it > 0 }?.let { "$it out" }).joinToString(" · "),
-                    style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp),
-                    modifier = GlanceModifier.padding(start = 10.dp),
-                    maxLines = 1,
-                )
             }
-        } }
+        }
         Spacer(GlanceModifier.defaultWeight())
         Footer(snap, now, "See which designs")
     }
@@ -235,7 +246,8 @@ private fun SignedOut(signedIn: Boolean) {
         // Signed in but nothing saved yet: the app has not been opened since this update.
         Text(
             if (signedIn) "Open BIAP once to fill this in" else "Sign in to BIAP to see your stock here",
-            style = TextStyle(color = c.onSurface, fontSize = 14.sp), maxLines = 3,
+            style = TextStyle(color = c.onSurface, fontSize = 14.sp),
+            maxLines = 3
         )
         Spacer(GlanceModifier.height(8.dp))
         Pill("Open BIAP", c.primaryContainer, c.onPrimaryContainer)
@@ -248,27 +260,24 @@ private fun SignedOut(signedIn: Boolean) {
 private fun open(link: String): Action = actionStartActivity(LaunchLink.intent(LocalContext.current, link))
 
 @Composable
-private fun Caption(text: String) =
-    Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+private fun Caption(text: String) = Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
 
 @Composable
-private fun Pill(text: String, bg: ColorProvider, fg: ColorProvider) =
-    Text(
-        text,
-        style = TextStyle(color = fg, fontSize = 12.sp),
-        modifier = GlanceModifier.cornerRadius(10.dp).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
-        maxLines = 1,
-    )
+private fun Pill(text: String, bg: ColorProvider, fg: ColorProvider) = Text(
+    text,
+    style = TextStyle(color = fg, fontSize = 12.sp),
+    modifier = GlanceModifier.cornerRadius(10.dp).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
+    maxLines = 1
+)
 
 @Composable
-private fun CountRow(label: String, count: Int, bg: ColorProvider, fg: ColorProvider) =
-    Row(
-        GlanceModifier.fillMaxWidth().cornerRadius(16.dp).background(bg).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = TextStyle(color = fg, fontSize = 14.sp), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
-        Text(count.toString(), style = TextStyle(color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold))
-    }
+private fun CountRow(label: String, count: Int, bg: ColorProvider, fg: ColorProvider) = Row(
+    GlanceModifier.fillMaxWidth().cornerRadius(16.dp).background(bg).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Text(label, style = TextStyle(color = fg, fontSize = 14.sp), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+    Text(count.toString(), style = TextStyle(color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold))
+}
 
 @Composable
 private fun Headline(snap: WidgetSnapshot, sub: String) {
@@ -287,19 +296,22 @@ private fun DesignRow(d: TopDesign, sold: Boolean) {
     val c = GlanceTheme.colors
     Row(
         GlanceModifier.fillMaxWidth().padding(top = 6.dp).clickable(open(LaunchLink.design(d.id))),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(c.surfaceVariant).padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Column(GlanceModifier.defaultWeight()) {
                 Text(d.name, style = TextStyle(color = c.onSurface, fontSize = 14.sp), maxLines = 1)
                 if (sold) Text("${d.sold} sold", style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp))
             }
             Spacer(GlanceModifier.width(8.dp))
-            if (d.out) Pill(d.label, c.errorContainer, c.onErrorContainer)
-            else Pill(d.label, c.tertiaryContainer, c.onTertiaryContainer)
+            if (d.out) {
+                Pill(d.label, c.errorContainer, c.onErrorContainer)
+            } else {
+                Pill(d.label, c.tertiaryContainer, c.onTertiaryContainer)
+            }
         }
     }
 }
@@ -316,7 +328,7 @@ private fun Freshness(snap: WidgetSnapshot, now: Long) {
         Text(
             freshnessText(LocalContext.current, snap, now),
             style = TextStyle(color = if (stale) c.error else c.onSurfaceVariant, fontSize = 11.sp),
-            maxLines = 1,
+            maxLines = 1
         )
     }
 }
@@ -334,7 +346,7 @@ private fun Footer(snap: WidgetSnapshot, now: Long, button: String, more: Int = 
             button,
             style = TextStyle(color = c.onPrimaryContainer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
             modifier = GlanceModifier.cornerRadius(18.dp).background(c.primaryContainer)
-                .padding(horizontal = 14.dp, vertical = 8.dp).clickable(open(LaunchLink.ATTENTION)),
+                .padding(horizontal = 14.dp, vertical = 8.dp).clickable(open(LaunchLink.ATTENTION))
         )
     }
 }
@@ -345,8 +357,10 @@ private fun freshnessText(context: Context, snap: WidgetSnapshot, now: Long): St
     val days = ((now - snap.asOf) / (24L * 60 * 60 * 1000)).toInt()
     return when {
         snap.isStale(now) -> "Last $verb $days days ago"
+
         days == 0 -> "${verb.replaceFirstChar { it.uppercase() }} " +
             android.text.format.DateFormat.getTimeFormat(context).format(Date(snap.asOf))
+
         else -> "${verb.replaceFirstChar { it.uppercase() }} yesterday"
     }
 }

@@ -1,10 +1,3 @@
-package com.sc.biap.data
-
-// #region Imports
-import androidx.compose.runtime.Immutable
-import kotlinx.serialization.Serializable
-// #endregion
-
 /**
  * @file Batch.kt
  * @description A run of pieces made for one size of one design, and what is left of it.
@@ -38,6 +31,12 @@ import kotlinx.serialization.Serializable
  *   quantity. It also means a reset needs no tombstone: nothing is deleted, so nothing can
  *   come back on the next sync.
  */
+package com.sc.biap.data
+
+// #region Imports
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+// #endregion
 
 // #region 1. Model
 
@@ -61,7 +60,7 @@ data class Batch(
     val price: Long,
     val createdAt: Long,
     val updatedAt: Long = createdAt,
-    val note: String = "",
+    val note: String = ""
 ) {
     val isSpent: Boolean get() = remaining <= 0
     val soldOrUsed: Int get() = (quantity - remaining).coerceAtLeast(0)
@@ -81,8 +80,7 @@ data class Batch(
  * Takes the highest rather than the count, so it still suggests something sensible after a
  * batch has been renumbered by hand or a design has been merged in from another device.
  */
-fun nextBatchNumber(existing: List<Batch>): Int =
-    (existing.maxOfOrNull { it.number } ?: 0) + 1
+fun nextBatchNumber(existing: List<Batch>): Int = (existing.maxOfOrNull { it.number } ?: 0) + 1
 
 /**
  * Is this number free for this size?
@@ -90,8 +88,7 @@ fun nextBatchNumber(existing: List<Batch>): Int =
  * Numbering is the owner's to override, so this reports rather than prevents; the caller
  * decides whether to warn. [ignoreId] lets a batch keep its own number while being edited.
  */
-fun isBatchNumberFree(existing: List<Batch>, number: Int, ignoreId: String? = null): Boolean =
-    existing.none { it.number == number && it.id != ignoreId }
+fun isBatchNumberFree(existing: List<Batch>, number: Int, ignoreId: String? = null): Boolean = existing.none { it.number == number && it.id != ignoreId }
 
 // #endregion
 

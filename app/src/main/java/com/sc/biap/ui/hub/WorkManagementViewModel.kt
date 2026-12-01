@@ -1,3 +1,13 @@
+/**
+ * @file WorkManagementViewModel.kt
+ * @description Everything that is with a karigar, as one list the whole workshop can read.
+ *
+ * ONE LIST, NOT THREE TABS:
+ *   The question this screen is opened to answer is "what is out and what is late". Split
+ *   across tabs, that question needs three visits and an overdue alteration can sit unseen
+ *   behind a tab nobody opened. The filter is there to narrow when wanted; the default shows
+ *   everything, worst first.
+ */
 package com.sc.biap.ui.hub
 
 // #region Imports
@@ -5,13 +15,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
-import com.sc.biap.data.suggestCut
-import com.sc.biap.data.sizeDemand
 import com.sc.biap.data.Karigar
 import com.sc.biap.data.SampleOutcome
 import com.sc.biap.data.WorkKind
 import com.sc.biap.data.WorkLot
 import com.sc.biap.data.openLots
+import com.sc.biap.data.sizeDemand
+import com.sc.biap.data.suggestCut
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,16 +34,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 // #endregion
 
-/**
- * @file WorkManagementViewModel.kt
- * @description Everything that is with a karigar, as one list the whole workshop can read.
- *
- * ONE LIST, NOT THREE TABS:
- *   The question this screen is opened to answer is "what is out and what is late". Split
- *   across tabs, that question needs three visits and an overdue alteration can sit unseen
- *   behind a tab nobody opened. The filter is there to narrow when wanted; the default shows
- *   everything, worst first.
- */
 class WorkManagementViewModel(private val repository: DataRepository) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -62,7 +62,7 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
                     it.kind == WorkKind.SAMPLE &&
                         it.outcome == SampleOutcome.PENDING &&
                         it.receivedQuantity > 0
-                },
+                }
             )
         }
         .flowOn(Dispatchers.Default)
@@ -82,8 +82,12 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
     // #region Doing things
 
     fun startSample(
-        name: String, karigar: String, activity: String, note: String,
-        photo: String?, voice: String?,
+        name: String,
+        karigar: String,
+        activity: String,
+        note: String,
+        photo: String?,
+        voice: String?
     ) {
         viewModelScope.launch {
             _message.value = repository.startSample(name, karigar, activity, note, photo, voice)
@@ -91,19 +95,33 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
     }
 
     fun startProduction(
-        designId: String, karigar: String, activity: String,
-        quantities: Map<String, Int>, batchNumber: Int, note: String,
+        designId: String,
+        karigar: String,
+        activity: String,
+        quantities: Map<String, Int>,
+        batchNumber: Int,
+        note: String
     ) {
         viewModelScope.launch {
             _message.value = repository.startProduction(
-                designId, karigar, activity, quantities, batchNumber, note,
+                designId,
+                karigar,
+                activity,
+                quantities,
+                batchNumber,
+                note
             )
         }
     }
 
     fun startAlteration(
-        designId: String, size: String, karigar: String, quantity: Int,
-        note: String, photo: String?, voice: String?,
+        designId: String,
+        size: String,
+        karigar: String,
+        quantity: Int,
+        note: String,
+        photo: String?,
+        voice: String?
     ) {
         viewModelScope.launch {
             _message.value =
@@ -128,8 +146,7 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
     }
 
     /** The next batch number for a design, so a production order carries one from the start. */
-    suspend fun suggestBatchNumber(designId: String, size: String): Int =
-        repository.suggestBatchNumber(designId, size)
+    suspend fun suggestBatchNumber(designId: String, size: String): Int = repository.suggestBatchNumber(designId, size)
 
     fun receive(jobId: String, quantity: Int) {
         viewModelScope.launch { _message.value = repository.receiveJobWork(jobId, quantity) }
@@ -174,7 +191,7 @@ data class WorkUiState(
     val designsById: Map<String, Design> = emptyMap(),
     val karigars: List<Karigar> = emptyList(),
     val activities: List<String> = emptyList(),
-    val awaitingDecision: List<com.sc.biap.data.JobWork> = emptyList(),
+    val awaitingDecision: List<com.sc.biap.data.JobWork> = emptyList()
 ) {
     val piecesOut: Int get() = lots.sumOf { it.outstanding }
 }

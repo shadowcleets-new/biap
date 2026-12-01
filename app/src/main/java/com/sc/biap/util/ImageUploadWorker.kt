@@ -1,13 +1,3 @@
-package com.sc.biap.util
-
-import android.content.Context
-import android.util.Log
-import androidx.work.CoroutineWorker
-import androidx.work.WorkerParameters
-import com.google.firebase.auth.FirebaseAuth
-import com.sc.biap.data.DefaultDataRepository
-import java.io.File
-
 /**
  * @file ImageUploadWorker.kt
  * @description Uploads a design photo in the background, then moves the pointer.
@@ -24,9 +14,19 @@ import java.io.File
  * A failure at step 1 leaves the previous photo live and reachable - the design is
  * never left pointing at something that does not exist.
  */
+package com.sc.biap.util
+
+import android.content.Context
+import android.util.Log
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.google.firebase.auth.FirebaseAuth
+import com.sc.biap.data.DefaultDataRepository
+import java.io.File
+
 class ImageUploadWorker(
     appContext: Context,
-    params: WorkerParameters,
+    params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
@@ -49,11 +49,9 @@ class ImageUploadWorker(
          * actively wrong once it could have five: enqueuing them together, each would have
          * evicted the last and exactly one would have reached Drive.
          */
-        fun workName(designId: String, localPath: String) =
-            "ImageUpload_${designId}_${localPath.hashCode()}"
+        fun workName(designId: String, localPath: String) = "ImageUpload_${designId}_${localPath.hashCode()}"
 
-        fun jobWorkName(jobId: String, targetType: String, localPath: String) =
-            "ImageUpload_${targetType}_${jobId}_${localPath.hashCode()}"
+        fun jobWorkName(jobId: String, targetType: String, localPath: String) = "ImageUpload_${targetType}_${jobId}_${localPath.hashCode()}"
 
         /** Give up after this many attempts so a permanently bad file cannot retry forever. */
         const val MAX_ATTEMPTS = 4
@@ -63,8 +61,10 @@ class ImageUploadWorker(
         val targetType = inputData.getString(KEY_TARGET_TYPE) ?: TARGET_DESIGN
         val targetId = when (targetType) {
             TARGET_DESIGN -> inputData.getString(KEY_DESIGN_ID)
+
             TARGET_JOB_PHOTO, TARGET_JOB_VOICE ->
                 inputData.getString(KEY_JOB_ID) ?: inputData.getString(KEY_DESIGN_ID)
+
             else -> return Result.failure()
         } ?: return Result.failure()
 
@@ -92,8 +92,11 @@ class ImageUploadWorker(
         // 1. bytes first, to a key nothing points at yet
         val uploaded = DriveImageStore.upload(applicationContext, file, storageKey)
         if (!uploaded) {
-            Log.w(TAG, "upload failed (attempt ${runAttemptCount + 1}/$MAX_ATTEMPTS) key=$storageKey - " +
-                "check that the Google account is connected and has Drive access")
+            Log.w(
+                TAG,
+                "upload failed (attempt ${runAttemptCount + 1}/$MAX_ATTEMPTS) key=$storageKey - " +
+                    "check that the Google account is connected and has Drive access"
+            )
             return Result.retry()
         }
 
@@ -123,6 +126,7 @@ class ImageUploadWorker(
                     DriveImageStore.pruneToLatest(applicationContext, targetId, protectKeys = live)
                 }
             }
+
             TARGET_JOB_PHOTO -> {
                 val applied = repository.applyUploadedJobMedia(targetId, isVoice = false, key = storageKey)
                 if (!applied) {
@@ -130,6 +134,7 @@ class ImageUploadWorker(
                     return Result.retry()
                 }
             }
+
             TARGET_JOB_VOICE -> {
                 val applied = repository.applyUploadedJobMedia(targetId, isVoice = true, key = storageKey)
                 if (!applied) {

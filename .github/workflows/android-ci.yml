@@ -31,6 +31,7 @@ jobs:
           python3 -m pip install --quiet pyyaml
           python3 tools/featuremap.py check
           python3 tools/codegraph.py
+          python3 tools/stylecheck.py
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -40,8 +41,8 @@ jobs:
             17
             21
 
-      - name: Build, unit tests, lint
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
+      - name: Formatting, build, unit tests, lint
+        run: ./gradlew spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
 
       - name: Upload test and lint reports
         if: always()

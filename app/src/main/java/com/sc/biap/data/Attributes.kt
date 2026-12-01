@@ -1,5 +1,3 @@
-package com.sc.biap.data
-
 /**
  * @file Attributes.kt
  * @description Turning the fabric, work and colour typed on every design into a vocabulary
@@ -16,6 +14,7 @@ package com.sc.biap.data
  * 2. BUILDING THE VOCABULARY
  * 3. SUGGESTING WHILE TYPING
  */
+package com.sc.biap.data
 
 // #region 1. Types
 
@@ -29,7 +28,7 @@ data class AttributeValue(
     val canonical: String,
     val uses: Int,
     /** Every distinct raw spelling seen, including [canonical]. More than one means drift. */
-    val spellings: Set<String> = setOf(canonical),
+    val spellings: Set<String> = setOf(canonical)
 ) {
     /** Written more than one way, so the catalogue cannot be grouped on it cleanly. */
     val isInconsistent: Boolean get() = spellings.size > 1
@@ -66,11 +65,13 @@ fun attributeVocabulary(designs: List<Design>): Map<String, List<AttributeValue>
                     // Most used wins; ties broken alphabetically so the result is stable
                     // rather than depending on which design happened to be read first.
                     canonical = counted.entries
-                        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
-                            .thenBy { it.key })
+                        .sortedWith(
+                            compareByDescending<Map.Entry<String, Int>> { it.value }
+                                .thenBy { it.key }
+                        )
                         .first().key,
                     uses = spellings.size,
-                    spellings = counted.keys.toSet(),
+                    spellings = counted.keys.toSet()
                 )
             }
             .sortedWith(compareByDescending<AttributeValue> { it.uses }.thenBy { it.canonical })
@@ -85,23 +86,21 @@ fun attributeVocabulary(designs: List<Design>): Map<String, List<AttributeValue>
  */
 data class AttributeDrift(
     val field: String,
-    val value: AttributeValue,
+    val value: AttributeValue
 ) {
     val orderedSpellings: List<String>
         get() = listOf(value.canonical) + (value.spellings - value.canonical).sorted()
 }
 
 /** Values of one field written more than one way - worth offering to tidy up. */
-fun inconsistentValues(vocabulary: Map<String, List<AttributeValue>>): Map<String, List<AttributeValue>> =
-    vocabulary.mapValues { (_, values) -> values.filter { it.isInconsistent } }
-        .filterValues { it.isNotEmpty() }
+fun inconsistentValues(vocabulary: Map<String, List<AttributeValue>>): Map<String, List<AttributeValue>> = vocabulary.mapValues { (_, values) -> values.filter { it.isInconsistent } }
+    .filterValues { it.isNotEmpty() }
 
 /** Flattened, deterministically ordered list of attribute spelling drifts across [designs]. */
-fun attributeDrifts(designs: List<Design>): List<AttributeDrift> =
-    inconsistentValues(attributeVocabulary(designs))
-        .entries
-        .sortedBy { it.key }
-        .flatMap { (field, values) -> values.map { AttributeDrift(field, it) } }
+fun attributeDrifts(designs: List<Design>): List<AttributeDrift> = inconsistentValues(attributeVocabulary(designs))
+    .entries
+    .sortedBy { it.key }
+    .flatMap { (field, values) -> values.map { AttributeDrift(field, it) } }
 // #endregion
 
 // #region 3. Suggesting while typing
@@ -117,7 +116,7 @@ fun suggestValues(
     vocabulary: Map<String, List<AttributeValue>>,
     field: String,
     typed: String,
-    limit: Int = 6,
+    limit: Int = 6
 ): List<String> {
     val values = vocabulary[field].orEmpty()
     val query = matchKey(typed)

@@ -1,3 +1,7 @@
+/**
+ * @file QuickActionsWidget.kt
+ * @description The Quick actions home-screen widget: Scan label, Add design, Search, New order.
+ */
 package com.sc.biap.reminders
 
 import android.content.Context
@@ -68,14 +72,14 @@ private val ACTIONS = listOf(
     QuickAction("Scan label", "Scan", R.drawable.ic_widget_scan, LaunchLink.SCAN),
     QuickAction("Add design", "Add", R.drawable.ic_widget_add, LaunchLink.ADD),
     QuickAction("Search", "Search", R.drawable.ic_widget_search, LaunchLink.SEARCH),
-    QuickAction("New order", "Order", R.drawable.ic_widget_order, LaunchLink.ORDER),
+    QuickAction("New order", "Order", R.drawable.ic_widget_order, LaunchLink.ORDER)
 )
 
 @Composable
 private fun Content() {
     val bar = LocalSize.current.width >= 250.dp
     Column(
-        GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.widgetBackground).padding(8.dp),
+        GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.widgetBackground).padding(8.dp)
     ) {
         if (bar) {
             Row(GlanceModifier.fillMaxSize()) {
@@ -109,7 +113,7 @@ private fun Button(a: QuickAction, label: String, first: Boolean, modifier: Glan
             .clickable(actionStartActivity(LaunchLink.intent(LocalContext.current, a.link)))
             .semantics { contentDescription = a.long },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Image(ImageProvider(a.icon), contentDescription = null, colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(22.dp))
         Text(label, style = TextStyle(color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)

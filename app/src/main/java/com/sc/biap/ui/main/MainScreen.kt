@@ -1,87 +1,122 @@
+/**
+ * @file MainScreen.kt
+ * @description The main screen: Portfolio, Orders and Workshop tabs, header, search, scanning and widget-link handling.
+ */
 package com.sc.biap.ui.main
 
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.outlined.Handyman
-import androidx.compose.material.icons.filled.Handyman
-import com.sc.biap.WorkManagement
-import com.sc.biap.KarigarActivities
-import com.sc.biap.ui.hub.BusinessHubScreen
-import androidx.compose.foundation.layout.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.sc.biap.util.CataloguePdf
-import com.sc.biap.util.DesignShare
-import com.sc.biap.util.QrLabels
-import com.sc.biap.reminders.WeeklyReminder
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import kotlinx.coroutines.launch
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.focus.focusRequester
-import com.sc.biap.data.AccessLevel
-import com.sc.biap.data.AccessLevelStore
-import com.sc.biap.data.SyncStatus
-import com.sc.biap.security.AppLock
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.sc.biap.AccessManagement
 import com.sc.biap.AddDesign
 import com.sc.biap.BusinessHub
 import com.sc.biap.DesignDetail
-import com.sc.biap.AccessManagement
+import com.sc.biap.KarigarActivities
 import com.sc.biap.NewOrder
 import com.sc.biap.Profile
 import com.sc.biap.Settings
+import com.sc.biap.WorkManagement
+import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.data.SyncStatus
+import com.sc.biap.reminders.WeeklyReminder
+import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.bodySmallStrong
 import com.sc.biap.theme.titleMediumStrong
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import com.sc.biap.ui.PerformanceProfile
 import com.sc.biap.ui.ProfileAvatar
+import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.orders.OrdersEmptyState
 import com.sc.biap.ui.orders.OrdersList
 import com.sc.biap.ui.rememberPerformanceProfile
-import com.sc.biap.ui.PerformanceProfile
+import com.sc.biap.util.CataloguePdf
+import com.sc.biap.util.DesignShare
+import com.sc.biap.util.QrLabels
+import kotlinx.coroutines.launch
 
 /**
  * The bottom navigation bar. Two destinations, filled icon when selected.
@@ -114,50 +149,58 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
                 0f to Color.Transparent,
                 0.30f to scheme.surface.copy(alpha = 0.75f),
                 0.52f to scheme.surface,
-                1f to scheme.surface,
+                1f to scheme.surface
             )
         )
     ) {
-    NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-        NavigationBarItem(
-            selected = selected == MainTab.INVENTORY,
-            onClick = { onSelect(MainTab.INVENTORY) },
-            icon = {
-                Icon(
-                    if (selected == MainTab.INVENTORY) Icons.Filled.Inventory2
-                    else Icons.Outlined.Inventory2,
-                    contentDescription = null,
+        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+            NavigationBarItem(
+                selected = selected == MainTab.INVENTORY,
+                onClick = { onSelect(MainTab.INVENTORY) },
+                icon = {
+                    Icon(
+                        if (selected == MainTab.INVENTORY) {
+                            Icons.Filled.Inventory2
+                        } else {
+                            Icons.Outlined.Inventory2
+                        },
+                        contentDescription = null
+                    )
+                },
+                label = { Text("Inventory") }
+            )
+            NavigationBarItem(
+                selected = selected == MainTab.ORDERS,
+                onClick = { onSelect(MainTab.ORDERS) },
+                icon = {
+                    Icon(
+                        if (selected == MainTab.ORDERS) {
+                            Icons.AutoMirrored.Filled.ReceiptLong
+                        } else {
+                            Icons.AutoMirrored.Outlined.ReceiptLong
+                        },
+                        contentDescription = null
+                    )
+                },
+                label = { Text("Orders") }
+            )
+            // The karigars and the work out with them, a tab rather than a menu item: hidden in
+            // the account menu it went unused (no batch or work item had ever been recorded).
+            // Only for roles that may see karigars.
+            if (com.sc.biap.ui.seesWorkshop()) {
+                NavigationBarItem(
+                    selected = selected == MainTab.WORKSHOP,
+                    onClick = { onSelect(MainTab.WORKSHOP) },
+                    icon = {
+                        Icon(
+                            if (selected == MainTab.WORKSHOP) Icons.Filled.Handyman else Icons.Outlined.Handyman,
+                            contentDescription = null
+                        )
+                    },
+                    label = { Text("Workshop") }
                 )
-            },
-            label = { Text("Inventory") },
-        )
-        NavigationBarItem(
-            selected = selected == MainTab.ORDERS,
-            onClick = { onSelect(MainTab.ORDERS) },
-            icon = {
-                Icon(
-                    if (selected == MainTab.ORDERS) Icons.AutoMirrored.Filled.ReceiptLong
-                    else Icons.AutoMirrored.Outlined.ReceiptLong,
-                    contentDescription = null,
-                )
-            },
-            label = { Text("Orders") },
-        )
-        // The karigars and the work out with them, a tab rather than a menu item: hidden in
-        // the account menu it went unused (no batch or work item had ever been recorded).
-        // Only for roles that may see karigars.
-        if (com.sc.biap.ui.seesWorkshop()) NavigationBarItem(
-            selected = selected == MainTab.WORKSHOP,
-            onClick = { onSelect(MainTab.WORKSHOP) },
-            icon = {
-                Icon(
-                    if (selected == MainTab.WORKSHOP) Icons.Filled.Handyman else Icons.Outlined.Handyman,
-                    contentDescription = null,
-                )
-            },
-            label = { Text("Workshop") },
-        )
-    }
+            }
+        }
     }
 }
 
@@ -185,7 +228,7 @@ private val SyncSpinnerStroke = 2.dp
 private enum class MainTab(val title: String) {
     INVENTORY("Portfolio"),
     ORDERS("Orders"),
-    WORKSHOP("Workshop"),
+    WORKSHOP("Workshop")
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -227,10 +270,12 @@ fun MainScreen(
                 passphrasePrompt = status
                 viewModel.resetSyncStatus()
             }
+
             is SyncStatus.Success -> {
                 snackbarHostState.showSnackbar(status.message)
                 viewModel.resetSyncStatus()
             }
+
             is SyncStatus.Error -> {
                 val result = snackbarHostState.showSnackbar(
                     message = status.message,
@@ -242,6 +287,7 @@ fun MainScreen(
                 }
                 viewModel.resetSyncStatus()
             }
+
             else -> {}
         }
     }
@@ -273,7 +319,7 @@ fun MainScreen(
                 authManager.signInWithGoogle(activityContext)
                 val pending = authManager.authorize()?.takeIf { it.hasResolution() }?.pendingIntent
                 if (pending != null) {
-                    launchDriveConsent(pending)   // the launcher ends the trusted flow
+                    launchDriveConsent(pending) // the launcher ends the trusted flow
                     return@launch
                 }
                 viewModel.syncWithGoogleDrive()
@@ -293,7 +339,7 @@ fun MainScreen(
     fun scanLabel() {
         val scanner = GmsBarcodeScanning.getClient(
             activityContext,
-            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
+            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         )
         AppLock.beginTrustedFlow()
         scanner.startScan()
@@ -349,7 +395,7 @@ fun MainScreen(
                         viewModel.nudgeStock(designId, size, delta)?.let { snackbarHostState.showSnackbar(it) }
                     }
                 },
-                onDismiss = { nudging = null },
+                onDismiss = { nudging = null }
             )
         }
     }
@@ -376,7 +422,7 @@ fun MainScreen(
                         note.cancel()
                         DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
                     }
-                },
+                }
             )
         }
     }
@@ -424,7 +470,9 @@ fun MainScreen(
         } else {
             when (s) {
                 MainScreenUiState.Loading -> "LOADING…"
+
                 is MainScreenUiState.Error -> "COULD NOT LOAD"
+
                 is MainScreenUiState.Success -> {
                     val total = s.totalCount
                     if (total == 0) {
@@ -463,6 +511,7 @@ fun MainScreen(
         val pieces = list.sumOf { it.pieces }
         when {
             list.isEmpty() -> "NO ORDERS YET"
+
             else -> "${list.size} ${if (list.size == 1) "ORDER" else "ORDERS"} · " +
                 "$pieces ${if (pieces == 1) "PIECE" else "PIECES"} OUT"
         }
@@ -482,12 +531,19 @@ fun MainScreen(
         if (locked) return@LaunchedEffect
         com.sc.biap.reminders.LaunchLink.pending.value = null
         when (link.host) {
-            "design" -> link.lastPathSegment
-                ?.takeIf { id -> loaded.data.designs.any { it.id == id } }
-                ?.let { onItemClick(DesignDetail(it)) }
+            "design" ->
+                link.lastPathSegment
+                    ?.takeIf { id -> loaded.data.designs.any { it.id == id } }
+                    ?.let { onItemClick(DesignDetail(it)) }
+
             else -> when (link.lastPathSegment) {
-                "attention" -> { tab = MainTab.INVENTORY; viewModel.showAttention() }
+                "attention" -> {
+                    tab = MainTab.INVENTORY
+                    viewModel.showAttention()
+                }
+
                 "scan" -> scanLabel()
+
                 // "add" and "order" are opened by MainNavigation, from whatever screen is showing.
                 "search" -> {
                     tab = MainTab.INVENTORY
@@ -663,7 +719,7 @@ fun MainScreen(
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
+                                }
                             ) {
                                 if (isSyncing) {
                                     if (profile == PerformanceProfile.LOW_POWER) {
@@ -696,7 +752,7 @@ fun MainScreen(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .clickable { showMenu = true }
-                                        .semantics { contentDescription = "Account" },
+                                        .semantics { contentDescription = "Account" }
                                 )
                                 AccountMenu(
                                     expanded = showMenu,
@@ -735,7 +791,7 @@ fun MainScreen(
                                     onCataloguePdf = {
                                         showMenu = false
                                         exportingCatalogue = true
-                                    },
+                                    }
                                 )
                             }
                         }
@@ -762,7 +818,7 @@ fun MainScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(26.dp),
-                modifier = Modifier.height(64.dp),
+                modifier = Modifier.height(64.dp)
             )
         },
         bottomBar = { MainNavigationBar(selected = tab, onSelect = { tab = it }) },
@@ -774,11 +830,12 @@ fun MainScreen(
             MainScreenUiState.Loading -> {
                 Box(
                     modifier = Modifier.padding(paddingValues).fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.Center
                 ) {
                     LoadingIndicator()
                 }
             }
+
             is MainScreenUiState.Success -> {
                 val success = state as MainScreenUiState.Success
                 val data = success.data
@@ -796,7 +853,7 @@ fun MainScreen(
                         .padding(
                             top = paddingValues.calculateTopPadding(),
                             start = paddingValues.calculateStartPadding(layoutDirection),
-                            end = paddingValues.calculateEndPadding(layoutDirection),
+                            end = paddingValues.calculateEndPadding(layoutDirection)
                         )
                         .fillMaxSize(),
                     indicator = {
@@ -805,7 +862,7 @@ fun MainScreen(
                         PullToRefreshDefaults.LoadingIndicator(
                             state = pullState,
                             isRefreshing = isSyncing,
-                            modifier = Modifier.align(Alignment.TopCenter),
+                            modifier = Modifier.align(Alignment.TopCenter)
                         )
                     }
                 ) {
@@ -815,14 +872,14 @@ fun MainScreen(
                                 state = viewModel.searchField,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                                 fieldModifier = Modifier.focusRequester(searchFocus),
-                                onScan = { scanLabel() },
+                                onScan = { scanLabel() }
                             )
 
                             CatalogueMatchCount(
                                 count = data.designs.size,
                                 totalCount = success.totalCount,
                                 query = searchQuery,
-                                filters = success.filters,
+                                filters = success.filters
                             )
 
                             if (data.designs.isEmpty()) {
@@ -838,7 +895,7 @@ fun MainScreen(
                                         .consumeWindowInsets(
                                             PaddingValues(bottom = paddingValues.calculateBottomPadding())
                                         )
-                                        .imePadding(),
+                                        .imePadding()
                                 )
                             } else {
                                 CatalogueList(
@@ -851,13 +908,13 @@ fun MainScreen(
                                         onItemClick(DesignDetail(design.id, focusSize = size.size))
                                     },
                                     onNudgeSize = { design, size -> nudging = design.id to size.size },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         AttentionBand(
                                             summary = success.summary,
                                             isActive = success.filters.attentionOnly,
-                                            onClick = { viewModel.toggleAttentionFilter() },
+                                            onClick = { viewModel.toggleAttentionFilter() }
                                         )
                                         CatalogueFilterRow(
                                             filters = success.filters,
@@ -866,7 +923,7 @@ fun MainScreen(
                                             onToggleAttention = { viewModel.toggleAttentionFilter() },
                                             onToggleArchived = { viewModel.toggleArchivedFilter() },
                                             onSelectCategory = { viewModel.selectCategory(it) },
-                                            modifier = Modifier.padding(horizontal = 0.dp),
+                                            modifier = Modifier.padding(horizontal = 0.dp)
                                         )
                                     }
                                 }
@@ -878,8 +935,9 @@ fun MainScreen(
                             onKarigarsAndActivities = { onItemClick(KarigarActivities) },
                             onWorkManagement = { onItemClick(WorkManagement) },
                             onSettings = { onItemClick(com.sc.biap.HubSettings) },
-                            modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+                            modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
                         )
+
                         MainTab.ORDERS -> if (orders.isEmpty()) {
                             OrdersEmptyState(
                                 // Reads the whole catalogue, not the filtered view: whether
@@ -892,7 +950,7 @@ fun MainScreen(
                                     .consumeWindowInsets(
                                         PaddingValues(bottom = paddingValues.calculateBottomPadding())
                                     )
-                                    .imePadding(),
+                                    .imePadding()
                             )
                         } else {
                             OrdersList(
@@ -902,16 +960,17 @@ fun MainScreen(
                                 designs = designsById,
                                 onEdit = { onItemClick(NewOrder(orderId = it.id)) },
                                 onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
-                                onCancel = { viewModel.cancelOrder(it.id) },
+                                onCancel = { viewModel.cancelOrder(it.id) }
                             )
                         }
                     }
                 }
             }
+
             is MainScreenUiState.Error -> {
                 Box(
                     modifier = Modifier.padding(paddingValues).fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         "Error loading data: ${(state as MainScreenUiState.Error).throwable.message}",

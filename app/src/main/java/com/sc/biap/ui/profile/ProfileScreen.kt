@@ -1,5 +1,3 @@
-package com.sc.biap.ui.profile
-
 /**
  * @file ProfileScreen.kt
  * @description Who you are, how you sign in, and what you are allowed to do.
@@ -14,6 +12,7 @@ package com.sc.biap.ui.profile
  * 7. ACCESS LEVEL (read-only)
  * 8. HELPER UTILITIES
  */
+package com.sc.biap.ui.profile
 
 // #region 1. Imports & Dependencies
 import android.net.Uri
@@ -22,7 +21,16 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,13 +42,28 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,7 +106,7 @@ private fun defaultProfileViewModel(): ProfileViewModel {
 fun ProfileScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ProfileViewModel = defaultProfileViewModel(),
+    viewModel: ProfileViewModel = defaultProfileViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -117,8 +140,11 @@ fun ProfileScreen(
             onDispose { auth.removeIdTokenListener(listener) }
         }
         androidx.activity.compose.BackHandler { adding = null }
-        if (method == "google") com.sc.biap.GoogleSignInScreen(auth = auth, onBack = { adding = null })
-        else com.sc.biap.PhoneAuthScreen(auth = auth, activity = context as android.app.Activity, onBack = { adding = null })
+        if (method == "google") {
+            com.sc.biap.GoogleSignInScreen(auth = auth, onBack = { adding = null })
+        } else {
+            com.sc.biap.PhoneAuthScreen(auth = auth, activity = context as android.app.Activity, onBack = { adding = null })
+        }
         return
     }
 
@@ -135,7 +161,8 @@ fun ProfileScreen(
                     Button(
                         onClick = viewModel::save,
                         enabled = state.isDirty && !state.isSaving,
-                        shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)) {
+                        shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
+                    ) {
                         Icon(
                             Icons.Default.Done,
                             contentDescription = null,
@@ -187,7 +214,7 @@ fun ProfileScreen(
                 canAddGoogle = "google.com" !in providers,
                 canAddPhone = "phone" !in providers,
                 onAddGoogle = { adding = "google" },
-                onAddPhone = { adding = "phone" },
+                onAddPhone = { adding = "phone" }
             )
 
             AccessLevelCard(
@@ -207,7 +234,7 @@ private fun ProfileHeader(
     photoRef: String?,
     name: String,
     designation: String,
-    onChangePhoto: () -> Unit,
+    onChangePhoto: () -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -300,7 +327,7 @@ private fun PersonalDetailsCard(
     onFirstNameChange: (String) -> Unit,
     onLastNameChange: (String) -> Unit,
     onAgeChange: (String) -> Unit,
-    onDesignationChange: (String) -> Unit,
+    onDesignationChange: (String) -> Unit
 ) {
     SectionCard {
         Column(
@@ -375,7 +402,7 @@ private fun SignInMethodsCard(
     canAddGoogle: Boolean = false,
     canAddPhone: Boolean = false,
     onAddGoogle: () -> Unit = {},
-    onAddPhone: () -> Unit = {},
+    onAddPhone: () -> Unit = {}
 ) {
     SectionCard {
         Column(
@@ -411,11 +438,15 @@ private fun SignInMethodsCard(
                     }
                 }
             }
-            if (canAddGoogle) androidx.compose.material3.OutlinedButton(onClick = onAddGoogle, modifier = Modifier.fillMaxWidth()) {
-                Text("Add a Google account")
+            if (canAddGoogle) {
+                androidx.compose.material3.OutlinedButton(onClick = onAddGoogle, modifier = Modifier.fillMaxWidth()) {
+                    Text("Add a Google account")
+                }
             }
-            if (canAddPhone) androidx.compose.material3.OutlinedButton(onClick = onAddPhone, modifier = Modifier.fillMaxWidth()) {
-                Text("Add a phone number")
+            if (canAddPhone) {
+                androidx.compose.material3.OutlinedButton(onClick = onAddPhone, modifier = Modifier.fillMaxWidth()) {
+                    Text("Add a phone number")
+                }
             }
         }
     }

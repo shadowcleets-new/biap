@@ -1,3 +1,15 @@
+/**
+ * @file SplashScreen.kt
+ * @description Launch screen — a system coming online, not a brand reveal.
+ *
+ * Built to the BIAP identity spec: the Aperture mark in brass on ink, a hairline
+ * structural grid at low opacity, a determinate rule that fills while the workspace is
+ * restored, and a build stamp at the base. No photography, no texture, no decorative
+ * gradient — the restraint is the point. This is an operations tool announcing itself.
+ *
+ * The previous splash was removed for looking wrong; this one exists because the identity
+ * calls for it, not because a launch screen is obligatory.
+ */
 package com.sc.biap.ui.main
 
 import androidx.compose.animation.core.Animatable
@@ -34,24 +46,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * @file SplashScreen.kt
- * @description Launch screen — a system coming online, not a brand reveal.
- *
- * Built to the BIAP identity spec: the Aperture mark in brass on ink, a hairline
- * structural grid at low opacity, a determinate rule that fills while the workspace is
- * restored, and a build stamp at the base. No photography, no texture, no decorative
- * gradient — the restraint is the point. This is an operations tool announcing itself.
- *
- * The previous splash was removed for looking wrong; this one exists because the identity
- * calls for it, not because a launch screen is obligatory.
- */
-
-private val MarkSize = 92.dp          // splashScreenIconSize from the spec
+private val MarkSize = 92.dp // splashScreenIconSize from the spec
 private val GridPitch = 32.dp
-private val ProgressHeight = 3.dp     // deliberately un-rounded: a rule, not a pill
-private const val GridOpacity = 0.30f
-private const val ProgressFraction = 0.66f
+private val ProgressHeight = 3.dp // deliberately un-rounded: a rule, not a pill
+private const val GRID_OPACITY = 0.30f
+private const val PROGRESS_FRACTION = 0.66f
 
 @Composable
 fun SplashScreen(
@@ -97,7 +96,7 @@ fun SplashScreen(
         if (profile != PerformanceProfile.LOW_POWER) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val pitch = GridPitch.toPx()
-                val line = scheme.outline.copy(alpha = GridOpacity)
+                val line = scheme.outline.copy(alpha = GRID_OPACITY)
                 var x = 0f
                 while (x <= size.width) {
                     drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
@@ -156,7 +155,7 @@ fun SplashScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(ProgressFraction)
+                        .fillMaxWidth(PROGRESS_FRACTION)
                         .height(ProgressHeight)
                         .background(scheme.primary)
                 )

@@ -35,7 +35,6 @@ import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignChange
 import com.sc.biap.data.DesignHistory
-import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.JobWork
 import com.sc.biap.data.Karigar
 import com.sc.biap.data.Order
@@ -47,13 +46,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 // #endregion
 
 // #region 2. Types
@@ -63,7 +60,7 @@ data class Caps(
     val editCatalogue: Boolean,
     val seePrices: Boolean,
     val seeWorkshop: Boolean,
-    val manageSettings: Boolean,
+    val manageSettings: Boolean
 )
 
 /** Business settings that live on the phone in preferences. */
@@ -91,7 +88,10 @@ object CompanyDocs {
     /** Stamped on every write for the server to check, never compared. */
     const val WRITER = "updatedBy"
 
-    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    private val json = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
 
     // #region 3. To records
 
@@ -104,20 +104,24 @@ object CompanyDocs {
         settings: CompanySettings,
         caps: Caps,
         me: String,
-        remote: Map<String, JsonObject>,
+        remote: Map<String, JsonObject>
     ): Map<String, JsonObject> {
         val out = LinkedHashMap<String, JsonObject>()
 
         for (d in data.designs) {
             out["designs/${d.id}"] = designDoc(d)
-            if (caps.seePrices) out["designPrices/${d.id}"] = obj(
-                "prices" to JsonObject(d.sizeInventories.associate { it.size to JsonPrimitive(it.price) }),
-                "updatedAt" to JsonPrimitive(d.updatedAt),
-            )
-            if (caps.seeWorkshop) out["designWorkshop/${d.id}"] = obj(
-                "karigars" to JsonArray(d.karigars.map(::JsonPrimitive)),
-                "updatedAt" to JsonPrimitive(d.updatedAt),
-            )
+            if (caps.seePrices) {
+                out["designPrices/${d.id}"] = obj(
+                    "prices" to JsonObject(d.sizeInventories.associate { it.size to JsonPrimitive(it.price) }),
+                    "updatedAt" to JsonPrimitive(d.updatedAt)
+                )
+            }
+            if (caps.seeWorkshop) {
+                out["designWorkshop/${d.id}"] = obj(
+                    "karigars" to JsonArray(d.karigars.map(::JsonPrimitive)),
+                    "updatedAt" to JsonPrimitive(d.updatedAt)
+                )
+            }
         }
         for ((id, at) in tombstones(data.deletedDesigns, data.deletedDesignIds)) {
             if (data.designs.any { it.id == id }) continue
@@ -126,22 +130,31 @@ object CompanyDocs {
 
         for (b in data.batches) {
             out["batches/${b.id}"] = JsonObject(encode(Batch.serializer(), b) - "price")
-            if (caps.seePrices) out["batchCosts/${b.id}"] = obj(
-                "price" to JsonPrimitive(b.price), "updatedAt" to JsonPrimitive(b.updatedAt),
-            )
+            if (caps.seePrices) {
+                out["batchCosts/${b.id}"] = obj(
+                    "price" to JsonPrimitive(b.price),
+                    "updatedAt" to JsonPrimitive(b.updatedAt)
+                )
+            }
         }
 
         for (o in data.orders) {
             val body = encode(Order.serializer(), o)
-            out["orders/${o.id}"] = JsonObject(body + ("lines" to JsonArray(
-                body["lines"]!!.jsonArray.map { JsonObject(it.jsonObject - "unitPrice") }
-            )))
+            out["orders/${o.id}"] = JsonObject(
+                body + (
+                    "lines" to JsonArray(
+                        body["lines"]!!.jsonArray.map { JsonObject(it.jsonObject - "unitPrice") }
+                    )
+                    )
+            )
             // An order nobody has priced yet (taken by Staff) has no amounts to send - zeros
             // here would overwrite the prices an Owner's phone fills in.
-            if (caps.seePrices && o.lines.any { it.unitPrice > 0L }) out["orderPrices/${o.id}"] = obj(
-                "unitPrices" to JsonArray(o.lines.map { JsonPrimitive(it.unitPrice) }),
-                "updatedAt" to JsonPrimitive(o.updatedAt),
-            )
+            if (caps.seePrices && o.lines.any { it.unitPrice > 0L }) {
+                out["orderPrices/${o.id}"] = obj(
+                    "unitPrices" to JsonArray(o.lines.map { JsonPrimitive(it.unitPrice) }),
+                    "updatedAt" to JsonPrimitive(o.updatedAt)
+                )
+            }
         }
         for ((id, at) in data.deletedOrders) {
             if (data.orders.any { it.id == id }) continue
@@ -159,13 +172,13 @@ object CompanyDocs {
             }
             out["workshop/activities"] = obj(
                 "names" to longMap(data.activities),
-                "deleted" to longMap(data.deletedActivities),
+                "deleted" to longMap(data.deletedActivities)
             )
         }
 
         out["catalogue/fields"] = obj(
             "fields" to longMap(data.globalCustomFields.associateWith { data.globalCustomFieldsMetadata[it] ?: 0L }),
-            "deleted" to longMap(data.deletedCustomFields),
+            "deleted" to longMap(data.deletedCustomFields)
         )
         out["settings/sizes"] = obj("sizes" to JsonArray(settings.sizes.map(::JsonPrimitive)))
         out["settings/stock"] = obj("lowAt" to JsonPrimitive(settings.lowAt))
@@ -184,7 +197,7 @@ object CompanyDocs {
                     "by" to (remote[path]?.get("by") ?: JsonPrimitive(me)),
                     "byName" to JsonPrimitive(change.by.orEmpty()),
                     "kind" to JsonPrimitive(kind),
-                    "summary" to JsonPrimitive(lines.joinToString("\n")),
+                    "summary" to JsonPrimitive(lines.joinToString("\n"))
                 )
             }
         }
@@ -198,7 +211,7 @@ object CompanyDocs {
             body - "imagePath" - "sizeInventories" - "karigars" - "extraImages" + mapOf(
                 "extraImages" to JsonArray(extras.orEmpty()),
                 "sizes" to JsonArray(d.sizeInventories.map { JsonPrimitive(it.size) }),
-                "stock" to JsonObject(d.sizeInventories.associate { it.size to JsonPrimitive(it.stock) }),
+                "stock" to JsonObject(d.sizeInventories.associate { it.size to JsonPrimitive(it.stock) })
             )
         )
     }
@@ -213,7 +226,7 @@ object CompanyDocs {
     fun fromDocs(
         docs: Map<String, JsonObject>,
         local: BusinessIntelligenceData,
-        caps: Caps,
+        caps: Caps
     ): BusinessIntelligenceData {
         fun inCollection(name: String) = docs.filterKeys { it.startsWith("$name/") }
             .mapKeys { it.key.removePrefix("$name/") }
@@ -232,24 +245,37 @@ object CompanyDocs {
             val stock = doc["stock"] as? JsonObject
             val priceMap = prices[id]?.get("prices") as? JsonObject
             val sizes = (doc["sizes"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
-            val base = JsonObject(doc - "sizes" - "stock" - "deletedAt" - WRITER + mapOf(
-                "sizeInventories" to JsonArray(sizes.map { size ->
-                    encode(SizeInventory.serializer(), SizeInventory(
-                        size = size,
-                        stock = long(stock?.get(size)).toInt(),
-                        price = if (caps.seePrices) long(priceMap?.get(size)) else 0L,
-                    ))
-                }),
-                "karigars" to if (caps.seeWorkshop) (workshop[id]?.get("karigars") ?: JsonArray(emptyList())) else JsonArray(emptyList()),
-            ))
+            val base = JsonObject(
+                doc - "sizes" - "stock" - "deletedAt" - WRITER + mapOf(
+                    "sizeInventories" to JsonArray(
+                        sizes.map { size ->
+                            encode(
+                                SizeInventory.serializer(),
+                                SizeInventory(
+                                    size = size,
+                                    stock = long(stock?.get(size)).toInt(),
+                                    price = if (caps.seePrices) long(priceMap?.get(size)) else 0L
+                                )
+                            )
+                        }
+                    ),
+                    "karigars" to if (caps.seeWorkshop) (workshop[id]?.get("karigars") ?: JsonArray(emptyList())) else JsonArray(emptyList())
+                )
+            )
             val mine = localDesigns[id]
             var design = json.decodeFromJsonElement(Design.serializer(), base)
                 .copy(imagePath = mine?.imagePath)
             // Photo files stay on the phone that took them; match them back by their key.
-            if (mine != null) design = design.copy(extraImages = design.extraImages.map { photo ->
-                photo.copy(localPath = mine.extraImages.firstOrNull { it.ref != null && it.ref == photo.ref }?.localPath
-                    ?: mine.extraImages.firstOrNull { it.ref == null && photo.ref == null }?.localPath)
-            })
+            if (mine != null) {
+                design = design.copy(
+                    extraImages = design.extraImages.map { photo ->
+                        photo.copy(
+                            localPath = mine.extraImages.firstOrNull { it.ref != null && it.ref == photo.ref }?.localPath
+                                ?: mine.extraImages.firstOrNull { it.ref == null && photo.ref == null }?.localPath
+                        )
+                    }
+                )
+            }
             // Deleted after its last edit: gone. Edited after the deletion: it stays.
             if (deletedAt > design.updatedAt) deletedDesigns[id] = deletedAt else designs += design
         }
@@ -286,13 +312,19 @@ object CompanyDocs {
         if (caps.seeWorkshop) {
             for ((id, doc) in inCollection("karigars")) {
                 val deletedAt = long(doc["deletedAt"])
-                if (deletedAt > 0 || !doc.containsKey("name")) deletedKarigars[id] = deletedAt
-                else karigars += json.decodeFromJsonElement(Karigar.serializer(), JsonObject(doc - WRITER))
+                if (deletedAt > 0 || !doc.containsKey("name")) {
+                    deletedKarigars[id] = deletedAt
+                } else {
+                    karigars += json.decodeFromJsonElement(Karigar.serializer(), JsonObject(doc - WRITER))
+                }
             }
             for ((id, doc) in inCollection("jobWork")) {
                 val deletedAt = long(doc["deletedAt"])
-                if (deletedAt > 0 || !doc.containsKey("karigar")) deletedJobWork[id] = deletedAt
-                else jobWork += json.decodeFromJsonElement(JobWork.serializer(), JsonObject(doc - WRITER))
+                if (deletedAt > 0 || !doc.containsKey("karigar")) {
+                    deletedJobWork[id] = deletedAt
+                } else {
+                    jobWork += json.decodeFromJsonElement(JobWork.serializer(), JsonObject(doc - WRITER))
+                }
             }
             docs["workshop/activities"]?.let {
                 activities = longs(it["names"])
@@ -314,9 +346,11 @@ object CompanyDocs {
                     at = long(first["at"]),
                     by = first["byName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     // Stock lines first, then price, then workshop - the order describe() writes.
-                    summary = parts.sortedBy { listOf(HistoryKind.STOCK, HistoryKind.PRICE, HistoryKind.WORKSHOP)
-                        .indexOf(it["kind"]?.jsonPrimitive?.content) }
-                        .joinToString("\n") { it["summary"]!!.jsonPrimitive.content },
+                    summary = parts.sortedBy {
+                        listOf(HistoryKind.STOCK, HistoryKind.PRICE, HistoryKind.WORKSHOP)
+                            .indexOf(it["kind"]?.jsonPrimitive?.content)
+                    }
+                        .joinToString("\n") { it["summary"]!!.jsonPrimitive.content }
                 )
             }
 
@@ -336,14 +370,14 @@ object CompanyDocs {
             globalCustomFields = fieldTimes.keys,
             globalCustomFieldsMetadata = fieldTimes,
             deletedCustomFields = longs(fields?.get("deleted")),
-            designHistory = DesignHistory.merge(history, emptyList(), deletedDesigns),
+            designHistory = DesignHistory.merge(history, emptyList(), deletedDesigns)
         )
     }
 
     fun settingsFrom(docs: Map<String, JsonObject>, fallback: CompanySettings): CompanySettings = CompanySettings(
         sizes = (docs["settings/sizes"]?.get("sizes") as? JsonArray)?.map { it.jsonPrimitive.content }
             ?.takeIf { it.isNotEmpty() } ?: fallback.sizes,
-        lowAt = (docs["settings/stock"]?.get("lowAt") as? JsonPrimitive)?.longOrNull?.toInt() ?: fallback.lowAt,
+        lowAt = (docs["settings/stock"]?.get("lowAt") as? JsonPrimitive)?.longOrNull?.toInt() ?: fallback.lowAt
     )
     // #endregion
 
@@ -359,15 +393,20 @@ object CompanyDocs {
     /** Which records this role may send. Anything else always takes the company's copy. */
     fun writable(path: String, caps: Caps): Boolean = when (path.substringBefore('/')) {
         "designs", "batches", "orders", "catalogue" -> caps.editCatalogue
+
         "designPrices", "batchCosts", "orderPrices" -> caps.seePrices
+
         "designWorkshop", "karigars", "jobWork", "workshop" -> caps.seeWorkshop
+
         "settings" -> caps.manageSettings
-        "history" -> true   // create-only; the server checks the kind against the role
+
+        "history" -> true
+
+        // create-only; the server checks the kind against the role
         else -> false
     }
 
-    private fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject =
-        json.encodeToJsonElement(serializer, value).jsonObject
+    private fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = json.encodeToJsonElement(serializer, value).jsonObject
 
     private fun tombstones(map: Map<String, Long>, ids: Set<String>) = map + ids.filterNot(map::containsKey).associateWith { 0L }
 
@@ -380,10 +419,8 @@ object CompanyDocs {
 
     private fun longMap(m: Map<String, Long>) = JsonObject(m.mapValues { JsonPrimitive(it.value) })
 
-    private fun longs(e: JsonElement?): Map<String, Long> =
-        (e as? JsonObject)?.mapValues { long(it.value) } ?: emptyMap()
+    private fun longs(e: JsonElement?): Map<String, Long> = (e as? JsonObject)?.mapValues { long(it.value) } ?: emptyMap()
 
-    private fun long(e: JsonElement?): Long =
-        (e as? JsonPrimitive)?.takeIf { e !is JsonNull }?.longOrNull ?: 0L
+    private fun long(e: JsonElement?): Long = (e as? JsonPrimitive)?.takeIf { e !is JsonNull }?.longOrNull ?: 0L
     // #endregion
 }

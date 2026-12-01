@@ -1,8 +1,3 @@
-package com.sc.biap.data
-
-import androidx.compose.runtime.Immutable
-import kotlinx.serialization.Serializable
-
 /**
  * @file UserProfile.kt
  * @description Who a person is, and what they are allowed to do.
@@ -21,6 +16,11 @@ import kotlinx.serialization.Serializable
  *   That split is the whole reason a role is trustworthy. It is deliberately the ONLY thing
  *   kept outside Drive, so the second source stays as small as possible.
  */
+package com.sc.biap.data
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+
 @Serializable
 @Immutable
 data class UserProfile(
@@ -35,7 +35,7 @@ data class UserProfile(
      * anything downstream.
      */
     val photoRef: String? = null,
-    val updatedAt: Long = 0L,
+    val updatedAt: Long = 0L
 ) {
     val fullName: String get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ")
 
@@ -50,6 +50,7 @@ data class UserProfile(
  * Ordered from most to least privileged so comparisons stay readable, and stored by name
  * rather than ordinal - inserting a level later must not silently re-grade everybody.
  */
+
 /**
  * The organisation, most privileged first.
  *
@@ -77,6 +78,7 @@ enum class AccessLevel(val label: String, val description: String, val tier: Int
     val canEditCatalogue: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER, STAFF)
     val canSeePrices: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER, ACCOUNTANT)
     val canSeeWorkshop: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER)
+
     /** WhatsApp card, catalogue PDF, QR labels. */
     val canShare: Boolean get() = this in setOf(OWNER, ADMIN, MANAGER)
 
@@ -116,5 +118,5 @@ data class OrgMember(
     val level: AccessLevel,
     val isSelf: Boolean,
     /** active, suspended or removed. */
-    val status: String = "active",
+    val status: String = "active"
 )

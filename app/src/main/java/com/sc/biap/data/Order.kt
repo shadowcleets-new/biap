@@ -1,9 +1,3 @@
-package com.sc.biap.data
-
-import androidx.compose.runtime.Immutable
-import com.sc.biap.util.SizeUtils
-import kotlinx.serialization.Serializable
-
 /**
  * @file Order.kt
  * @description Pieces leaving the workshop. The output side of the inventory.
@@ -18,6 +12,12 @@ import kotlinx.serialization.Serializable
  *   Same reason. Sizes live inside a design and can be edited or removed; the order still has
  *   to say which size went out, even if that size no longer exists in the catalogue.
  */
+package com.sc.biap.data
+
+import androidx.compose.runtime.Immutable
+import com.sc.biap.util.SizeUtils
+import kotlinx.serialization.Serializable
+
 @Serializable
 @Immutable
 data class OrderLine(
@@ -25,7 +25,7 @@ data class OrderLine(
     val size: String,
     val quantity: Int,
     /** Paise per piece, as at the time of the order. Zero when the size was never priced. */
-    val unitPrice: Long,
+    val unitPrice: Long
 )
 
 @Serializable
@@ -39,7 +39,7 @@ data class Order(
      * that has never been touched since, which is currently every order - orders are written
      * once and cancelled, never edited.
      */
-    val updatedAt: Long = createdAt,
+    val updatedAt: Long = createdAt
 ) {
     val pieces: Int get() = lines.sumOf { it.quantity }
 
@@ -68,7 +68,7 @@ data class Order(
  */
 fun stockDeltas(
     before: List<OrderLine>,
-    after: List<OrderLine>,
+    after: List<OrderLine>
 ): Map<Pair<String, String>, Int> {
     fun tally(lines: List<OrderLine>) = lines
         .groupBy { it.designId to it.size }

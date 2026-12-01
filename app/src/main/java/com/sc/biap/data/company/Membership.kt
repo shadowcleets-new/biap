@@ -26,9 +26,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 // #endregion
 
@@ -36,6 +36,7 @@ import kotlinx.coroutines.tasks.await
 sealed interface MemberState {
     /** Not signed in, or not yet read. */
     data object Unknown : MemberState
+
     /** Signed in but not in the company. [companyExists] null when it could not be checked. */
     data class Outsider(val companyExists: Boolean?, val invite: Invite?) : MemberState
     data class Member(val uid: String, val role: AccessLevel, val status: String, val name: String) : MemberState {
@@ -44,7 +45,7 @@ sealed interface MemberState {
             editCatalogue = role.canEditCatalogue,
             seePrices = role.canSeePrices,
             seeWorkshop = role.canSeeWorkshop,
-            manageSettings = role.canManageAccess,
+            manageSettings = role.canManageAccess
         )
     }
 }
@@ -78,15 +79,18 @@ object Membership {
         listener = db.document("members/${user.uid}").addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
             when {
                 error != null -> Log.w(TAG, "membership unreadable: ${error.message}")
+
                 // Our own write, not yet confirmed by the server: wait for the confirmation,
                 // or everything that follows is asked of a server that has not seen it yet.
                 snap != null && snap.metadata.hasPendingWrites() -> Unit
+
                 snap != null && snap.exists() -> _state.value = MemberState.Member(
                     uid = user.uid,
                     role = AccessLevel.fromName(snap.getString("role")),
                     status = snap.getString("status") ?: "",
-                    name = snap.getString("displayName").orEmpty(),
+                    name = snap.getString("displayName").orEmpty()
                 )
+
                 // Not a member: look for an invite and whether there is a company at all.
                 else -> refreshOutsider(user)
             }
@@ -110,17 +114,23 @@ object Membership {
         val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
         return try {
             val batch = db.batch()
-            batch.set(db.document("members/${user.uid}"), identity(user) + mapOf(
-                "role" to AccessLevel.OWNER.name,
-                "status" to STATUS_ACTIVE,
-                "joinedVia" to "setup",
-            ))
-            batch.set(db.document("company/main"), mapOf(
-                "owners" to listOf(user.uid),
-                "claimedBy" to user.uid,
-                "claimedAt" to FieldValue.serverTimestamp(),
-                "name" to name.trim().ifBlank { "BIAP" },
-            ))
+            batch.set(
+                db.document("members/${user.uid}"),
+                identity(user) + mapOf(
+                    "role" to AccessLevel.OWNER.name,
+                    "status" to STATUS_ACTIVE,
+                    "joinedVia" to "setup"
+                )
+            )
+            batch.set(
+                db.document("company/main"),
+                mapOf(
+                    "owners" to listOf(user.uid),
+                    "claimedBy" to user.uid,
+                    "claimedAt" to FieldValue.serverTimestamp(),
+                    "name" to name.trim().ifBlank { "BIAP" }
+                )
+            )
             batch.commit().await()
             CompanySync.markClaimedHere(context, user.uid)
             Audit.log("Set up the company as Owner")
@@ -136,23 +146,31 @@ object Membership {
         val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
         return try {
             val batch = db.batch()
-            batch.set(db.document("members/${user.uid}"), identity(user) + buildMap {
-                put("role", invite.role.name)
-                put("status", STATUS_ACTIVE)
-                put("inviteKey", invite.key)
-                put("joinedVia", invite.key.substringBefore(':'))
-                invite.replaces?.let { put("replaces", it) }
-            })
+            batch.set(
+                db.document("members/${user.uid}"),
+                identity(user) + buildMap {
+                    put("role", invite.role.name)
+                    put("status", STATUS_ACTIVE)
+                    put("inviteKey", invite.key)
+                    put("joinedVia", invite.key.substringBefore(':'))
+                    invite.replaces?.let { put("replaces", it) }
+                }
+            )
             batch.delete(db.document("invites/${invite.key}"))
             if (invite.replaces != null) {
-                batch.update(db.document("members/${invite.replaces}"),
-                    mapOf("status" to "replaced", "replacedBy" to user.uid))
+                batch.update(
+                    db.document("members/${invite.replaces}"),
+                    mapOf("status" to "replaced", "replacedBy" to user.uid)
+                )
             }
             if (invite.role == AccessLevel.OWNER) {
                 val owners = (db.document("company/main").get().await().get("owners") as? List<*>)
                     .orEmpty().filterIsInstance<String>()
-                batch.update(db.document("company/main"),
-                    "owners", owners.filterNot { it == invite.replaces } + user.uid)
+                batch.update(
+                    db.document("company/main"),
+                    "owners",
+                    owners.filterNot { it == invite.replaces } + user.uid
+                )
             }
             batch.commit().await()
             Audit.log("Joined as ${invite.role.label}" + if (invite.replaces != null) " (re-invited on a new sign-in)" else "")
@@ -177,7 +195,7 @@ object Membership {
                 key = key,
                 role = AccessLevel.fromName(snap.getString("role")),
                 replaces = snap.getString("replaces"),
-                invitedByName = snap.getString("invitedByName").orEmpty(),
+                invitedByName = snap.getString("invitedByName").orEmpty()
             )
         }
         return null
@@ -187,9 +205,11 @@ object Membership {
 
 // #region 4. Helpers
 internal fun identity(user: FirebaseUser): Map<String, Any> = mapOf(
-    "displayName" to (user.displayName?.takeIf { it.isNotBlank() }
-        ?: user.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
-        ?: user.phoneNumber ?: "Unnamed"),
-    "contact" to (user.email?.takeIf { it.isNotBlank() } ?: user.phoneNumber.orEmpty()),
+    "displayName" to (
+        user.displayName?.takeIf { it.isNotBlank() }
+            ?: user.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+            ?: user.phoneNumber ?: "Unnamed"
+        ),
+    "contact" to (user.email?.takeIf { it.isNotBlank() } ?: user.phoneNumber.orEmpty())
 )
 // #endregion

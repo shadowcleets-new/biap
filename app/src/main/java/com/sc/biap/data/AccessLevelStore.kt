@@ -39,8 +39,11 @@ object AccessLevelStore {
     /** The signed-in person's own role, as the company records it. */
     suspend fun current(): Result {
         val m = Membership.state.value
-        return if (m is MemberState.Member && m.isActive) Result(m.role, isAuthoritative = true)
-        else Result(AccessLevel.DEFAULT, isAuthoritative = m !is MemberState.Unknown)
+        return if (m is MemberState.Member && m.isActive) {
+            Result(m.role, isAuthoritative = true)
+        } else {
+            Result(AccessLevel.DEFAULT, isAuthoritative = m !is MemberState.Unknown)
+        }
     }
 
     /** Keeps this person's name and contact current on their own record (the only fields they may change). */
@@ -69,7 +72,7 @@ object AccessLevelStore {
                         contact = d.getString("contact").orEmpty(),
                         level = AccessLevel.fromName(d.getString("role")),
                         isSelf = d.id == myUid,
-                        status = d.getString("status") ?: STATUS_ACTIVE,
+                        status = d.getString("status") ?: STATUS_ACTIVE
                     )
                 }
                 .sortedWith(compareBy({ it.status != STATUS_ACTIVE }, { it.level.tier }, { it.displayName.lowercase() }))
@@ -97,12 +100,15 @@ object AccessLevelStore {
         val actor = FirebaseAuth.getInstance().currentUser?.uid ?: return@withContext "You are not signed in."
         try {
             val batch = db.batch()
-            batch.update(db.document("members/${member.uid}"), mapOf(
-                "role" to role.name,
-                "status" to status,
-                "changedBy" to actor,
-                "changedAt" to FieldValue.serverTimestamp(),
-            ))
+            batch.update(
+                db.document("members/${member.uid}"),
+                mapOf(
+                    "role" to role.name,
+                    "status" to status,
+                    "changedBy" to actor,
+                    "changedAt" to FieldValue.serverTimestamp()
+                )
+            )
             // The Owners list follows: an active Owner is on it, anyone else is not.
             val owners = (db.document("company/main").get().await().get("owners") as? List<*>)
                 .orEmpty().filterIsInstance<String>()
@@ -111,14 +117,17 @@ object AccessLevelStore {
             if (updated.isEmpty()) return@withContext "The company must keep at least one Owner."
             if (updated != owners) batch.update(db.document("company/main"), "owners", updated)
             batch.commit().await()
-            com.sc.biap.data.company.Audit.log(when {
-                status != member.status -> when (status) {
-                    "suspended" -> "Paused ${member.displayName}"
-                    "removed" -> "Removed ${member.displayName}"
-                    else -> "Gave ${member.displayName} access again"
+            com.sc.biap.data.company.Audit.log(
+                when {
+                    status != member.status -> when (status) {
+                        "suspended" -> "Paused ${member.displayName}"
+                        "removed" -> "Removed ${member.displayName}"
+                        else -> "Gave ${member.displayName} access again"
+                    }
+
+                    else -> "Changed ${member.displayName} from ${member.level.label} to ${role.label}"
                 }
-                else -> "Changed ${member.displayName} from ${member.level.label} to ${role.label}"
-            })
+            )
             null
         } catch (e: Exception) {
             Log.w(TAG, "could not change ${member.uid}: ${e.message}")

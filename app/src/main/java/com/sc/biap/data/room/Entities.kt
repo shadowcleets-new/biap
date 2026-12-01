@@ -1,3 +1,7 @@
+/**
+ * @file Entities.kt
+ * @description Room table definitions and their conversions to and from the app's models.
+ */
 package com.sc.biap.data.room
 
 import androidx.room.Embedded
@@ -7,17 +11,17 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.sc.biap.data.Batch
-import com.sc.biap.data.JobWork
-import com.sc.biap.data.SampleOutcome
-import com.sc.biap.data.WorkKind
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignChange
 import com.sc.biap.data.DesignPhoto
+import com.sc.biap.data.JobWork
 import com.sc.biap.data.Karigar
 import com.sc.biap.data.Order
 import com.sc.biap.data.OrderLine
+import com.sc.biap.data.SampleOutcome
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.UserProfile
+import com.sc.biap.data.WorkKind
 
 @Entity(tableName = "designs")
 data class DesignEntity(
@@ -78,7 +82,7 @@ data class UserProfileEntity(
     val age: String = "",
     val designation: String = "",
     val photoRef: String? = null,
-    val updatedAt: Long = 0L,
+    val updatedAt: Long = 0L
 ) {
     companion object {
         /** Fixed key, so every write replaces the profile rather than appending another. */
@@ -157,7 +161,7 @@ data class BatchEntity(
  */
 @Entity(
     tableName = "job_work",
-    indices = [Index("designId"), Index("karigar")],
+    indices = [Index("designId"), Index("karigar")]
 )
 data class JobWorkEntity(
     @PrimaryKey val id: String,
@@ -182,14 +186,14 @@ data class JobWorkEntity(
     val photoPath: String? = null,
     val photoRef: String? = null,
     val voicePath: String? = null,
-    val voiceRef: String? = null,
+    val voiceRef: String? = null
 )
 
 /** Tombstone, so a job deleted on one device does not come back from another. */
 @Entity(tableName = "deleted_job_work")
 data class DeletedJobWorkEntity(
     @PrimaryKey val id: String,
-    val deletedAt: Long,
+    val deletedAt: Long
 )
 
 /** Added in schema v9. The workshop's people; `activities` is a JSON list. */
@@ -236,52 +240,46 @@ data class DesignWithInventories(
 )
 
 // Mapping Extension Functions
-fun DesignWithInventories.toDomain(): Design {
-    return Design(
-        id = design.id,
-        name = design.name,
-        category = design.category,
-        imagePath = design.imagePath,
-        imageRef = design.imageRef,
-        imageUpdatedAt = design.imageUpdatedAt,
-        imageUpdatedBy = design.imageUpdatedBy,
-        sizeInventories = inventories.map { it.toDomain() },
-        customFields = design.customFields,
-        karigars = design.karigars,
-        archivedAt = design.archivedAt,
-        archiveUpdatedAt = design.archiveUpdatedAt,
-        extraImages = design.extraImages,
-        extraImagesUpdatedAt = design.extraImagesUpdatedAt,
-        updatedAt = design.updatedAt
-    )
-}
+fun DesignWithInventories.toDomain(): Design = Design(
+    id = design.id,
+    name = design.name,
+    category = design.category,
+    imagePath = design.imagePath,
+    imageRef = design.imageRef,
+    imageUpdatedAt = design.imageUpdatedAt,
+    imageUpdatedBy = design.imageUpdatedBy,
+    sizeInventories = inventories.map { it.toDomain() },
+    customFields = design.customFields,
+    karigars = design.karigars,
+    archivedAt = design.archivedAt,
+    archiveUpdatedAt = design.archiveUpdatedAt,
+    extraImages = design.extraImages,
+    extraImagesUpdatedAt = design.extraImagesUpdatedAt,
+    updatedAt = design.updatedAt
+)
 
-fun SizeInventoryEntity.toDomain(): SizeInventory {
-    return SizeInventory(
-        size = size,
-        stock = stock,
-        price = price
-    )
-}
+fun SizeInventoryEntity.toDomain(): SizeInventory = SizeInventory(
+    size = size,
+    stock = stock,
+    price = price
+)
 
-fun Design.toEntity(): DesignEntity {
-    return DesignEntity(
-        id = id,
-        name = name,
-        category = category,
-        imagePath = imagePath,
-        imageRef = imageRef,
-        imageUpdatedAt = imageUpdatedAt,
-        imageUpdatedBy = imageUpdatedBy,
-        customFields = customFields,
-        karigars = karigars,
-        archivedAt = archivedAt,
-        archiveUpdatedAt = archiveUpdatedAt,
-        extraImages = extraImages,
-        extraImagesUpdatedAt = extraImagesUpdatedAt,
-        updatedAt = updatedAt
-    )
-}
+fun Design.toEntity(): DesignEntity = DesignEntity(
+    id = id,
+    name = name,
+    category = category,
+    imagePath = imagePath,
+    imageRef = imageRef,
+    imageUpdatedAt = imageUpdatedAt,
+    imageUpdatedBy = imageUpdatedBy,
+    customFields = customFields,
+    karigars = karigars,
+    archivedAt = archivedAt,
+    archiveUpdatedAt = archiveUpdatedAt,
+    extraImages = extraImages,
+    extraImagesUpdatedAt = extraImagesUpdatedAt,
+    updatedAt = updatedAt
+)
 
 fun UserProfileEntity.toDomain(): UserProfile = UserProfile(
     firstName = firstName,
@@ -289,7 +287,7 @@ fun UserProfileEntity.toDomain(): UserProfile = UserProfile(
     age = age,
     designation = designation,
     photoRef = photoRef,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
 fun UserProfile.toEntity(): UserProfileEntity = UserProfileEntity(
@@ -298,31 +296,29 @@ fun UserProfile.toEntity(): UserProfileEntity = UserProfileEntity(
     age = age,
     designation = designation,
     photoRef = photoRef,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
 fun OrderEntity.toDomain(): Order = Order(
     id = id,
     createdAt = createdAt,
     lines = lines,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
 fun Order.toEntity(): OrderEntity = OrderEntity(
     id = id,
     createdAt = createdAt,
     lines = lines,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
-fun SizeInventory.toEntity(designId: String): SizeInventoryEntity {
-    return SizeInventoryEntity(
-        designId = designId,
-        size = size,
-        stock = stock,
-        price = price
-    )
-}
+fun SizeInventory.toEntity(designId: String): SizeInventoryEntity = SizeInventoryEntity(
+    designId = designId,
+    size = size,
+    stock = stock,
+    price = price
+)
 
 fun JobWorkEntity.toDomain(): JobWork = JobWork(
     id = id,
@@ -336,7 +332,7 @@ fun JobWorkEntity.toDomain(): JobWork = JobWork(
     closedAt = closedAt,
     outcome = runCatching { SampleOutcome.valueOf(outcome) }.getOrDefault(SampleOutcome.PENDING),
     photoPath = photoPath, photoRef = photoRef, voicePath = voicePath, voiceRef = voiceRef,
-    note = note, updatedAt = updatedAt,
+    note = note, updatedAt = updatedAt
 )
 
 fun JobWork.toEntity(): JobWorkEntity = JobWorkEntity(
@@ -345,7 +341,7 @@ fun JobWork.toEntity(): JobWorkEntity = JobWorkEntity(
     lastReceivedAt = lastReceivedAt, closedAt = closedAt, note = note, updatedAt = updatedAt,
     kind = kind.name, lotId = lotId, designName = designName, batchNumber = batchNumber,
     outcome = outcome.name, photoPath = photoPath, photoRef = photoRef,
-    voicePath = voicePath, voiceRef = voiceRef,
+    voicePath = voicePath, voiceRef = voiceRef
 )
 
 fun BatchEntity.toDomain(): Batch = Batch(
@@ -358,7 +354,7 @@ fun BatchEntity.toDomain(): Batch = Batch(
     price = price,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    note = note,
+    note = note
 )
 
 fun Batch.toEntity(): BatchEntity = BatchEntity(
@@ -371,21 +367,21 @@ fun Batch.toEntity(): BatchEntity = BatchEntity(
     price = price,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    note = note,
+    note = note
 )
 
 fun KarigarEntity.toDomain(): Karigar = Karigar(
     id = id,
     name = name,
     activities = activities,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
 fun Karigar.toEntity(): KarigarEntity = KarigarEntity(
     id = id,
     name = name,
     activities = activities,
-    updatedAt = updatedAt,
+    updatedAt = updatedAt
 )
 
 /**
@@ -399,7 +395,7 @@ data class DesignChangeEntity(
     val designId: String,
     val at: Long,
     val byName: String?,
-    val summary: String,
+    val summary: String
 )
 
 fun DesignChangeEntity.toDomain() = DesignChange(id, designId, at, byName, summary)

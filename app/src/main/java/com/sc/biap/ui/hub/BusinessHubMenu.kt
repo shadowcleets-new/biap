@@ -1,8 +1,22 @@
+/**
+ * @file BusinessHubMenu.kt
+ * @description The Business Hub's front door: two doors rather than one long screen.
+ *
+ * WHY THIS EXISTS:
+ *   Everything the Hub holds had been stacked onto one scrolling screen - the karigar pool,
+ *   what is out with them, and the activity board - and the owner had to get past all of it
+ *   to reach any of it. The two halves are also read at completely different rhythms: who
+ *   does what is a standing arrangement set up once, while what is out today changes daily.
+ *   Putting them behind one tap each costs a tap and saves a scroll past something that was
+ *   never the thing being looked for.
+ *
+ * Each row says what is behind it rather than only naming it, because "Work management" on
+ * its own does not distinguish itself from "Karigar and activities management" to anyone who
+ * has not already used both.
+ */
 package com.sc.biap.ui.hub
 
 // #region Imports
-import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +25,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -54,22 +70,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.AttributeDrift
 // #endregion
 
-/**
- * @file BusinessHubMenu.kt
- * @description The Business Hub's front door: two doors rather than one long screen.
- *
- * WHY THIS EXISTS:
- *   Everything the Hub holds had been stacked onto one scrolling screen - the karigar pool,
- *   what is out with them, and the activity board - and the owner had to get past all of it
- *   to reach any of it. The two halves are also read at completely different rhythms: who
- *   does what is a standing arrangement set up once, while what is out today changes daily.
- *   Putting them behind one tap each costs a tap and saves a scroll past something that was
- *   never the thing being looked for.
- *
- * Each row says what is behind it rather than only naming it, because "Work management" on
- * its own does not distinguish itself from "Karigar and activities management" to anyone who
- * has not already used both.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusinessHubScreen(
@@ -79,7 +79,7 @@ fun BusinessHubScreen(
     onWorkManagement: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: BusinessHubViewModel = defaultBusinessHubViewModel(),
+    viewModel: BusinessHubViewModel = defaultBusinessHubViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val outWithKarigars by viewModel.outWithKarigars.collectAsStateWithLifecycle()
@@ -116,17 +116,17 @@ fun BusinessHubScreen(
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                    },
+                    }
                 )
             }
-        },
+        }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HubMenuRow(
                 icon = Icons.Default.Groups,
@@ -136,10 +136,11 @@ fun BusinessHubScreen(
                 // been set up without the owner having to open it to find out.
                 status = when {
                     people == 0 -> "No karigars yet"
+
                     else -> "$people ${if (people == 1) "karigar" else "karigars"} · " +
                         "$activities ${if (activities == 1) "activity" else "activities"}"
                 },
-                onClick = onKarigarsAndActivities,
+                onClick = onKarigarsAndActivities
             )
             HubMenuRow(
                 icon = Icons.Default.LocalShipping,
@@ -147,20 +148,21 @@ fun BusinessHubScreen(
                 body = "Pieces out with karigars, and how long they have been gone.",
                 status = when {
                     piecesOut == 0 -> "Nothing out"
+
                     else -> "$piecesOut ${if (piecesOut == 1) "piece" else "pieces"} out " +
                         "with ${outWithKarigars.size} ${if (outWithKarigars.size == 1) "karigar" else "karigars"}"
                 },
                 // Something overdue is the one fact worth carrying to the front door, since
                 // the whole point of the screen behind it is noticing before being told.
                 alert = outWithKarigars.any { it.oldestDaysOut >= com.sc.biap.data.JOB_OVERDUE_DAYS },
-                onClick = onWorkManagement,
+                onClick = onWorkManagement
             )
             HubMenuRow(
                 icon = Icons.Default.Tune,
                 title = "Settings",
                 body = "Choices made once for the whole business.",
                 status = "Sizes: " + com.sc.biap.data.HouseSizes.sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) },
-                onClick = onSettings,
+                onClick = onSettings
             )
             if (attributeDrifts.isNotEmpty()) {
                 HubMenuRow(
@@ -168,7 +170,7 @@ fun BusinessHubScreen(
                     title = "Attribute spellings",
                     body = "Same fabric, work or colour written more than one way.",
                     status = "${attributeDrifts.size} ${if (attributeDrifts.size == 1) "group needs" else "groups need"} tidying",
-                    onClick = { tidyingAttributes = true },
+                    onClick = { tidyingAttributes = true }
                 )
             }
         }
@@ -178,7 +180,7 @@ fun BusinessHubScreen(
         AttributeTidyDialog(
             drifts = attributeDrifts,
             onUnify = viewModel::unifyAttribute,
-            onDismiss = { tidyingAttributes = false },
+            onDismiss = { tidyingAttributes = false }
         )
     }
 }
@@ -188,7 +190,7 @@ fun BusinessHubScreen(
 private fun AttributeTidyDialog(
     drifts: List<AttributeDrift>,
     onUnify: (field: String, fromValues: Set<String>, toValue: String) -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     AlertDialog(
@@ -199,13 +201,13 @@ private fun AttributeTidyDialog(
                 modifier = Modifier
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     "Pick the spelling to keep for each field. Every active design with one of " +
                         "the other spellings will update to match.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant
                 )
                 drifts.forEach { drift ->
                     var selected by remember(drift.field, drift.value.spellings) {
@@ -217,38 +219,38 @@ private fun AttributeTidyDialog(
                             .clip(RoundedCornerShape(14.dp))
                             .background(scheme.surfaceContainerHigh)
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = drift.field,
                                 style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${drift.value.uses} uses",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
+                                color = scheme.onSurfaceVariant
                             )
                         }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             drift.orderedSpellings.forEach { spelling ->
                                 FilterChip(
                                     selected = spelling == selected,
                                     onClick = { selected = spelling },
-                                    label = { Text(spelling) },
+                                    label = { Text(spelling) }
                                 )
                             }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.End
                         ) {
                             TextButton(
                                 onClick = {
@@ -264,7 +266,7 @@ private fun AttributeTidyDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Done") }
-        },
+        }
     )
 }
 
@@ -277,7 +279,7 @@ private fun HubMenuRow(
     body: String,
     status: String,
     onClick: () -> Unit,
-    alert: Boolean = false,
+    alert: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -287,7 +289,7 @@ private fun HubMenuRow(
             .background(if (alert) scheme.errorContainer else scheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         val ink = if (alert) scheme.onErrorContainer else scheme.onSurface
         val quietInk = if (alert) scheme.onErrorContainer else scheme.onSurfaceVariant
@@ -303,7 +305,7 @@ private fun HubMenuRow(
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = quietInk,
+            tint = quietInk
         )
     }
 }

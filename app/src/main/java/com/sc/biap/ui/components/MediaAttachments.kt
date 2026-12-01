@@ -1,3 +1,15 @@
+/**
+ * @file MediaAttachments.kt
+ * @description A photograph and a spoken note, attached to whatever is being recorded.
+ *
+ * BUILT FOR A DEFECT, NOT FOR A GALLERY:
+ *   The case this exists for is three pieces going back with something wrong with them. A
+ *   photograph of the fault and four spoken seconds about it are worth more than any field
+ *   asking somebody to describe it in writing - and far more likely to actually be filled in.
+ *
+ * ONE PHOTO, ONE NOTE. Not a list of either. A second photograph of the same fault adds
+ * nothing, and the moment this becomes an album it becomes something to manage.
+ */
 package com.sc.biap.ui.components
 
 // #region Imports
@@ -14,16 +26,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -58,33 +67,21 @@ import com.sc.biap.ui.rememberDesignImage
 import com.sc.biap.util.DriveImageStore
 import com.sc.biap.util.FileUtils
 import com.sc.biap.util.VoiceNotes
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 // #endregion
 
-/**
- * @file MediaAttachments.kt
- * @description A photograph and a spoken note, attached to whatever is being recorded.
- *
- * BUILT FOR A DEFECT, NOT FOR A GALLERY:
- *   The case this exists for is three pieces going back with something wrong with them. A
- *   photograph of the fault and four spoken seconds about it are worth more than any field
- *   asking somebody to describe it in writing - and far more likely to actually be filled in.
- *
- * ONE PHOTO, ONE NOTE. Not a list of either. A second photograph of the same fault adds
- * nothing, and the moment this becomes an album it becomes something to manage.
- */
 @Composable
 fun MediaAttachments(
     photoPath: String?,
     voicePath: String?,
     onPhotoChange: (String?) -> Unit,
     onVoiceChange: (String?) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -121,20 +118,20 @@ fun MediaAttachments(
                     .size(120.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(scheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) {
                 if (resolvedPhoto != null) {
                     AsyncImage(
                         model = resolvedPhoto,
                         contentDescription = "Attached photo",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Crop
                     )
                 } else {
                     Icon(
                         Icons.Default.PhotoCamera,
                         contentDescription = "Photo missing",
-                        tint = scheme.onSurfaceVariant,
+                        tint = scheme.onSurfaceVariant
                     )
                 }
                 Box(
@@ -145,13 +142,13 @@ fun MediaAttachments(
                         .clip(RoundedCornerShape(13.dp))
                         .background(scheme.surface)
                         .clickable { onPhotoChange(null) },
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Remove photo",
                         modifier = Modifier.size(16.dp),
-                        tint = scheme.onSurface,
+                        tint = scheme.onSurface
                     )
                 }
             }
@@ -170,7 +167,7 @@ fun MediaAttachments(
                 label = { Text(if (photoPath == null) "Photo" else "Retake") },
                 leadingIcon = {
                     Icon(Icons.Default.PhotoCamera, contentDescription = null, Modifier.size(18.dp))
-                },
+                }
             )
             AssistChip(
                 onClick = {
@@ -179,13 +176,13 @@ fun MediaAttachments(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
-                label = { Text("Gallery") },
+                label = { Text("Gallery") }
             )
         }
 
         VoiceNoteControl(
             voicePath = voicePath,
-            onVoiceChange = onVoiceChange,
+            onVoiceChange = onVoiceChange
         )
     }
 }
@@ -202,7 +199,7 @@ fun MediaAttachments(
 @Composable
 private fun VoiceNoteControl(
     voicePath: String?,
-    onVoiceChange: (String?) -> Unit,
+    onVoiceChange: (String?) -> Unit
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -238,7 +235,10 @@ private fun VoiceNoteControl(
         if (granted) {
             val file = VoiceNotes.newFile(context)
             runCatching {
-                VoiceNotes.recorder(context, file).apply { prepare(); start() }
+                VoiceNotes.recorder(context, file).apply {
+                    prepare()
+                    start()
+                }
             }.onSuccess {
                 recorder = it
                 recordingFile = file
@@ -272,12 +272,12 @@ private fun VoiceNoteControl(
                     label = { Text("Stop  ${seconds}s") },
                     leadingIcon = {
                         Icon(Icons.Default.Stop, contentDescription = null, Modifier.size(18.dp))
-                    },
+                    }
                 )
                 Text(
                     "Recording",
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.error,
+                    color = scheme.error
                 )
             }
 
@@ -286,7 +286,10 @@ private fun VoiceNoteControl(
                 AssistChip(
                     onClick = {
                         if (playing) {
-                            runCatching { player?.stop(); player?.release() }
+                            runCatching {
+                                player?.stop()
+                                player?.release()
+                            }
                             player = null
                             playing = false
                         } else {
@@ -303,18 +306,31 @@ private fun VoiceNoteControl(
                                         prepare()
                                         start()
                                     }
-                                }.onSuccess { player = it; playing = true }
+                                }.onSuccess {
+                                    player = it
+                                    playing = true
+                                }
                             }
                         }
                     },
-                    label = { Text(if (playing) "Stop" else if (length > 0) "Play  ${length}s" else "Play") },
+                    label = {
+                        Text(
+                            if (playing) {
+                                "Stop"
+                            } else if (length > 0) {
+                                "Play  ${length}s"
+                            } else {
+                                "Play"
+                            }
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            Modifier.size(18.dp),
+                            Modifier.size(18.dp)
                         )
-                    },
+                    }
                 )
                 AssistChip(
                     onClick = {
@@ -324,7 +340,7 @@ private fun VoiceNoteControl(
                         VoiceNotes.delete(context, voicePath)
                         onVoiceChange(null)
                     },
-                    label = { Text("Delete note") },
+                    label = { Text("Delete note") }
                 )
             }
 
@@ -336,7 +352,7 @@ private fun VoiceNoteControl(
                 label = { Text("Voice note") },
                 leadingIcon = {
                     Icon(Icons.Default.Mic, contentDescription = null, Modifier.size(18.dp))
-                },
+                }
             )
         }
     }
@@ -353,7 +369,7 @@ fun WorkPhotoThumbnail(
     photoRef: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp,
+    size: Dp = 56.dp
 ) {
     val scheme = MaterialTheme.colorScheme
     val image = rememberDesignImage(photoPath, photoRef)
@@ -362,19 +378,19 @@ fun WorkPhotoThumbnail(
             .size(size)
             .clip(RoundedCornerShape(12.dp))
             .background(scheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         when (val state = image.state) {
             is DesignImageState.Ready -> AsyncImage(
                 model = state.model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize()
             )
 
             DesignImageState.Loading -> CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
+                strokeWidth = 2.dp
             )
 
             DesignImageState.Unavailable -> Icon(
@@ -383,21 +399,21 @@ fun WorkPhotoThumbnail(
                 tint = scheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(22.dp)
-                    .clickable { image.retry() },
+                    .clickable { image.retry() }
             )
 
             DesignImageState.Lost -> Icon(
                 Icons.Default.BrokenImage,
                 contentDescription = "Photo missing - add it again",
                 tint = scheme.error,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(22.dp)
             )
 
             DesignImageState.Absent -> Icon(
                 Icons.Default.PhotoCamera,
                 contentDescription = "Photo not synced yet",
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -411,7 +427,7 @@ fun WorkPhotoThumbnail(
 fun VoiceNotePlayer(
     voicePath: String?,
     modifier: Modifier = Modifier,
-    voiceRef: String? = null,
+    voiceRef: String? = null
 ) {
     val context = LocalContext.current
     val localFile = remember(voicePath) { VoiceNotes.resolve(context, voicePath) }
@@ -471,7 +487,7 @@ fun VoiceNotePlayer(
             label = { Text("Loading note…") },
             leadingIcon = {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            },
+            }
         )
 
         resolvedFile != null -> AssistChip(
@@ -479,7 +495,10 @@ fun VoiceNotePlayer(
             onClick = {
                 val file = resolvedFile ?: return@AssistChip
                 if (playing) {
-                    runCatching { player?.stop(); player?.release() }
+                    runCatching {
+                        player?.stop()
+                        player?.release()
+                    }
                     player = null
                     playing = false
                 } else {
@@ -494,17 +513,30 @@ fun VoiceNotePlayer(
                             prepare()
                             start()
                         }
-                    }.onSuccess { player = it; playing = true }
+                    }.onSuccess {
+                        player = it
+                        playing = true
+                    }
                 }
             },
-            label = { Text(if (playing) "Stop" else if (length > 0) "Play note  ${length}s" else "Play note") },
+            label = {
+                Text(
+                    if (playing) {
+                        "Stop"
+                    } else if (length > 0) {
+                        "Play note  ${length}s"
+                    } else {
+                        "Play note"
+                    }
+                )
+            },
             leadingIcon = {
                 Icon(
                     if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
                     contentDescription = null,
-                    Modifier.size(18.dp),
+                    Modifier.size(18.dp)
                 )
-            },
+            }
         )
 
         failed -> AssistChip(
@@ -516,7 +548,7 @@ fun VoiceNotePlayer(
             label = { Text("Note unavailable · Retry") },
             leadingIcon = {
                 Icon(Icons.Default.CloudOff, contentDescription = null, Modifier.size(18.dp))
-            },
+            }
         )
 
         !voicePath.isNullOrBlank() -> AssistChip(
@@ -526,7 +558,7 @@ fun VoiceNotePlayer(
             label = { Text("Voice note not synced") },
             leadingIcon = {
                 Icon(Icons.Default.CloudOff, contentDescription = null, Modifier.size(18.dp))
-            },
+            }
         )
     }
 }

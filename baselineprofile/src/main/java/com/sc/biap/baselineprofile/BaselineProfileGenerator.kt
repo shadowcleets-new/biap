@@ -38,7 +38,7 @@ class BaselineProfileGenerator {
         // Repeats until the collected profile stops changing rather than a fixed count, so a
         // slow emulator does not silently produce a thinner profile than a fast one.
         stableIterations = 3,
-        maxIterations = 8,
+        maxIterations = 8
     ) {
         // 1. Cold start. This is the part that matters most and the part a profile fixes best.
         pressHome()
@@ -61,7 +61,7 @@ class BaselineProfileGenerator {
                 (device.displayHeight * 0.7).toInt(),
                 device.displayWidth / 2,
                 (device.displayHeight * 0.3).toInt(),
-                10,
+                10
             )
             device.waitForIdle()
         }

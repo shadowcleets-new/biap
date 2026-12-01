@@ -1,5 +1,3 @@
-package com.sc.biap.security
-
 /**
  * @file SecureStore.kt
  * @description The app's secrets (database key, sync key, sync passphrase), each sealed with
@@ -20,6 +18,7 @@ package com.sc.biap.security
  * 3. MAIN EXPORT
  * 4. HELPER UTILITIES
  */
+package com.sc.biap.security
 
 // #region Imports
 import android.content.Context
@@ -49,6 +48,7 @@ object SecureStore {
     // #endregion
 
     // #region Main export
+
     /** The value, or null when absent or no longer decryptable (e.g. restored to a new phone). */
     @Synchronized
     fun get(context: Context, name: String): String? {
@@ -84,8 +84,7 @@ object SecureStore {
     // #endregion
 
     // #region Helper utilities
-    private fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /**
      * Copies every old value across, verified, the first time the store is touched. If the

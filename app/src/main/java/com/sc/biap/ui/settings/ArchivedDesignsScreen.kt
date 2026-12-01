@@ -59,10 +59,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.ui.main.DesignThumbnail
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.launch
 // #endregion
 
 // #region 2. Main export
@@ -71,7 +70,7 @@ import java.util.Locale
 fun ArchivedDesignsScreen(
     onBack: () -> Unit,
     onOpenDesign: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val repository = remember { DefaultDataRepository.getInstance(context) }
@@ -93,9 +92,9 @@ fun ArchivedDesignsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                },
+                }
             )
-        },
+        }
     ) { padding ->
         if (archived.isEmpty()) {
             Empty(Modifier.padding(padding))
@@ -104,14 +103,14 @@ fun ArchivedDesignsScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 Text(
                     "${archived.size} archived. They are out of the catalogue, widgets and orders until restored.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
             items(archived, key = { it.id }) { design ->
@@ -122,7 +121,7 @@ fun ArchivedDesignsScreen(
                     onRestore = {
                         repository.setDesignArchived(design.id, false)
                         scope.launch { snackbars.showSnackbar("${design.name} is back in the catalogue.") }
-                    },
+                    }
                 )
             }
         }
@@ -143,7 +142,7 @@ private fun ArchivedRow(design: Design, canRestore: Boolean, onOpen: () -> Unit,
             .clickable(onClickLabel = "Open ${design.name}", onClick = onOpen)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHighest)) {
             DesignThumbnail(design, 56.dp)
@@ -153,15 +152,15 @@ private fun ArchivedRow(design: Design, canRestore: Boolean, onOpen: () -> Unit,
                 design.name,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 listOfNotNull(
                     design.category.takeIf { it.isNotBlank() },
-                    if (design.archivedAt > 0) "Archived " + SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(design.archivedAt)) else null,
+                    if (design.archivedAt > 0) "Archived " + SimpleDateFormat("d MMM yyyy", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(Date(design.archivedAt)) else null
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant
             )
         }
         if (canRestore) {
@@ -175,19 +174,19 @@ private fun Empty(modifier: Modifier) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(Icons.Default.Archive, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
         Text(
             "Nothing archived",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = 12.dp)
         )
         Text(
             "Designs you archive from a design's menu appear here, ready to restore.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
     }
 }

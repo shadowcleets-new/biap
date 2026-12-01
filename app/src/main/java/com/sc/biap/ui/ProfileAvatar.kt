@@ -11,12 +11,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
@@ -44,7 +44,7 @@ fun ProfileAvatar(
     photoUrl: Any?,
     size: Dp,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     if (photoUrl == null) {
         Fallback(size, modifier, tint)
@@ -77,7 +77,7 @@ fun ProfileAvatar(
             contentScale = ContentScale.Crop,
             modifier = modifier
                 .size(size)
-                .clip(CircleShape),
+                .clip(CircleShape)
         )
     } else {
         Fallback(size, modifier, tint)
@@ -90,6 +90,6 @@ private fun Fallback(size: Dp, modifier: Modifier, tint: Color) {
         Icons.Default.AccountCircle,
         contentDescription = "Profile",
         modifier = modifier.size(size),
-        tint = tint,
+        tint = tint
     )
 }

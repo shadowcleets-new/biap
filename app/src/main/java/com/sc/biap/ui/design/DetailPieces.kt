@@ -1,64 +1,3 @@
-package com.sc.biap.ui.design
-
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.sc.biap.data.Design
-import com.sc.biap.data.SizeInventory
-import com.sc.biap.data.StockState
-import com.sc.biap.data.state
-import com.sc.biap.data.stats
-import com.sc.biap.ui.BiapMark
-import com.sc.biap.ui.main.rupees
-import com.sc.biap.util.SizeUtils
-
 /**
  * @file DetailPieces.kt
  * @description The parts of the design record: the size matrix, the karigars, the attributes.
@@ -82,6 +21,66 @@ import com.sc.biap.util.SizeUtils
  *   That is what lets the price column be read straight down, which is what makes per-size
  *   pricing legible as a ledger rather than five isolated facts.
  */
+package com.sc.biap.ui.design
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sc.biap.data.Design
+import com.sc.biap.data.SizeInventory
+import com.sc.biap.data.StockState
+import com.sc.biap.data.state
+import com.sc.biap.data.stats
+import com.sc.biap.ui.BiapMark
+import com.sc.biap.ui.main.rupees
+import com.sc.biap.util.SizeUtils
 
 // #region 1. Local constants & config
 
@@ -137,8 +136,8 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
                                 width = 1.5.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(
                                     floatArrayOf(4.dp.toPx(), 3.dp.toPx())
-                                ),
-                            ),
+                                )
+                            )
                         )
                     }
                 } else {
@@ -146,20 +145,20 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
                 }
             ),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.6.sp
         )
         Text(
             text = if (state == StockState.OUT) "—" else inventory.stock.toString(),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = content,
-            maxLines = 1,
+            maxLines = 1
         )
     }
 }
@@ -186,7 +185,7 @@ fun ReadingTopBar(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     onResetStock: () -> Unit = {},
-    onDuplicate: () -> Unit = {},
+    onDuplicate: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -194,14 +193,14 @@ fun ReadingTopBar(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
         Text(
             text = if (archived) "Archived design" else "Design",
             style = MaterialTheme.typography.titleSmallEmphasized,
             color = if (archived) scheme.onSurfaceVariant else scheme.onSurface,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
+            modifier = Modifier.weight(1f).padding(start = 4.dp)
         )
         if (!canEditDetails) {
             // Accountant: prices only. Viewer: nothing to change.
@@ -216,12 +215,12 @@ fun ReadingTopBar(
                     .background(scheme.secondaryContainer)
                     .clickable(onClick = onRestore)
                     .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "Restore",
                     style = MaterialTheme.typography.titleSmallEmphasized,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSecondaryContainer
                 )
             }
             CircleButton(Icons.Default.Delete, "Delete permanently", onDelete, tint = scheme.error)
@@ -236,18 +235,27 @@ fun ReadingTopBar(
                     DropdownMenuItem(
                         text = { Text("Duplicate as a new colour") },
                         leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                        onClick = { menuOpen = false; onDuplicate() },
+                        onClick = {
+                            menuOpen = false
+                            onDuplicate()
+                        }
                     )
                     DropdownMenuItem(
                         text = { Text("Archive") },
                         leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
-                        onClick = { menuOpen = false; onArchive() },
+                        onClick = {
+                            menuOpen = false
+                            onArchive()
+                        }
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Reset all stock to 0", color = scheme.error) },
                         leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = scheme.error) },
-                        onClick = { menuOpen = false; onResetStock() },
+                        onClick = {
+                            menuOpen = false
+                            onResetStock()
+                        }
                     )
                 }
             }
@@ -272,7 +280,7 @@ fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
             .background(scheme.primaryContainer)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
@@ -280,7 +288,7 @@ fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
                 .clip(CircleShape)
                 .background(scheme.onPrimaryContainer.copy(alpha = 0.10f))
                 .clickable(onClick = onDiscard),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.Close, "Discard changes", tint = scheme.onPrimaryContainer)
         }
@@ -288,13 +296,13 @@ fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
             Text(
                 "Editing",
                 style = MaterialTheme.typography.titleSmallEmphasized,
-                color = scheme.onPrimaryContainer,
+                color = scheme.onPrimaryContainer
             )
             Text(
                 "UNSAVED CHANGES",
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
         Row(
@@ -305,18 +313,18 @@ fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
                 .clickable(enabled = canSave, onClick = onSave)
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 Icons.Default.Check,
                 contentDescription = null,
                 tint = if (canSave) scheme.onPrimary else scheme.onPrimaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp)
             )
             Text(
                 "Save",
                 style = MaterialTheme.typography.titleSmallEmphasized,
-                color = if (canSave) scheme.onPrimary else scheme.onPrimaryContainer.copy(alpha = 0.5f),
+                color = if (canSave) scheme.onPrimary else scheme.onPrimaryContainer.copy(alpha = 0.5f)
             )
         }
     }
@@ -327,7 +335,7 @@ private fun CircleButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     onClick: () -> Unit,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Box(
         modifier = Modifier
@@ -335,7 +343,7 @@ private fun CircleButton(
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = description, tint = tint)
     }
@@ -349,7 +357,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         letterSpacing = 1.3.sp,
-        modifier = modifier.padding(start = 4.dp),
+        modifier = modifier.padding(start = 4.dp)
     )
 }
 
@@ -372,43 +380,48 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.Bottom
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stats.units.toString(),
                 style = MaterialTheme.typography.displaySmallEmphasized,
                 color = scheme.onSurface,
-                letterSpacing = (-1).sp,
+                letterSpacing = (-1).sp
             )
             Text(
                 text = "UNITS ACROSS $sizes ${if (sizes == 1) "SIZE" else "SIZES"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            if (com.sc.biap.ui.seesPrices()) Text(
-                text = when {
-                    stats.minPrice == null -> "—"
-                    stats.minPrice == stats.maxPrice -> rupees(stats.minPrice!!)
-                    else -> "${rupees(stats.minPrice!!)} – ${rupees(stats.maxPrice!!)}"
-                },
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                color = scheme.onSurface,
-            )
+            if (com.sc.biap.ui.seesPrices()) {
+                Text(
+                    text = when {
+                        stats.minPrice == null -> "—"
+                        stats.minPrice == stats.maxPrice -> rupees(stats.minPrice)
+                        else -> "${rupees(stats.minPrice)} – ${rupees(stats.maxPrice!!)}"
+                    },
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = scheme.onSurface
+                )
+            }
             Text(
                 text = when {
                     stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() ->
                         "${stats.unpricedSizes} SIZE${if (stats.unpricedSizes == 1) "" else "S"} UNPRICED"
+
                     stats.outSizes > 0 -> "${stats.outSizes} OUT · ${stats.lowSizes} LOW"
+
                     stats.lowSizes > 0 -> "${stats.lowSizes} LOW"
+
                     else -> "ALL HEALTHY"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
     }
@@ -427,7 +440,7 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
 fun MatrixRow(
     inventory: SizeInventory,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = inventory.state()
@@ -444,7 +457,7 @@ fun MatrixRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         DetailSizeCell(inventory)
 
@@ -452,7 +465,7 @@ fun MatrixRow(
             Text(
                 text = if (state == StockState.OUT) "Out of stock" else "${inventory.stock} in stock",
                 style = MaterialTheme.typography.bodyMediumEmphasized,
-                color = scheme.onSurface,
+                color = scheme.onSurface
             )
             Text(
                 text = when (state) {
@@ -462,7 +475,7 @@ fun MatrixRow(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (state == StockState.OUT) scheme.error else scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
 
@@ -472,20 +485,20 @@ fun MatrixRow(
             Text(
                 text = rupees(inventory.price),
                 style = MaterialTheme.typography.titleMediumEmphasized,
-                color = scheme.onSurface,
+                color = scheme.onSurface
             )
         } else {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(scheme.errorContainer)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "PRICE NOT SET",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onErrorContainer,
-                    letterSpacing = 0.8.sp,
+                    letterSpacing = 0.8.sp
                 )
             }
         }
@@ -497,7 +510,7 @@ fun MatrixRow(
 fun SizeMatrix(
     design: Design,
     onSizeClick: (SizeInventory) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val ordered = design.sizeInventories.sortedBy { SizeUtils.getSizeSortWeight(it.size) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -523,11 +536,11 @@ fun OutlinePill(text: String) {
                 drawRoundRect(
                     color = scheme.outlineVariant,
                     cornerRadius = CornerRadius(size.height / 2f),
-                    style = Stroke(width = 1.5.dp.toPx()),
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
             }
             .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
     }
@@ -543,7 +556,7 @@ fun StatePill(text: String) {
             .clip(CircleShape)
             .background(scheme.errorContainer)
             .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = scheme.onErrorContainer)
     }
@@ -567,19 +580,19 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
             .background(scheme.error)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(MaterialShapes.Sunny.toShape())
                 .background(scheme.onError.copy(alpha = 0.25f)),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 sizes.size.toString(),
                 style = MaterialTheme.typography.titleMediumEmphasized,
-                color = scheme.onError,
+                color = scheme.onError
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -590,7 +603,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
                     "${sizes.size} sizes have no price"
                 },
                 style = MaterialTheme.typography.titleSmallEmphasized,
-                color = scheme.onError,
+                color = scheme.onError
             )
             Text(
                 text = if (sizes.size == 1) {
@@ -599,7 +612,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
                     "${sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) }} cannot be sold or quoted until priced."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onError.copy(alpha = 0.85f),
+                color = scheme.onError.copy(alpha = 0.85f)
             )
         }
     }
@@ -617,14 +630,14 @@ fun NoPhotoBlock(canAdd: Boolean, onAdd: () -> Unit, modifier: Modifier = Modifi
             .clip(RoundedCornerShape(32.dp))
             .background(scheme.surfaceContainer),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .size(96.dp)
                 .clip(MaterialShapes.Cookie12Sided.toShape())
                 .background(scheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             BiapMark(size = 40.dp, color = scheme.onSurfaceVariant, showNodes = false)
         }
@@ -632,7 +645,7 @@ fun NoPhotoBlock(canAdd: Boolean, onAdd: () -> Unit, modifier: Modifier = Modifi
         Text(
             "No photo on this design",
             style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
         if (canAdd) {
             Spacer(Modifier.height(10.dp))
@@ -644,18 +657,18 @@ fun NoPhotoBlock(canAdd: Boolean, onAdd: () -> Unit, modifier: Modifier = Modifi
                     .clickable(onClick = onAdd)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     Icons.Default.Add,
                     contentDescription = null,
                     tint = scheme.onSecondaryContainer,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     "Add photo",
                     style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSecondaryContainer
                 )
             }
         }
@@ -673,18 +686,18 @@ fun ArchivedBanner(modifier: Modifier = Modifier) {
             .background(scheme.surfaceContainerHighest)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             Icons.Default.Archive,
             contentDescription = null,
             tint = scheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(20.dp)
         )
         Text(
             "Archived. Hidden from the catalogue and from orders. Stock is frozen, not deleted.",
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
     }
 }
@@ -703,21 +716,21 @@ fun KarigarChip(name: String, editing: Boolean, onRemove: () -> Unit) {
             .background(scheme.surfaceContainerHigh)
             .padding(start = 6.dp, end = if (editing) 8.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(KarigarAvatar)
                 .clip(CircleShape)
                 .background(scheme.tertiaryContainer),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 // The initial rather than a photograph: the app has never held one, and a
                 // generic silhouette would say less than a letter does.
                 text = name.trim().firstOrNull()?.uppercase() ?: "?",
                 style = MaterialTheme.typography.labelLarge,
-                color = scheme.onTertiaryContainer,
+                color = scheme.onTertiaryContainer
             )
         }
         Text(
@@ -725,7 +738,7 @@ fun KarigarChip(name: String, editing: Boolean, onRemove: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis
         )
         if (editing) {
             Icon(
@@ -734,7 +747,7 @@ fun KarigarChip(name: String, editing: Boolean, onRemove: () -> Unit) {
                 tint = scheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(16.dp)
-                    .clickable(onClick = onRemove),
+                    .clickable(onClick = onRemove)
             )
         }
     }
@@ -758,7 +771,7 @@ fun groupAttributes(fields: Map<String, String>): List<Pair<String, List<Pair<St
     val garments = listOf(
         "Top - " to "Top (Kameez)",
         "Bottom - " to "Bottom (Salwar)",
-        "Dupatta - " to "Dupatta",
+        "Dupatta - " to "Dupatta"
     )
     val filled = fields.filterValues { it.isNotBlank() }
     val grouped = garments.map { (prefix, title) ->
@@ -786,7 +799,7 @@ fun AttributeGroup(
     title: String,
     rows: List<Pair<String, String>>,
     editing: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     if (rows.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
@@ -796,13 +809,13 @@ fun AttributeGroup(
             .clip(RoundedCornerShape(GroupRadius))
             .background(if (editing) scheme.surfaceContainerHigh else scheme.surfaceContainer)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = title.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
-            letterSpacing = 1.3.sp,
+            letterSpacing = 1.3.sp
         )
         rows.forEach { (label, value) ->
             Row(verticalAlignment = Alignment.Top) {
@@ -810,14 +823,14 @@ fun AttributeGroup(
                     text = label,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.width(AttributeLabelWidth),
+                    modifier = Modifier.width(AttributeLabelWidth)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = value.ifBlank { "—" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

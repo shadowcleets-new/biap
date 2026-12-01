@@ -27,8 +27,7 @@ class NudgeStockTest {
 
     @After fun close() = db.close()
 
-    private fun batch(id: String, number: Int, remaining: Int, at: Long) =
-        BatchEntity(id, "d1", "L", number, quantity = 5, remaining = remaining, price = 100, createdAt = at, updatedAt = at)
+    private fun batch(id: String, number: Int, remaining: Int, at: Long) = BatchEntity(id, "d1", "L", number, quantity = 5, remaining = remaining, price = 100, createdAt = at, updatedAt = at)
 
     @Test fun nudgesStockLedgerAndTimestamp() = runBlocking {
         val design = Design("d1", "Liril", "Salwar Kameez", sizeInventories = listOf(SizeInventory("L", 4, 100)), updatedAt = 1)
@@ -39,17 +38,17 @@ class NudgeStockTest {
         fun stock() = runBlocking { dao.getDesignById("d1")!!.inventories.first().stock }
         fun remaining(id: String) = runBlocking { dao.batchesFor("d1", "L").first { it.id == id }.remaining }
         assertEquals(3, stock())
-        assertEquals(1, remaining("old"))       // sold out of the oldest batch
+        assertEquals(1, remaining("old")) // sold out of the oldest batch
         assertEquals(100L, dao.getDesignById("d1")!!.design.updatedAt)
 
         assertTrue(dao.nudgeStock("d1", "L", +1, now = 200))
         assertEquals(4, stock())
-        assertEquals(3, remaining("new"))       // returned to the newest batch
+        assertEquals(3, remaining("new")) // returned to the newest batch
         assertEquals(1, remaining("old"))
 
         repeat(4) { assertTrue(dao.nudgeStock("d1", "L", -1, now = 300)) }
         assertEquals(0, stock())
-        assertFalse(dao.nudgeStock("d1", "L", -1, now = 400))   // never below zero
+        assertFalse(dao.nudgeStock("d1", "L", -1, now = 400)) // never below zero
         assertEquals(0, stock())
     }
 }

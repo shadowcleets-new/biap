@@ -1,17 +1,21 @@
+/**
+ * @file GoogleDriveSyncManager.kt
+ * @description Google Drive appDataFolder calls (search, upload, download, delete), now used only to fetch older photos.
+ */
 package com.sc.biap.util
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /** An appDataFolder entry: Drive's opaque id plus the name we chose for it. */
 data class DriveFile(val id: String, val name: String)
@@ -40,7 +44,7 @@ class GoogleDriveSyncManager {
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val bodyString = response.body?.string() ?: return@withContext null
+                val bodyString = response.body.string()
                 val jsonObject = json.parseToJsonElement(bodyString).jsonObject
                 val files = jsonObject["files"]?.jsonArray ?: return@withContext null
                 if (files.isNotEmpty()) {
@@ -75,7 +79,7 @@ class GoogleDriveSyncManager {
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
-                val bodyString = response.body?.string() ?: return@withContext emptyList()
+                val bodyString = response.body.string()
                 val files = json.parseToJsonElement(bodyString).jsonObject["files"]?.jsonArray
                     ?: return@withContext emptyList()
                 return@withContext files.mapNotNull { element ->
@@ -118,12 +122,12 @@ class GoogleDriveSyncManager {
 
         try {
             client.newCall(request).execute().use { response ->
-                val bodyString = response.body?.string()
+                val bodyString = response.body.string()
                 if (!response.isSuccessful) {
                     Log.w(TAG, "uploadBinaryFile($fileName) HTTP ${response.code}: $bodyString")
                     return@withContext null
                 }
-                return@withContext json.parseToJsonElement(bodyString ?: return@withContext null)
+                return@withContext json.parseToJsonElement(bodyString)
                     .jsonObject["id"]?.jsonPrimitive?.content
             }
         } catch (e: Exception) {
@@ -149,7 +153,7 @@ class GoogleDriveSyncManager {
                     Log.w(TAG, "downloadBinaryFile($fileId) HTTP ${response.code}")
                     return@withContext null
                 }
-                return@withContext response.body?.bytes()
+                return@withContext response.body.bytes()
             }
         } catch (e: Exception) {
             Log.w(TAG, "downloadBinaryFile($fileId) failed: ${e.message}")
@@ -187,7 +191,7 @@ class GoogleDriveSyncManager {
         try {
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    return@withContext response.body?.string()
+                    return@withContext response.body.string()
                 }
             }
         } catch (e: Exception) {
@@ -228,7 +232,7 @@ class GoogleDriveSyncManager {
             try {
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext null
-                    val bodyString = response.body?.string() ?: return@withContext null
+                    val bodyString = response.body.string()
                     val responseJson = json.parseToJsonElement(bodyString).jsonObject
                     fileId = responseJson["id"]?.jsonPrimitive?.content
                 }

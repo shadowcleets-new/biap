@@ -35,10 +35,15 @@ fun activityIconFor(activity: String): Int? {
     return when {
         listOf("making", "cutting", "stitch", "tailor").any { it in name } ->
             R.drawable.ic_activity_making
+
         listOf("katha", "kantha").any { it in name } -> R.drawable.ic_activity_katha
+
         "embroider" in name -> R.drawable.ic_activity_embroidery
+
         listOf("dye", "dyeing", "rang").any { it in name } -> R.drawable.ic_activity_dyeing
+
         listOf("print", "block").any { it in name } -> R.drawable.ic_activity_printing
+
         else -> null
     }
 }
@@ -48,7 +53,7 @@ fun activityIconFor(activity: String): Int? {
 fun ActivityIcon(
     activity: String,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     val res = activityIconFor(activity)
     if (res != null) {
@@ -65,6 +70,6 @@ fun KarigarIcon(modifier: Modifier = Modifier, tint: Color = Color.Unspecified) 
         painterResource(R.drawable.ic_karigar_person),
         contentDescription = null,
         modifier = modifier,
-        tint = tint,
+        tint = tint
     )
 }

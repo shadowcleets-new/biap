@@ -443,7 +443,7 @@ nodes:
   ctl.voiceEntry:
     kind: control
     name: 'Bol kar bhariye - speak a send-out'
-    code: ["app/src/main/java/com/sc/biap/data/VoiceCommand.kt::fun parseSpokenJob("]
+    code: ["app/src/main/java/com/sc/biap/data/SpokenJob.kt::fun parseSpokenJob("]
     links: {sits_on: [screen.sizeSheet], writes: [val.jobWork]}
   screen.orders:
     kind: screen

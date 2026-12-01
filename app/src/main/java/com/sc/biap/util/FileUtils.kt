@@ -1,11 +1,15 @@
+/**
+ * @file FileUtils.kt
+ * @description Local photo files: copying picked images in, resolving paths, and parsing typed prices.
+ */
 package com.sc.biap.util
 
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 object FileUtils {
 
@@ -133,4 +137,3 @@ object FileUtils {
         return Math.round(parsedDouble * 100)
     }
 }
-

@@ -16,7 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object Attention {
     suspend fun summary(context: Context): CatalogueSummary? {
-        com.sc.biap.data.StockLevel.load(context)   // the widget and worker run without the app
+        com.sc.biap.data.StockLevel.load(context) // the widget and worker run without the app
         val repo = DefaultDataRepository.getInstance(context)
         withTimeoutOrNull(15_000) { repo.isDatabaseReady.first { it } } ?: return null
         return repo.biData.value.designs.filterNot { it.isArchived }.summarise()
@@ -28,8 +28,11 @@ object Attention {
         if (s.designsOut > 0) add("${s.designsOut} sold out")
     }.joinToString(" · ")
 
-    fun headline(s: CatalogueSummary): String =
-        if (s.isClear) "All designs stocked"
-        else if (s.designsNeedingAttention == 1) "1 design needs attention"
-        else "${s.designsNeedingAttention} designs need attention"
+    fun headline(s: CatalogueSummary): String = if (s.isClear) {
+        "All designs stocked"
+    } else if (s.designsNeedingAttention == 1) {
+        "1 design needs attention"
+    } else {
+        "${s.designsNeedingAttention} designs need attention"
+    }
 }

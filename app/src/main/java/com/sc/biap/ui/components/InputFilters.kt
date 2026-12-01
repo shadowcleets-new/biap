@@ -15,12 +15,10 @@ import androidx.compose.foundation.text.input.InputTransformation
 object InputFilters {
 
     /** Digits only, at most [max] of them. Anything longer is rejected, not truncated. */
-    fun digitsUpTo(text: String, max: Int): String? =
-        text.filter(Char::isDigit).takeIf { it.length <= max }
+    fun digitsUpTo(text: String, max: Int): String? = text.filter(Char::isDigit).takeIf { it.length <= max }
 
     /** Digits only, cut to [max]. For fields where a long paste should still land. */
-    fun digitsTruncated(text: String, max: Int): String =
-        text.filter(Char::isDigit).take(max)
+    fun digitsTruncated(text: String, max: Int): String = text.filter(Char::isDigit).take(max)
 
     /** Exactly one leading '+', then up to three digits. */
     fun dialCode(text: String): String = "+" + digitsTruncated(text, 3)
@@ -38,6 +36,7 @@ object InputFilters {
 // #endregion
 
 // #region Compose adapter
+
 /** Applies a [InputFilters] rule: replaces the edit with the cleaned text, or reverts it. */
 fun filterInput(rule: (String) -> String?): InputTransformation = InputTransformation {
     val proposed = asCharSequence().toString()

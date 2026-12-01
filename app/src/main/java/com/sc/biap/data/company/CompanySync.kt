@@ -44,6 +44,7 @@ import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.HouseSizes
 import com.sc.biap.data.StockLevel
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -68,7 +69,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
-import java.io.File
 // #endregion
 
 // #region 2. State
@@ -87,6 +87,7 @@ object CompanySync {
     /** Latest records per listened collection, path -> body. */
     private val remote = HashMap<String, Map<String, JsonObject>>()
     private val fromCache = HashMap<String, Boolean>()
+
     /** Records with a send the server has not confirmed yet (from Firestore's own view). */
     private val pending = HashMap<String, Set<String>>()
 
@@ -102,6 +103,7 @@ object CompanySync {
     private val kicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val _running = MutableStateFlow(false)
+
     /** True while a round is in progress, for the pull-to-refresh spinner. */
     val running: StateFlow<Boolean> = _running.asStateFlow()
     // #endregion
@@ -132,8 +134,10 @@ object CompanySync {
             scope.launch { kicks.debounce(700).collect { round() } },
             // This phone's own changes: the database, and the two business settings.
             scope.launch { repo.biData.drop(1).debounce(1500).collect { kick() } },
-            scope.launch { androidx.compose.runtime.snapshotFlow { HouseSizes.sizes to StockLevel.low }
-                .drop(1).collect { kick() } },
+            scope.launch {
+                androidx.compose.runtime.snapshotFlow { HouseSizes.sizes to StockLevel.low }
+                    .drop(1).collect { kick() }
+            }
         )
     }
 
@@ -146,13 +150,18 @@ object CompanySync {
         remote.clear()
         fromCache.clear()
         pending.clear()
-        synchronized(inFlight) { inFlight.clear(); refused.clear() }
+        synchronized(inFlight) {
+            inFlight.clear()
+            refused.clear()
+        }
         base = null
         member = null
     }
 
     /** Ask for a round soon. */
-    fun kick() { kicks.tryEmit(Unit) }
+    fun kick() {
+        kicks.tryEmit(Unit)
+    }
 
     /** A round now, for pull-to-refresh. */
     suspend fun syncNow() = round()
@@ -185,14 +194,14 @@ object CompanySync {
     }
 
     private fun onSnapshot(name: String, snap: com.google.firebase.firestore.QuerySnapshot?) {
-            snap ?: return
-            synchronized(remote) {
-                remote[name] = snap.documents.associate { "${it.reference.path}" to bodyOf(it) }
-                fromCache[name] = snap.metadata.isFromCache
-                pending[name] = snap.documents.filter { it.metadata.hasPendingWrites() }.map { it.reference.path }.toSet()
-            }
-            kick()
+        snap ?: return
+        synchronized(remote) {
+            remote[name] = snap.documents.associate { "${it.reference.path}" to bodyOf(it) }
+            fromCache[name] = snap.metadata.isFromCache
+            pending[name] = snap.documents.filter { it.metadata.hasPendingWrites() }.map { it.reference.path }.toSet()
         }
+        kick()
+    }
 
     /** Marks this phone as the one that set the company up: its first round sends everything. */
     fun markClaimedHere(context: Context, uid: String) {
@@ -209,7 +218,7 @@ object CompanySync {
         val caps = m.caps
         val expected = CompanyDocs.readable(caps).size + 1
         val company: Map<String, JsonObject> = synchronized(remote) {
-            if (remote.size < expected) return@withLock   // not every collection has arrived yet
+            if (remote.size < expected) return@withLock // not every collection has arrived yet
             remote.values.fold(HashMap()) { acc, part -> acc.apply { putAll(part) } }
         }
         _running.value = true
@@ -256,6 +265,7 @@ object CompanySync {
                 }
                 when (decision) {
                     ThreeWay.Decision.Agreed -> if (l != null && l == r) agreed[path] = l
+
                     is ThreeWay.Decision.TakeRemote -> {
                         // Never removes anything here: records are never deleted from the
                         // company, so "the company has none" means this role cannot see it.
@@ -265,11 +275,13 @@ object CompanySync {
                             changedHere = true
                         }
                     }
+
                     is ThreeWay.Decision.SendLocal -> {
                         if (synchronized(inFlight) { refused[path] } == decision.local) continue
                         sends += Triple(path, decision.local, ThreeWay.push(b, decision.local, r, CompanyDocs.COUNTERS))
                         result[path] = decision.local
                     }
+
                     is ThreeWay.Decision.Merge -> {
                         sends += Triple(path, decision.merged, ThreeWay.push(b, decision.merged, r, CompanyDocs.COUNTERS))
                         result[path] = decision.merged
@@ -281,7 +293,10 @@ object CompanySync {
             if (changedHere) {
                 // Something was saved on this phone while the round was working it out: start
                 // over, rather than overwrite that save with a picture taken before it.
-                if (repo.biData.value !== before) { kick(); return@withLock }
+                if (repo.biData.value !== before) {
+                    kick()
+                    return@withLock
+                }
                 applyLocally(repo, CompanyDocs.fromDocs(result, local, caps), CompanyDocs.settingsFrom(result, settings), context)
             }
             for ((path, target, push) in sends) send(context, m.uid, path, target, push)
@@ -349,20 +364,32 @@ object CompanySync {
                 fields += FieldPath.of(*field.toTypedArray())
                 fields += FieldValue.increment(delta)
             }
-            if (stamp) { fields += FieldPath.of(CompanyDocs.WRITER); fields += uid }
+            if (stamp) {
+                fields += FieldPath.of(CompanyDocs.WRITER)
+                fields += uid
+            }
             ref.update(fields[0] as FieldPath, fields[1], *fields.drop(2).toTypedArray())
         }
         task.addOnSuccessListener {
             scope.launch {
                 roundLock.withLock {
-                    synchronized(inFlight) { inFlight.remove(path); refused.remove(path) }
-                    base?.let { b -> b[path] = target; saveBase(context, uid, b) }
+                    synchronized(inFlight) {
+                        inFlight.remove(path)
+                        refused.remove(path)
+                    }
+                    base?.let { b ->
+                        b[path] = target
+                        saveBase(context, uid, b)
+                    }
                 }
                 kick()
             }
         }.addOnFailureListener { e ->
             Log.w(TAG, "$path refused, kept on this phone: ${e.message}")
-            synchronized(inFlight) { inFlight.remove(path); refused[path] = target }
+            synchronized(inFlight) {
+                inFlight.remove(path)
+                refused[path] = target
+            }
         }
     }
     // #endregion
@@ -387,14 +414,16 @@ object CompanySync {
         val f = baseFile(context, uid)
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(JsonObject(base).toString())
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        if (!tmp.renameTo(f)) {
+            f.delete()
+            tmp.renameTo(f)
+        }
     }
     // #endregion
 
     // #region 7. Conversions
 
-    private fun bodyOf(d: DocumentSnapshot): JsonObject =
-        JsonObject((toJson(d.data ?: emptyMap<String, Any?>()) as JsonObject) - CompanyDocs.WRITER)
+    private fun bodyOf(d: DocumentSnapshot): JsonObject = JsonObject((toJson(d.data ?: emptyMap<String, Any?>()) as JsonObject) - CompanyDocs.WRITER)
 
     internal fun toJson(v: Any?): JsonElement = when (v) {
         null -> JsonNull
@@ -412,8 +441,11 @@ object CompanySync {
 
     internal fun fromJson(e: JsonElement): Any? = when (e) {
         is JsonNull -> null
+
         is JsonObject -> e.mapValues { fromJson(it.value) }
+
         is JsonArray -> e.map(::fromJson)
+
         is JsonPrimitive -> when {
             e.isString -> e.content
             e.booleanOrNull != null -> e.booleanOrNull

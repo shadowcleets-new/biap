@@ -1,3 +1,7 @@
+/**
+ * @file OrphanImageCleanupWorker.kt
+ * @description Background job that removes local photo files no design or job still points at.
+ */
 package com.sc.biap.util
 
 import android.content.Context
@@ -6,10 +10,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.sc.biap.data.room.AppDatabase
 import com.sc.biap.security.DatabaseKey
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 class OrphanImageCleanupWorker(
     appContext: Context,
@@ -20,7 +24,7 @@ class OrphanImageCleanupWorker(
         try {
             val context = applicationContext
             val dbFolder = context.getDatabasePath("bi_database.db").parentFile ?: return@withContext Result.failure()
-            
+
             // 1. Find all user database files
             val dbFiles = dbFolder.listFiles { file ->
                 file.name.startsWith("bi_database") && file.name.endsWith(".db")
@@ -103,7 +107,7 @@ internal fun findOrphanedImageFiles(
     filesDir: File,
     activeImagePaths: Set<String>,
     now: Long,
-    minAgeMs: Long = ORPHAN_MIN_AGE_MS,
+    minAgeMs: Long = ORPHAN_MIN_AGE_MS
 ): List<File> {
     val images = filesDir.listFiles { file ->
         file.name.startsWith("img_") && file.name.endsWith(".jpg")

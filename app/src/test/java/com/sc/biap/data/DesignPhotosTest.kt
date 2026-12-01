@@ -1,10 +1,3 @@
-package com.sc.biap.data
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
 /**
  * @file DesignPhotosTest.kt
  * @description The cover/extras split, which callers are not supposed to be able to see.
@@ -14,6 +7,13 @@ import org.junit.Test
  * carry the whole illusion - and a mistake in either loses photographs rather than misplacing
  * them.
  */
+package com.sc.biap.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
 class DesignPhotosTest {
 
     /**
@@ -22,16 +22,15 @@ class DesignPhotosTest {
      * would win every comparison for a reason that has nothing to do with what is being
      * asserted.
      */
-    private fun design(vararg photos: DesignPhoto) =
-        Design(id = "d", name = "Green gola", category = "Salwar Kameez", updatedAt = 1_000L)
-            .withPhotos(photos.toList(), now = 1_000L)
+    private fun design(vararg photos: DesignPhoto) = Design(id = "d", name = "Green gola", category = "Salwar Kameez", updatedAt = 1_000L)
+        .withPhotos(photos.toList(), now = 1_000L)
 
     @Test
     fun `the first photo becomes the cover and the rest become extras`() {
         val d = design(
             DesignPhoto(localPath = "a.jpg"),
             DesignPhoto(localPath = "b.jpg"),
-            DesignPhoto(localPath = "c.jpg"),
+            DesignPhoto(localPath = "c.jpg")
         )
 
         assertEquals("a.jpg", d.imagePath)
@@ -44,7 +43,7 @@ class DesignPhotosTest {
         val given = listOf(
             DesignPhoto(localPath = "a.jpg", ref = "img_a"),
             DesignPhoto(localPath = "b.jpg"),
-            DesignPhoto(ref = "img_c", uploadedBy = "someone-else"),
+            DesignPhoto(ref = "img_c", uploadedBy = "someone-else")
         )
         assertEquals(given, design(*given.toTypedArray()).photos)
     }
@@ -103,7 +102,7 @@ class DesignPhotosTest {
         val d = design(DesignPhoto(localPath = "a.jpg"), DesignPhoto(localPath = "b.jpg"))
         val swapped = d.withPhotos(
             listOf(DesignPhoto(localPath = "new.jpg")) + d.photos.drop(1),
-            now = 9_000L,
+            now = 9_000L
         )
 
         assertEquals("cover was replaced", 9_000L, swapped.imageUpdatedAt)
@@ -139,14 +138,14 @@ class DesignPhotosTest {
 
         val photoAdded = base.withPhotos(
             base.photos + DesignPhoto(localPath = "b.jpg"),
-            now = 5_000L,
+            now = 5_000L
         )
         // Another device edits something unrelated LATER, still holding the one-photo list.
         val priceEdited = base.copy(name = "Green gola v2", updatedAt = 9_000L)
 
         val merged = SyncMerger.merge(
             BusinessIntelligenceData(designs = listOf(priceEdited)),
-            BusinessIntelligenceData(designs = listOf(photoAdded)),
+            BusinessIntelligenceData(designs = listOf(photoAdded))
         ).designs.single()
 
         assertEquals("the later record still wins the name", "Green gola v2", merged.name)
@@ -164,7 +163,7 @@ class DesignPhotosTest {
 
         val merged = SyncMerger.merge(
             BusinessIntelligenceData(designs = listOf(here)),
-            BusinessIntelligenceData(designs = listOf(there)),
+            BusinessIntelligenceData(designs = listOf(there))
         ).designs.single()
 
         assertEquals(listOf("c.jpg"), merged.extraImages.map { it.localPath })

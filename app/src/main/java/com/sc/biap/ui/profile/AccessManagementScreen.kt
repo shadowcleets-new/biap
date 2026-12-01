@@ -1,5 +1,3 @@
-package com.sc.biap.ui.profile
-
 /**
  * @file AccessManagementScreen.kt
  * @description Assign access levels to colleagues, within what the actor is allowed to do.
@@ -8,9 +6,18 @@ package com.sc.biap.ui.profile
  * an Admin unable to promote another Admin, nobody able to change their own level - is also
  * enforced in firestore.rules. This is the courtesy layer; that file is the security.
  */
+package com.sc.biap.ui.profile
 
 import android.content.Intent
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,9 +27,34 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +85,7 @@ private val LockedIconSize = 18.dp
 fun AccessManagementScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: AccessManagementViewModel = viewModel { AccessManagementViewModel() },
+    viewModel: AccessManagementViewModel = viewModel { AccessManagementViewModel() }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -79,10 +111,13 @@ fun AccessManagementScreen(
         val sms = state.smsToSend ?: return@LaunchedEffect
         val intent = if (sms.isEmail) {
             // A Google account has no SMS: share the invite (WhatsApp, email ...) instead.
-            Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, sms.body)
-            }, "Send the invite")
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, sms.body)
+                },
+                "Send the invite"
+            )
         } else {
             Intent(Intent.ACTION_SENDTO, "smsto:${sms.phone}".toUri()).apply { putExtra("sms_body", sms.body) }
         }
@@ -162,7 +197,7 @@ fun AccessManagementScreen(
                     viewModel.setStatus(member, "removed")
                 }) { Text("Remove") }
             },
-            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { removing = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { removing = null }) { Text("Cancel") } }
         )
     }
 
@@ -210,6 +245,7 @@ fun AccessManagementScreen(
                             "You are ${state.myLevel.label}. " + when (state.myLevel) {
                                 AccessLevel.OWNER ->
                                     "You can set anyone's level, including Owners and Admins."
+
                                 else ->
                                     "You can manage everyone below Admin. Only an Owner can " +
                                         "appoint or change an Owner or Admin."
@@ -230,7 +266,7 @@ fun AccessManagementScreen(
                             onSuspend = { viewModel.setStatus(member, "suspended") },
                             onReactivate = { viewModel.setStatus(member, "active") },
                             onRemove = { removing = member },
-                            onReinvite = { reinviting = member },
+                            onReinvite = { reinviting = member }
                         )
                     }
 
@@ -263,10 +299,10 @@ fun AccessManagementScreen(
                             Column(Modifier.fillMaxWidth().padding(vertical = AtelierSpacing.Micro)) {
                                 Text(entry.what, style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault())
+                                    java.text.SimpleDateFormat("d MMM, h:mm a", androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
                                         .format(java.util.Date(entry.at)) + " · " + entry.byName,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -288,7 +324,7 @@ private fun MemberRow(
     onSuspend: () -> Unit,
     onReactivate: () -> Unit,
     onRemove: () -> Unit,
-    onReinvite: () -> Unit,
+    onReinvite: () -> Unit
 ) {
     var actions by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -322,7 +358,7 @@ private fun MemberRow(
                     Text(
                         if (member.status == "suspended") "Paused" else "Removed",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -390,19 +426,33 @@ private fun MemberRow(
                 }
             }
 
-            if (manageable && !isPending) Box {
-                IconButton(onClick = { actions = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "More for ${member.displayName}")
-                }
-                DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
-                    if (member.status == "active") {
-                        DropdownMenuItem(text = { Text("Pause access") }, onClick = { actions = false; onSuspend() })
-                    } else {
-                        DropdownMenuItem(text = { Text("Give access again") }, onClick = { actions = false; onReactivate() })
+            if (manageable && !isPending) {
+                Box {
+                    IconButton(onClick = { actions = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More for ${member.displayName}")
                     }
-                    DropdownMenuItem(text = { Text("Re-invite (new number or account)") }, onClick = { actions = false; onReinvite() })
-                    if (member.status != "removed") {
-                        DropdownMenuItem(text = { Text("Remove from company") }, onClick = { actions = false; onRemove() })
+                    DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                        if (member.status == "active") {
+                            DropdownMenuItem(text = { Text("Pause access") }, onClick = {
+                                actions = false
+                                onSuspend()
+                            })
+                        } else {
+                            DropdownMenuItem(text = { Text("Give access again") }, onClick = {
+                                actions = false
+                                onReactivate()
+                            })
+                        }
+                        DropdownMenuItem(text = { Text("Re-invite (new number or account)") }, onClick = {
+                            actions = false
+                            onReinvite()
+                        })
+                        if (member.status != "removed") {
+                            DropdownMenuItem(text = { Text("Remove from company") }, onClick = {
+                                actions = false
+                                onRemove()
+                            })
+                        }
                     }
                 }
             }
@@ -464,7 +514,7 @@ private fun InviteDialog(
     onInvite: (String, AccessLevel) -> Unit,
     title: String = "Invite someone",
     note: String = "They sign in with exactly this number (SMS code) or this Google account. " +
-        "The invite lasts 7 days; your messaging app opens with it ready to send.",
+        "The invite lasts 7 days; your messaging app opens with it ready to send."
 ) {
     var phone by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(levels.lastOrNull() ?: AccessLevel.STAFF) }
@@ -506,7 +556,10 @@ private fun InviteDialog(
                                         )
                                     }
                                 },
-                                onClick = { level = option; expanded = false }
+                                onClick = {
+                                    level = option
+                                    expanded = false
+                                }
                             )
                         }
                     }

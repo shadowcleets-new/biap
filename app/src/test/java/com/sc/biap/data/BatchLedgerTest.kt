@@ -1,3 +1,7 @@
+/**
+ * @file BatchLedgerTest.kt
+ * @description The ledger and the stock column have to agree, always.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -15,17 +19,16 @@ import org.junit.Test
  */
 class BatchLedgerTest {
 
-    private fun batch(number: Int, quantity: Int, remaining: Int = quantity, price: Long = 115_000) =
-        Batch(
-            id = "b$number",
-            designId = "d1",
-            size = "L",
-            number = number,
-            quantity = quantity,
-            remaining = remaining,
-            price = price,
-            createdAt = number * 1_000L,
-        )
+    private fun batch(number: Int, quantity: Int, remaining: Int = quantity, price: Long = 115_000) = Batch(
+        id = "b$number",
+        designId = "d1",
+        size = "L",
+        number = number,
+        quantity = quantity,
+        remaining = remaining,
+        price = price,
+        createdAt = number * 1_000L
+    )
 
     // --- numbering ---
 

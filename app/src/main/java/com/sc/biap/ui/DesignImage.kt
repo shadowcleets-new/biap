@@ -1,19 +1,3 @@
-package com.sc.biap.ui
-
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.sc.biap.util.FileUtils
-import com.sc.biap.util.DriveImageStore
-import java.io.File
-
 /**
  * @file DesignImage.kt
  * @description Resolves what a design's photo should load from, and says so honestly
@@ -40,6 +24,21 @@ import java.io.File
  *   old version resolved once per `imageRef` and never tried again, so a single transient
  *   failure left the photo blank for as long as the screen stayed open.
  */
+package com.sc.biap.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.sc.biap.util.DriveImageStore
+import com.sc.biap.util.FileUtils
+import java.io.File
 
 @Immutable
 sealed interface DesignImageState {

@@ -21,10 +21,9 @@ object PassphraseStore {
 
     private const val PREF_NAME = "sync_passphrase"
 
-    fun get(context: Context): CharArray? =
-        SecureStore.get(context, PREF_NAME)
-            ?.takeIf { it.isNotBlank() }
-            ?.toCharArray()
+    fun get(context: Context): CharArray? = SecureStore.get(context, PREF_NAME)
+        ?.takeIf { it.isNotBlank() }
+        ?.toCharArray()
 
     fun save(context: Context, passphrase: CharArray) {
         // Written synchronously: a sync runs immediately after this.

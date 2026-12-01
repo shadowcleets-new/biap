@@ -1,3 +1,7 @@
+/**
+ * @file AccessLevelTest.kt
+ * @description The assignment matrix.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -30,7 +34,7 @@ class AccessLevelTest {
         AccessLevel.MANAGER,
         AccessLevel.ACCOUNTANT,
         AccessLevel.STAFF,
-        AccessLevel.VIEWER,
+        AccessLevel.VIEWER
     )
 
     @Test

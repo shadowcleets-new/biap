@@ -1,5 +1,3 @@
-package com.sc.biap.util
-
 /**
  * @file DesignShare.kt
  * @description Turning designs into things that leave the app: a picture card for WhatsApp,
@@ -12,6 +10,7 @@ package com.sc.biap.util
  * 3. PHOTO + CARD RENDERING
  * 4. SHARE SHEET
  */
+package com.sc.biap.util
 
 // #region Imports
 import android.content.ClipData
@@ -30,9 +29,9 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import com.sc.biap.data.Design
 import com.sc.biap.ui.main.rupees
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 // #endregion
 
 /** What a buyer is shown. Stock counts are internal by default; sizes still show. */
@@ -42,11 +41,10 @@ object DesignShare {
 
     // #region Pure text rules
     /** "L 8 · XL 6 · 3XL 4" - only sizes with stock, smallest first. Empty when nothing is in stock. */
-    fun sizesInStock(design: Design, withCounts: Boolean = true): String =
-        design.sizeInventories
-            .filter { it.stock > 0 }
-            .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-            .joinToString(" · ") { if (withCounts) "${com.sc.biap.util.SizeUtils.label(it.size)} ${it.stock}" else com.sc.biap.util.SizeUtils.label(it.size) }
+    fun sizesInStock(design: Design, withCounts: Boolean = true): String = design.sizeInventories
+        .filter { it.stock > 0 }
+        .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
+        .joinToString(" · ") { if (withCounts) "${com.sc.biap.util.SizeUtils.label(it.size)} ${it.stock}" else com.sc.biap.util.SizeUtils.label(it.size) }
 
     /** "₹1,150" or "₹1,150 – ₹1,275", over sizes in stock; null when none is priced. */
     fun priceRange(design: Design): String? {
@@ -66,10 +64,10 @@ object DesignShare {
     // #endregion
 
     // #region Photo + card rendering
+
     /** The cover photo as a local file, fetching it from Drive once if needed. */
-    suspend fun coverFile(context: Context, design: Design): File? =
-        FileUtils.resolveExistingImageFile(context, design.imagePath)
-            ?: design.imageRef?.takeIf { it.isNotBlank() }?.let { DriveImageStore.ensureLocal(context, it) }
+    suspend fun coverFile(context: Context, design: Design): File? = FileUtils.resolveExistingImageFile(context, design.imagePath)
+        ?: design.imageRef?.takeIf { it.isNotBlank() }?.let { DriveImageStore.ensureLocal(context, it) }
 
     /** Decoded no wider than [maxWidth], upright (camera EXIF rotation applied on API 28+). */
     fun decode(file: File, maxWidth: Int): Bitmap? = runCatching {
@@ -113,8 +111,15 @@ object DesignShare {
 
         val pad = 64f
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1F.toInt() }
-        val title = Paint(ink).apply { textSize = 60f; typeface = Typeface.DEFAULT_BOLD }
-        val meta = Paint(ink).apply { textSize = 34f; color = 0xFF5E5E66.toInt(); letterSpacing = 0.08f }
+        val title = Paint(ink).apply {
+            textSize = 60f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val meta = Paint(ink).apply {
+            textSize = 34f
+            color = 0xFF5E5E66.toInt()
+            letterSpacing = 0.08f
+        }
         val body = Paint(ink).apply { textSize = 42f }
 
         var y = photoH + 96f
@@ -128,7 +133,10 @@ object DesignShare {
         if (options.prices) {
             priceRange(design)?.let { price ->
                 val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1F.toInt() }
-                val text = Paint(body).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
+                val text = Paint(body).apply {
+                    color = Color.WHITE
+                    typeface = Typeface.DEFAULT_BOLD
+                }
                 val tw = text.measureText(price)
                 val top = photoH - 120f
                 c.drawRoundRect(RectF(pad - 8, top, pad + tw + 56, top + 84), 42f, 42f, pill)
@@ -146,20 +154,22 @@ object DesignShare {
     }
 
     /** Writes the card for [design] and returns the file, ready to share. */
-    suspend fun cardFile(context: Context, design: Design, options: ShareOptions): File =
-        withContext(Dispatchers.IO) {
-            val photo = coverFile(context, design)?.let { decode(it, 1080) }
-            val card = renderCard(design, photo, options)
-            shareDir(context).resolve("design-card.png").also { out ->
-                out.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
+    suspend fun cardFile(context: Context, design: Design, options: ShareOptions): File = withContext(Dispatchers.IO) {
+        val photo = coverFile(context, design)?.let { decode(it, 1080) }
+        val card = renderCard(design, photo, options)
+        shareDir(context).resolve("design-card.png").also { out ->
+            out.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
     // #endregion
 
     // #region Share sheet
+
     /** A clean folder that only ever holds what is being shared right now. */
-    fun shareDir(context: Context): File =
-        context.cacheDir.resolve("share").apply { deleteRecursively(); mkdirs() }
+    fun shareDir(context: Context): File = context.cacheDir.resolve("share").apply {
+        deleteRecursively()
+        mkdirs()
+    }
 
     /** Opens Android's share sheet (WhatsApp, Gmail, Drive...) for [file]. */
     fun share(context: Context, file: File, mime: String, text: String? = null, title: String) {

@@ -1,6 +1,11 @@
+/**
+ * @file DatabaseAdoptionTest.kt
+ * @description Verifies MD5-to-SHA256 database file adoption including WAL/SHM/.bak sidecars and sync stamp.
+ */
 package com.sc.biap.data
 
 import android.content.SharedPreferences
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -8,7 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * Verifies MD5-to-SHA256 database file adoption including WAL/SHM/.bak sidecars and sync stamp.
@@ -38,11 +42,11 @@ class DatabaseAdoptionTest {
         val oldSuffix = legacyMd5DatabaseSuffix("uid-1")
         val newSuffix = sha256DatabaseSuffix("uid-1")
 
-        val fromDb = File(dbDir, "bi_database${oldSuffix}.db").apply { writeText("db-bytes") }
-        val fromWal = File(dbDir, "bi_database${oldSuffix}.db-wal").apply { writeText("wal-bytes") }
-        val fromShm = File(dbDir, "bi_database${oldSuffix}.db-shm").apply { writeText("shm-bytes") }
-        val fromBak = File(dbDir, "bi_database${oldSuffix}.db.bak").apply { writeText("bak-bytes") }
-        val toDb = File(dbDir, "bi_database${newSuffix}.db")
+        val fromDb = File(dbDir, "bi_database$oldSuffix.db").apply { writeText("db-bytes") }
+        val fromWal = File(dbDir, "bi_database$oldSuffix.db-wal").apply { writeText("wal-bytes") }
+        val fromShm = File(dbDir, "bi_database$oldSuffix.db-shm").apply { writeText("shm-bytes") }
+        val fromBak = File(dbDir, "bi_database$oldSuffix.db.bak").apply { writeText("bak-bytes") }
+        val toDb = File(dbDir, "bi_database$newSuffix.db")
 
         val prefs = FakeSharedPreferences().apply {
             edit().putLong("last_sync_at$oldSuffix", 1_700_000_000_000L).commit()
@@ -53,7 +57,7 @@ class DatabaseAdoptionTest {
             toDb = toDb,
             prefs = prefs,
             oldPrefKey = "last_sync_at$oldSuffix",
-            newPrefKey = "last_sync_at$newSuffix",
+            newPrefKey = "last_sync_at$newSuffix"
         )
 
         assertTrue(changed)
@@ -85,7 +89,7 @@ class DatabaseAdoptionTest {
             toDb = toDb,
             prefs = prefs,
             oldPrefKey = "last_sync_at_old",
-            newPrefKey = "last_sync_at_new",
+            newPrefKey = "last_sync_at_new"
         )
 
         assertTrue(toDb.exists())
@@ -106,7 +110,7 @@ class DatabaseAdoptionTest {
             toDb = toDb,
             prefs = FakeSharedPreferences(),
             oldPrefKey = "last_sync_at_old",
-            newPrefKey = "last_sync_at_new",
+            newPrefKey = "last_sync_at_new"
         )
 
         assertTrue(changed)
@@ -126,7 +130,7 @@ class DatabaseAdoptionTest {
             toDb = toDb,
             prefs = FakeSharedPreferences(),
             oldPrefKey = "last_sync_at_old",
-            newPrefKey = "last_sync_at_new",
+            newPrefKey = "last_sync_at_new"
         )
 
         assertFalse(changed)
@@ -139,16 +143,14 @@ class DatabaseAdoptionTest {
         private val data = mutableMapOf<String, Any?>()
 
         override fun getAll(): MutableMap<String, *> = data.toMutableMap()
-        override fun getString(key: String?, defValue: String?): String? =
-            data[key] as? String ?: defValue
+        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
+
         @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
         override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
         override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
         override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
-            data[key] as? Boolean ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
         override fun contains(key: String?): Boolean = data.containsKey(key)
 
         override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
@@ -192,11 +194,11 @@ class DatabaseAdoptionTest {
         }
 
         override fun registerOnSharedPreferenceChangeListener(
-            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?
         ) {}
 
         override fun unregisterOnSharedPreferenceChangeListener(
-            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?
         ) {}
     }
 }

@@ -1,3 +1,14 @@
+/**
+ * @file WorkDialogs.kt
+ * @description Putting work in, and taking it back out.
+ *
+ * THE ADDING FLOW IS A QUESTION, NOT A FORM:
+ *   It opens by asking which of three things is happening, in the workshop's own words -
+ *   a new design, making more, or pieces to be fixed - and only then shows the fields that
+ *   question needs. A single form carrying every field for all three would make everybody
+ *   read past two thirds of it every time, and it is the people who do not use the app all
+ *   day who would pay for that.
+ */
 package com.sc.biap.ui.hub
 
 // #region Imports
@@ -30,9 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,18 +68,6 @@ import com.sc.biap.ui.components.MediaAttachments
 import com.sc.biap.ui.main.DesignThumbnail
 // #endregion
 
-/**
- * @file WorkDialogs.kt
- * @description Putting work in, and taking it back out.
- *
- * THE ADDING FLOW IS A QUESTION, NOT A FORM:
- *   It opens by asking which of three things is happening, in the workshop's own words -
- *   a new design, making more, or pieces to be fixed - and only then shows the fields that
- *   question needs. A single form carrying every field for all three would make everybody
- *   read past two thirds of it every time, and it is the people who do not use the app all
- *   day who would pay for that.
- */
-
 // #region Adding
 
 private enum class AddStep { CHOOSE, SAMPLE, PRODUCTION, ALTERATION }
@@ -79,21 +78,34 @@ internal fun AddWorkSheet(
     state: WorkUiState,
     onDismiss: () -> Unit,
     onSample: (
-        name: String, karigar: String, activity: String, note: String,
-        photo: String?, voice: String?,
+        name: String,
+        karigar: String,
+        activity: String,
+        note: String,
+        photo: String?,
+        voice: String?
     ) -> Unit,
     onProduction: (
-        designId: String, karigar: String, activity: String,
-        quantities: Map<String, Int>, batchNumber: Int, note: String,
+        designId: String,
+        karigar: String,
+        activity: String,
+        quantities: Map<String, Int>,
+        batchNumber: Int,
+        note: String
     ) -> Unit,
     onAlteration: (
-        designId: String, size: String, karigar: String, qty: Int, note: String,
-        photo: String?, voice: String?,
-    ) -> Unit,
+        designId: String,
+        size: String,
+        karigar: String,
+        qty: Int,
+        note: String,
+        photo: String?,
+        voice: String?
+    ) -> Unit
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     var step by remember { mutableStateOf(AddStep.CHOOSE) }
 
@@ -103,37 +115,39 @@ internal fun AddWorkSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (step) {
                 AddStep.CHOOSE -> {
                     Text(
                         "What is happening?",
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.SemiBold
                     )
                     ChoiceRow(
                         icon = Icons.Default.Lightbulb,
                         title = "A new design",
                         body = "A karigar is making one sample for you to look at.",
-                        onClick = { step = AddStep.SAMPLE },
+                        onClick = { step = AddStep.SAMPLE }
                     )
                     ChoiceRow(
                         icon = Icons.Default.LocalShipping,
                         title = "Make more of a design",
                         body = "A run of pieces for something already in your catalogue.",
-                        onClick = { step = AddStep.PRODUCTION },
+                        onClick = { step = AddStep.PRODUCTION }
                     )
                     ChoiceRow(
                         icon = Icons.Default.Build,
                         title = "Pieces to be fixed",
                         body = "A few pieces going back to be altered or replaced.",
-                        onClick = { step = AddStep.ALTERATION },
+                        onClick = { step = AddStep.ALTERATION }
                     )
                 }
 
                 AddStep.SAMPLE -> SampleForm(state, onSample)
+
                 AddStep.PRODUCTION -> ProductionForm(state, onProduction)
+
                 AddStep.ALTERATION -> AlterationForm(state, onAlteration)
             }
         }
@@ -150,7 +164,7 @@ private fun ChoiceRow(icon: ImageVector, title: String, body: String, onClick: (
             .background(scheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
@@ -161,7 +175,7 @@ private fun ChoiceRow(icon: ImageVector, title: String, body: String, onClick: (
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = scheme.onSurfaceVariant,
+            tint = scheme.onSurfaceVariant
         )
     }
 }
@@ -170,9 +184,13 @@ private fun ChoiceRow(icon: ImageVector, title: String, body: String, onClick: (
 private fun SampleForm(
     state: WorkUiState,
     onConfirm: (
-        name: String, karigar: String, activity: String, note: String,
-        photo: String?, voice: String?,
-    ) -> Unit,
+        name: String,
+        karigar: String,
+        activity: String,
+        note: String,
+        photo: String?,
+        voice: String?
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<String?>(null) }
@@ -186,14 +204,14 @@ private fun SampleForm(
         "It is not added to your catalogue yet. When the sample comes back and you approve " +
             "it, it becomes a real design.",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     OutlinedTextField(
         value = name,
         onValueChange = { if (it.length <= 80) name = it },
         label = { Text("What shall we call it?") },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     )
     Label("WHO IS MAKING IT")
     NamePicker(state.karigars.map { it.name }, karigar) { karigar = it }
@@ -203,19 +221,19 @@ private fun SampleForm(
         value = note,
         onValueChange = { if (it.length <= 200) note = it },
         label = { Text("Note (optional)") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     )
     Label("A PICTURE OR A SPOKEN NOTE")
     MediaAttachments(
         photoPath = photo,
         voicePath = voice,
         onPhotoChange = { photo = it },
-        onVoiceChange = { voice = it },
+        onVoiceChange = { voice = it }
     )
     ConfirmButton(
         text = "Ask for the sample",
         enabled = name.isNotBlank() && karigar.isNotBlank(),
-        onClick = { onConfirm(name, karigar, activity, note, photo, voice) },
+        onClick = { onConfirm(name, karigar, activity, note, photo, voice) }
     )
 }
 
@@ -223,9 +241,13 @@ private fun SampleForm(
 private fun ProductionForm(
     state: WorkUiState,
     onConfirm: (
-        designId: String, karigar: String, activity: String,
-        quantities: Map<String, Int>, batchNumber: Int, note: String,
-    ) -> Unit,
+        designId: String,
+        karigar: String,
+        activity: String,
+        quantities: Map<String, Int>,
+        batchNumber: Int,
+        note: String
+    ) -> Unit
 ) {
     var design by remember { mutableStateOf<Design?>(null) }
     var karigar by remember { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
@@ -239,7 +261,7 @@ private fun ProductionForm(
         Text(
             "Which design?",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DesignPicker(state.designsById.values.toList()) { design = it }
         return
@@ -260,13 +282,13 @@ private fun ProductionForm(
             Text(
                 inv.size,
                 style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.width(56.dp),
+                modifier = Modifier.width(56.dp)
             )
             Text(
                 "${inv.stock} in stock",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = quantities[inv.size].orEmpty(),
@@ -276,7 +298,7 @@ private fun ProductionForm(
                 placeholder = { Text("0") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(96.dp),
+                modifier = Modifier.width(96.dp)
             )
         }
     }
@@ -289,14 +311,14 @@ private fun ProductionForm(
         value = note,
         onValueChange = { if (it.length <= 200) note = it },
         label = { Text("Note (optional)") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     )
 
     val parsed = quantities.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
     ConfirmButton(
         text = if (parsed.isEmpty()) "Enter quantities" else "Order ${parsed.values.sum()} pieces",
         enabled = parsed.isNotEmpty() && karigar.isNotBlank(),
-        onClick = { onConfirm(chosen.id, karigar, activity, parsed, 0, note) },
+        onClick = { onConfirm(chosen.id, karigar, activity, parsed, 0, note) }
     )
 }
 
@@ -304,9 +326,14 @@ private fun ProductionForm(
 private fun AlterationForm(
     state: WorkUiState,
     onConfirm: (
-        designId: String, size: String, karigar: String, qty: Int, note: String,
-        photo: String?, voice: String?,
-    ) -> Unit,
+        designId: String,
+        size: String,
+        karigar: String,
+        qty: Int,
+        note: String,
+        photo: String?,
+        voice: String?
+    ) -> Unit
 ) {
     var design by remember { mutableStateOf<Design?>(null) }
     var photo by remember { mutableStateOf<String?>(null) }
@@ -322,7 +349,7 @@ private fun AlterationForm(
         Text(
             "Which design?",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DesignPicker(state.designsById.values.toList()) {
             design = it
@@ -352,13 +379,13 @@ private fun AlterationForm(
         isError = tooMany,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     )
     OutlinedTextField(
         value = note,
         onValueChange = { if (it.length <= 200) note = it },
         label = { Text("What is wrong with them?") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     )
     // The reason this screen exists. A photograph of the fault and four spoken seconds
     // about it beat any field asking somebody to write it down, and are far likelier to
@@ -368,12 +395,12 @@ private fun AlterationForm(
         photoPath = photo,
         voicePath = voice,
         onPhotoChange = { photo = it },
-        onVoiceChange = { voice = it },
+        onVoiceChange = { voice = it }
     )
     ConfirmButton(
         text = "Send for alteration",
         enabled = count > 0 && !tooMany && size.isNotBlank() && karigar.isNotBlank(),
-        onClick = { onConfirm(chosen.id, size, karigar, count, note, photo, voice) },
+        onClick = { onConfirm(chosen.id, size, karigar, count, note, photo, voice) }
     )
 }
 // #endregion
@@ -392,7 +419,7 @@ internal fun ReceiveLotDialog(
     lot: WorkLot,
     onConfirmWhole: () -> Unit,
     onConfirmRow: (rowId: String, qty: Int) -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     AlertDialog(
@@ -403,21 +430,22 @@ internal fun ReceiveLotDialog(
                 modifier = Modifier
                     .heightIn(max = 400.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    if (lot.kind == WorkKind.PRODUCTION)
+                    if (lot.kind == WorkKind.PRODUCTION) {
                         "These go into stock as a new batch."
-                    else
-                        "These go back into stock.",
+                    } else {
+                        "These go back into stock."
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant
                 )
                 if (lot.rows.size > 1) {
                     Text(
                         "If only some sizes have come, tap just those.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant
                     )
                     lot.rows.filter { it.outstanding > 0 }.forEach { row ->
                         Row(
@@ -426,14 +454,14 @@ internal fun ReceiveLotDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onConfirmRow(row.id, row.outstanding) }
                                 .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(com.sc.biap.util.SizeUtils.label(row.size), style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 "${row.outstanding} still out",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant,
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
@@ -443,7 +471,7 @@ internal fun ReceiveLotDialog(
         confirmButton = {
             TextButton(onClick = onConfirmWhole) { Text("All ${lot.outstanding} came back") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
@@ -455,16 +483,17 @@ internal fun FinishLotDialog(lot: WorkLot, onConfirm: () -> Unit, onDismiss: () 
         title = { Text("Finish this ${lot.kind.label.lowercase()}?") },
         text = {
             Text(
-                if (lot.outstanding > 0)
+                if (lot.outstanding > 0) {
                     "${lot.outstanding} of ${lot.sent} never came back. They are NOT put into " +
                         "stock - they stay on the record as missing, so you can see it later."
-                else
-                    "Everything came back. This just closes the job.",
-                style = MaterialTheme.typography.bodySmall,
+                } else {
+                    "Everything came back. This just closes the job."
+                },
+                style = MaterialTheme.typography.bodySmall
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Finish") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 // #endregion
@@ -481,7 +510,7 @@ private fun Label(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
 
@@ -494,13 +523,13 @@ private fun NamePicker(options: List<String>, selected: String, onSelect: (Strin
             .fillMaxWidth()
             .horizontalFadingEdges(scrollState)
             .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         options.forEach { option ->
             FilterChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
-                label = { Text(option) },
+                label = { Text(option) }
             )
         }
     }
@@ -511,7 +540,7 @@ private fun DesignPicker(designs: List<Design>, onPick: (Design) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         designs.filter { it.archivedAt == 0L }.sortedBy { it.name.lowercase() }.forEach { d ->
             Row(
@@ -520,14 +549,14 @@ private fun DesignPicker(designs: List<Design>, onPick: (Design) -> Unit) {
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onPick(d) }
                     .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.Center
                 ) { DesignThumbnail(d, 44.dp) }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -535,7 +564,7 @@ private fun DesignPicker(designs: List<Design>, onPick: (Design) -> Unit) {
                     Text(
                         "${d.sizeInventories.sumOf { it.stock }} in stock",
                         style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant
                     )
                 }
             }
@@ -552,14 +581,14 @@ private fun DesignChosen(design: Design, onChange: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(scheme.surfaceContainerHigh)
             .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(scheme.surface),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) { DesignThumbnail(design, 40.dp) }
         Spacer(Modifier.width(12.dp))
         Text(design.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -572,7 +601,7 @@ private fun ConfirmButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     androidx.compose.material3.Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     ) { Text(text) }
 }
 // #endregion

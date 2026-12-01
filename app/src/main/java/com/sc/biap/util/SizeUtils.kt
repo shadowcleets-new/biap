@@ -54,7 +54,5 @@ object SizeUtils {
     /**
      * Sorts a list of size strings logically.
      */
-    fun sortSizes(sizes: List<String>): List<String> {
-        return sizes.sortedBy { getSizeSortWeight(it) }
-    }
+    fun sortSizes(sizes: List<String>): List<String> = sizes.sortedBy { getSizeSortWeight(it) }
 }

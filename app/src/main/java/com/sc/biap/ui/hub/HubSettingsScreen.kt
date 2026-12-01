@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -82,14 +81,14 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                },
+                }
             )
-        },
+        }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HubSectionHeading("Sizes you make", hint = "Add Design offers these, smallest first. Tap one to remove it.")
 
@@ -100,7 +99,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         selected = true,
                         // At least one size stays, or Add Design would have nothing to offer.
                         onClick = { if (sizes.size > 1) HouseSizes.set(context, sizes - size) },
-                        leading = { Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp)) },
+                        leading = { Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp)) }
                     )
                 }
             }
@@ -114,7 +113,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             text = com.sc.biap.util.SizeUtils.label(size),
                             selected = false,
                             onClick = { add(size) },
-                            leading = { Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp)) },
+                            leading = { Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp)) }
                         )
                     }
                 }
@@ -129,14 +128,15 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     isError = typed.isNotEmpty() && typed in sizes,
                     supportingText = if (typed.isNotEmpty() && typed in sizes) {
                         { Text("Already in your sizes") }
-                    } else null,
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (canAdd) add(typed) }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f)
                 )
                 Button(onClick = { add(typed) }, enabled = canAdd) { Text("Add") }
             }
-
         }
     }
 }

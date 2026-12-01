@@ -16,7 +16,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class Migration11To12Test {
 
-    init { System.loadLibrary("sqlcipher") }
+    init {
+        System.loadLibrary("sqlcipher")
+    }
 
     private val dbName = "migration-11-12"
 
@@ -25,7 +27,7 @@ class Migration11To12Test {
         InstrumentationRegistry.getInstrumentation(),
         AppDatabase::class.java,
         emptyList(),
-        SupportOpenHelperFactory("test-key".toByteArray()),
+        SupportOpenHelperFactory("test-key".toByteArray())
     )
 
     @Test fun addsHistoryAndKeepsDesigns() {
@@ -37,10 +39,14 @@ class Migration11To12Test {
         }
         helper.runMigrationsAndValidate(dbName, 12, true, AppDatabase.MIGRATION_11_12).use { db ->
             db.query("SELECT name FROM designs WHERE id = 'd1'").use { c ->
-                c.moveToFirst(); assertEquals("Liril", c.getString(0))
+                c.moveToFirst()
+                assertEquals("Liril", c.getString(0))
             }
             db.execSQL("INSERT INTO design_history (id, designId, at, byName, summary) VALUES ('h1','d1',2,NULL,'Created')")
-            db.query("SELECT COUNT(*) FROM design_history").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM design_history").use { c ->
+                c.moveToFirst()
+                assertEquals(1, c.getInt(0))
+            }
         }
     }
 }

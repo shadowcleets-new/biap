@@ -1,3 +1,7 @@
+/**
+ * @file KarigarLinkTest.kt
+ * @description Tying the hand-typed names on existing designs to the Hub list.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -16,7 +20,7 @@ class KarigarLinkTest {
 
     private val seeded = hub(
         "Umesh Devaliya", "Saleem Master", "Bablu", "Sandeep", "Dinesh Soni",
-        "Babli", "Atul", "Israr", "Mohd. Yusuf", "Rakesh Vanra", "Deen Mohd.",
+        "Babli", "Atul", "Israr", "Mohd. Yusuf", "Rakesh Vanra", "Deen Mohd."
     )
 
     // --- the spellings that should be treated as one person ---
@@ -59,7 +63,7 @@ class KarigarLinkTest {
         // and it survives onto the design
         assertEquals(
             listOf("Atul", "Ramesh Bhai"),
-            applyKarigarLinks(listOf("Atul", "Ramesh Bhai"), plan),
+            applyKarigarLinks(listOf("Atul", "Ramesh Bhai"), plan)
         )
     }
 
@@ -115,7 +119,7 @@ class KarigarLinkTest {
         for ((from, expected) in listOf(
             "Salim Master" to "Saleem Master",
             "Umesh" to "Umesh Devaliya",
-            "Dinesh" to "Dinesh Soni",
+            "Dinesh" to "Dinesh Soni"
         )) {
             val ranked = rankMergeTargets(from, seeded.filter { it.name != from })
             assertEquals("$from should suggest $expected first", expected, ranked.first().name)
@@ -168,7 +172,7 @@ class KarigarLinkTest {
         val plan = KarigarLinkPlan(renames = mapOf("Umesh" to "Umesh Devaliya"))
         assertEquals(
             listOf("Atul", "Umesh Devaliya"),
-            applyKarigarLinks(listOf("Atul", "Umesh"), plan),
+            applyKarigarLinks(listOf("Atul", "Umesh"), plan)
         )
     }
 
@@ -177,7 +181,7 @@ class KarigarLinkTest {
         val plan = KarigarLinkPlan(renames = mapOf("Umesh" to "Umesh Devaliya"))
         assertEquals(
             listOf("Umesh Devaliya"),
-            applyKarigarLinks(listOf("Umesh", "Umesh Devaliya"), plan),
+            applyKarigarLinks(listOf("Umesh", "Umesh Devaliya"), plan)
         )
     }
 

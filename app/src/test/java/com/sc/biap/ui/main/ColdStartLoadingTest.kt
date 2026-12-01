@@ -1,3 +1,7 @@
+/**
+ * @file ColdStartLoadingTest.kt
+ * @description Cold start and account switches start with an empty [BusinessIntelligenceData] before Room opens.
+ */
 package com.sc.biap.ui.main
 
 import com.sc.biap.data.BusinessIntelligenceData
@@ -7,6 +11,7 @@ import com.sc.biap.data.SyncStatus
 import com.sc.biap.data.UserProfile
 import com.sc.biap.ui.design.DesignDetailUiState
 import com.sc.biap.ui.design.DesignDetailViewModel
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -23,7 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 /**
  * Cold start and account switches start with an empty [BusinessIntelligenceData] before Room
@@ -56,7 +60,7 @@ class ColdStartLoadingTest {
 
         fun asRepository(): DataRepository = Proxy.newProxyInstance(
             DataRepository::class.java.classLoader,
-            arrayOf(DataRepository::class.java),
+            arrayOf(DataRepository::class.java)
         ) { _, method, _ ->
             when (method.name) {
                 "getBiData" -> biData

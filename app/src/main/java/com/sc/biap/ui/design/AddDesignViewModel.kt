@@ -1,29 +1,32 @@
+/**
+ * @file AddDesignViewModel.kt
+ * @description State and actions behind the New design screen.
+ */
 package com.sc.biap.ui.design
 
-import com.sc.biap.data.AttributeValue
-import com.sc.biap.data.attributeVocabulary
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import androidx.lifecycle.ViewModel
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sc.biap.data.AttributeValue
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.SizeInventory
+import com.sc.biap.data.attributeVocabulary
+import com.sc.biap.util.SizeUtils
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
-import com.sc.biap.util.SizeUtils
-
 
 data class AddDesignUiState(
     val name: String = "",
@@ -251,4 +254,3 @@ class AddDesignViewModel(private val repository: DataRepository) : ViewModel() {
         }
     }
 }
-

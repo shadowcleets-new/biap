@@ -1,3 +1,7 @@
+/**
+ * @file SyncMerger.kt
+ * @description Last-write-wins merge of two whole-catalogue snapshots, used when restoring a backup file.
+ */
 package com.sc.biap.data
 
 /**
@@ -199,7 +203,7 @@ object SyncMerger {
                     voicePath = winner.voicePath?.takeIf { it.isNotBlank() }
                         ?: rows.firstNotNullOfOrNull { it.voicePath?.takeIf(String::isNotBlank) },
                     voiceRef = winner.voiceRef?.takeIf { it.isNotBlank() }
-                        ?: rows.firstNotNullOfOrNull { it.voiceRef?.takeIf(String::isNotBlank) },
+                        ?: rows.firstNotNullOfOrNull { it.voiceRef?.takeIf(String::isNotBlank) }
                 )
             }
         val mergedJobWork = allJobWork.values.filter { job ->
@@ -228,7 +232,7 @@ object SyncMerger {
             karigars = mergedKarigars,
             deletedKarigars = finalDeletedKarigars,
             activities = mergedActivities,
-            deletedActivities = finalDeletedActivities,
+            deletedActivities = finalDeletedActivities
         )
     }
 }

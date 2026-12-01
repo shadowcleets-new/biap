@@ -1,10 +1,3 @@
-package com.sc.biap.data
-
-// #region Imports
-import androidx.compose.runtime.Immutable
-import kotlinx.serialization.Serializable
-// #endregion
-
 /**
  * @file Karigar.kt
  * @description The people who make the clothes, and what each of them does.
@@ -25,6 +18,12 @@ import kotlinx.serialization.Serializable
  *   historical record, and it should still read correctly if a karigar is later removed from
  *   the Hub. Renaming someone in the Hub does not rewrite old designs, for the same reason.
  */
+package com.sc.biap.data
+
+// #region Imports
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+// #endregion
 
 // #region 1. Model
 
@@ -40,7 +39,7 @@ data class Karigar(
     val id: String,
     val name: String,
     val activities: List<String> = emptyList(),
-    val updatedAt: Long = 0L,
+    val updatedAt: Long = 0L
 ) {
     /** Trimmed and case-folded, for comparing two spellings of the same person. */
     val key: String get() = name.trim().lowercase()
@@ -78,7 +77,7 @@ val DEFAULT_KARIGARS: List<String> = listOf(
     "Israr",
     "Mohd. Yusuf",
     "Rakesh Vanra",
-    "Deen Mohd.",
+    "Deen Mohd."
 )
 
 /**
@@ -94,8 +93,7 @@ val DEFAULT_KARIGARS: List<String> = listOf(
  * differ by an actual letter are two people, and merging them would be worse than leaving
  * them apart.
  */
-internal fun matchKey(name: String): String =
-    name.trim().lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+internal fun matchKey(name: String): String = name.trim().lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
 
 /** What linking a set of hand-typed names to the Hub would do. */
 @Immutable
@@ -103,7 +101,7 @@ data class KarigarLinkPlan(
     /** Typed spelling to the Hub's spelling, for names that differ only in how they were written. */
     val renames: Map<String, String> = emptyMap(),
     /** Names on designs that nobody on the Hub matches; these join the Hub as they are. */
-    val toAdd: List<String> = emptyList(),
+    val toAdd: List<String> = emptyList()
 ) {
     val isEmpty: Boolean get() = renames.isEmpty() && toAdd.isEmpty()
 }
@@ -188,11 +186,10 @@ fun mergeCandidateScore(from: String, candidate: String): Int {
 const val LIKELY_MERGE_SCORE = 40
 
 /** The merge picker's order: most likely first, then everyone else alphabetically. */
-fun rankMergeTargets(from: String, candidates: List<Karigar>): List<Karigar> =
-    candidates.sortedWith(
-        compareByDescending<Karigar> { mergeCandidateScore(from, it.name) }
-            .thenBy { it.name.lowercase() }
-    )
+fun rankMergeTargets(from: String, candidates: List<Karigar>): List<Karigar> = candidates.sortedWith(
+    compareByDescending<Karigar> { mergeCandidateScore(from, it.name) }
+        .thenBy { it.name.lowercase() }
+)
 
 /** Plain Levenshtein, on names short enough that nothing cleverer is worth the code. */
 internal fun editDistance(a: String, b: String): Int {
@@ -225,10 +222,9 @@ internal fun editDistance(a: String, b: String): Int {
 private const val MIN_TOKEN = 4
 
 /** Splits an activity name into the words that could plausibly appear in a work value. */
-internal fun activityTokens(activity: String): List<String> =
-    activity.split(Regex("[^\\p{L}]+"))
-        .map { it.trim().lowercase() }
-        .filter { it.length >= MIN_TOKEN }
+internal fun activityTokens(activity: String): List<String> = activity.split(Regex("[^\\p{L}]+"))
+    .map { it.trim().lowercase() }
+    .filter { it.length >= MIN_TOKEN }
 
 /**
  * Does this work value describe this activity?
@@ -253,8 +249,7 @@ fun workMatchesActivity(work: String, activity: String): Boolean {
  * The defaults are "Top - Work", "Bottom - Work" and "Dupatta - Work", but the owner can add
  * their own fields, so this recognises the word rather than the three exact keys.
  */
-fun isWorkField(fieldName: String): Boolean =
-    fieldName.trim().lowercase().contains("work")
+fun isWorkField(fieldName: String): Boolean = fieldName.trim().lowercase().contains("work")
 
 /**
  * Every karigar the Hub implies for a design, from the work written on it.
@@ -268,7 +263,7 @@ fun isWorkField(fieldName: String): Boolean =
  */
 fun karigarsForWork(
     customFields: Map<String, String>,
-    karigars: List<Karigar>,
+    karigars: List<Karigar>
 ): List<String> {
     val works = customFields
         .filterKeys { isWorkField(it) }

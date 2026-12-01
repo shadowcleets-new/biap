@@ -1,3 +1,7 @@
+/**
+ * @file AttributesTest.kt
+ * @description The catalogue read back as a vocabulary, so fabric and work can be picked not retyped.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -7,15 +11,19 @@ import org.junit.Test
 /** The catalogue read back as a vocabulary, so fabric and work can be picked not retyped. */
 class AttributesTest {
 
-    private fun design(id: String, vararg f: Pair<String, String>, archived: Long = 0L) =
-        Design(id = id, name = id, category = "Salwar Kameez",
-            customFields = f.toMap(), archivedAt = archived)
+    private fun design(id: String, vararg f: Pair<String, String>, archived: Long = 0L) = Design(
+        id = id,
+        name = id,
+        category = "Salwar Kameez",
+        customFields = f.toMap(),
+        archivedAt = archived
+    )
 
     private val catalogue = listOf(
         design("a", "Top - Fabric" to "Rayon", "Top - Work" to "Block print"),
         design("b", "Top - Fabric" to "rayon", "Top - Work" to "Block print"),
         design("c", "Top - Fabric" to "Rayon", "Top - Work" to "Embroidery"),
-        design("d", "Top - Fabric" to "Cotton"),
+        design("d", "Top - Fabric" to "Cotton")
     )
 
     @Test
@@ -27,9 +35,13 @@ class AttributesTest {
 
     @Test
     fun `the spelling used most is the one offered back`() {
-        val v = attributeVocabulary(listOf(
-            design("a", "F" to "rayon"), design("b", "F" to "Rayon"), design("c", "F" to "Rayon"),
-        ))["F"]!!
+        val v = attributeVocabulary(
+            listOf(
+                design("a", "F" to "rayon"),
+                design("b", "F" to "Rayon"),
+                design("c", "F" to "Rayon")
+            )
+        )["F"]!!
         assertEquals("Rayon", v.first().canonical)
     }
 
@@ -72,7 +84,7 @@ class AttributesTest {
     fun `attributeDrifts orders fields stably with canonical spelling first`() {
         val mixed = catalogue + listOf(
             design("e", "Bottom - Color" to "Red", "Top - Fabric" to "RAYON"),
-            design("f", "Bottom - Color" to "red"),
+            design("f", "Bottom - Color" to "red")
         )
         val drifts = attributeDrifts(mixed)
         assertEquals(listOf("Bottom - Color", "Top - Fabric"), drifts.map { it.field })
@@ -94,10 +106,13 @@ class AttributesTest {
 
     @Test
     fun `a value starting with what was typed beats one merely containing it`() {
-        val v = attributeVocabulary(listOf(
-            design("a", "F" to "Cotton Rayon Mix"), design("b", "F" to "Cotton Rayon Mix"),
-            design("c", "F" to "Rayon"),
-        ))
+        val v = attributeVocabulary(
+            listOf(
+                design("a", "F" to "Cotton Rayon Mix"),
+                design("b", "F" to "Cotton Rayon Mix"),
+                design("c", "F" to "Rayon")
+            )
+        )
         assertEquals("Rayon", suggestValues(v, "F", "ray").first())
     }
 

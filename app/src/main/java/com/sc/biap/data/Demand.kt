@@ -1,5 +1,3 @@
-package com.sc.biap.data
-
 /**
  * @file Demand.kt
  * @description What the records already kept - batches made, orders taken - say about what
@@ -13,6 +11,7 @@ package com.sc.biap.data
  * 5. PACE                - how fast it moves, and whether it has stopped
  * 6. HELPERS
  */
+package com.sc.biap.data
 
 // #region 1. Types
 
@@ -26,7 +25,7 @@ data class ProductionHistory(
     val runs: Int = 0,
     val firstMadeAt: Long? = null,
     val lastMadeAt: Long? = null,
-    val totalMade: Int = 0,
+    val totalMade: Int = 0
 )
 
 data class SizeDemand(
@@ -41,7 +40,7 @@ data class SizeDemand(
      * bought. Reading its sold figure as demand is how a workshop teaches itself to keep
      * under-cutting the size that sells best.
      */
-    val soldOut: Boolean,
+    val soldOut: Boolean
 )
 
 data class CutSuggestion(val size: String, val pieces: Int, val previously: Int)
@@ -50,7 +49,7 @@ data class DesignPace(
     val sold: Int = 0,
     val soldPerMonth: Double = 0.0,
     val daysSinceLastSale: Int? = null,
-    val daysSinceLastRun: Int? = null,
+    val daysSinceLastRun: Int? = null
 )
 // #endregion
 
@@ -68,7 +67,7 @@ fun productionHistory(batches: List<Batch>): ProductionHistory {
         runs = runs,
         firstMadeAt = times.first(),
         lastMadeAt = times.last(),
-        totalMade = batches.sumOf { it.quantity },
+        totalMade = batches.sumOf { it.quantity }
     )
 }
 // #endregion
@@ -106,7 +105,7 @@ fun sizeDemand(design: Design, batches: List<Batch>, orders: List<Order>): List<
             made = madeBySize[size] ?: 0,
             sold = soldBySize[size] ?: 0,
             inStock = stock,
-            soldOut = stock == 0,
+            soldOut = stock == 0
         )
     }
 }
@@ -145,7 +144,12 @@ fun suggestCut(demand: List<SizeDemand>, total: Int): List<CutSuggestion> {
         val each = total / demand.size
         var spare = total % demand.size
         return demand.map {
-            val extra = if (spare > 0) { spare--; 1 } else 0
+            val extra = if (spare > 0) {
+                spare--
+                1
+            } else {
+                0
+            }
             CutSuggestion(it.size, each + extra, previously[it.size] ?: 0)
         }
     }
@@ -191,12 +195,11 @@ fun designPace(design: Design, batches: List<Batch>, orders: List<Order>, now: L
         sold = sold,
         soldPerMonth = if (months == null || months < 0.25) 0.0 else sold / months,
         daysSinceLastSale = lastSale?.let { daysBetween(it, now) },
-        daysSinceLastRun = lastRun?.let { daysBetween(it, now) },
+        daysSinceLastRun = lastRun?.let { daysBetween(it, now) }
     )
 }
 // #endregion
 
 // #region 6. Helpers
-private fun daysBetween(from: Long, to: Long): Int =
-    ((to - from).coerceAtLeast(0L) / 86_400_000L).toInt()
+private fun daysBetween(from: Long, to: Long): Int = ((to - from).coerceAtLeast(0L) / 86_400_000L).toInt()
 // #endregion

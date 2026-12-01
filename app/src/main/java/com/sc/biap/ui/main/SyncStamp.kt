@@ -1,3 +1,13 @@
+/**
+ * @file SyncStamp.kt
+ * @description How long ago the last sync was, in words that suit the gap.
+ *
+ * [TABLE OF CONTENTS]
+ * Imports
+ * Constants
+ * Public API
+ * Helpers
+ */
 package com.sc.biap.ui.main
 
 // #region Imports
@@ -43,7 +53,7 @@ fun syncStamp(
     syncedAt: Long,
     now: Long,
     use24Hour: Boolean,
-    locale: Locale = Locale.getDefault(),
+    locale: Locale = Locale.getDefault()
 ): String {
     if (syncedAt <= 0L) return "NOT SYNCED YET"
 
@@ -53,8 +63,11 @@ fun syncStamp(
         // flight across timezones. Treating it as "just now" is the one reading that is
         // never alarming and never wrong by much.
         days <= 0L -> "SYNCED AT ${timeOf(syncedAt, use24Hour, locale)}"
+
         days == 1L -> "SYNCED YESTERDAY AT ${timeOf(syncedAt, use24Hour, locale)}"
+
         days < DAYS_BEFORE_SHOWING_A_DATE -> "SYNCED $days DAYS AGO"
+
         else -> "SYNCED ON ${formatter("dd/MM/yyyy", locale).format(Date(syncedAt))}"
     }
 }
@@ -78,10 +91,9 @@ fun syncStamp(
  */
 private val formatters = ThreadLocal.withInitial { HashMap<String, SimpleDateFormat>() }
 
-private fun formatter(pattern: String, locale: Locale): SimpleDateFormat =
-    formatters.get()!!.getOrPut("$pattern|$locale|${TimeZone.getDefault().id}") {
-        SimpleDateFormat(pattern, locale)
-    }
+private fun formatter(pattern: String, locale: Locale): SimpleDateFormat = formatters.get()!!.getOrPut("$pattern|$locale|${TimeZone.getDefault().id}") {
+    SimpleDateFormat(pattern, locale)
+}
 
 private fun timeOf(at: Long, use24Hour: Boolean, locale: Locale): String {
     val pattern = if (use24Hour) "HH:mm" else "h:mm a"
@@ -96,8 +108,7 @@ private fun timeOf(at: Long, use24Hour: Boolean, locale: Locale): String {
  * midnights are 23 or 25 hours apart, and truncating that turns "yesterday" into "today".
  * India has no such boundary, but a phone that crosses one should not start misreporting.
  */
-private fun calendarDaysBetween(then: Long, now: Long): Long =
-    (startOfDay(now) - startOfDay(then) + HALF_DAY_MS).floorDiv(DAY_MS)
+private fun calendarDaysBetween(then: Long, now: Long): Long = (startOfDay(now) - startOfDay(then) + HALF_DAY_MS).floorDiv(DAY_MS)
 
 private fun startOfDay(at: Long): Long = Calendar.getInstance().apply {
     timeInMillis = at

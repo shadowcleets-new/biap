@@ -47,6 +47,5 @@ object AppLockPreference {
         if (!enabled) AppLock.disable() else AppLock.enable(context)
     }
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

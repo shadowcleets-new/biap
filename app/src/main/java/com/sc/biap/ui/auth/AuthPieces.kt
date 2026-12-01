@@ -1,3 +1,12 @@
+/**
+ * @file AuthPieces.kt
+ * @description Shared parts of the sign-in flow, from the Material 3 Expressive spec.
+ *
+ * All three sign-in screens use the same field, the same error line and the same primary
+ * action, so they live here once. Every colour is a Material ROLE - the palette is
+ * generated from the device wallpaper at runtime, so a literal written here would be
+ * wrong on every phone but one.
+ */
 package com.sc.biap.ui.auth
 
 import androidx.compose.foundation.background
@@ -18,15 +27,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -44,16 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/**
- * @file AuthPieces.kt
- * @description Shared parts of the sign-in flow, from the Material 3 Expressive spec.
- *
- * All three sign-in screens use the same field, the same error line and the same primary
- * action, so they live here once. Every colour is a Material ROLE - the palette is
- * generated from the device wallpaper at runtime, so a literal written here would be
- * wrong on every phone but one.
- */
 
 /** Field height and radius are from the spec: filled containers, not outlined boxes. */
 private val FieldHeight = 76.dp
@@ -93,13 +92,13 @@ private val ContentMaxWidth = 560.dp
 fun AuthScaffold(
     modifier: Modifier = Modifier,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .safeDrawingPadding(),
+            .safeDrawingPadding()
     ) {
         val viewportHeight = maxHeight
         Column(
@@ -111,7 +110,7 @@ fun AuthScaffold(
                 .heightIn(min = viewportHeight)
                 .padding(horizontal = 24.dp)
                 .padding(top = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column { content() }
             if (actions != null) Column { actions() }
@@ -125,8 +124,8 @@ fun AuthBackButton(onBack: () -> Unit) {
         onClick = onBack,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
     }
@@ -141,13 +140,13 @@ fun AuthTitle(title: String, supporting: String) {
             text = title,
             style = MaterialTheme.typography.displaySmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
-            letterSpacing = (-1.5).sp,
+            letterSpacing = (-1.5).sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = supporting,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -182,7 +181,7 @@ fun AuthField(
     inputTransformation: InputTransformation? = null,
     // Hides the text (passwords). Fully hidden, as PasswordVisualTransformation was.
     secure: Boolean = false,
-    trailingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -190,21 +189,21 @@ fun AuthField(
             .height(FieldHeight)
             .background(scheme.surfaceContainerHigh, RoundedCornerShape(AuthFieldRadius))
             .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isError) scheme.error else scheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 1
             )
             Spacer(Modifier.height(2.dp))
             val textStyle = MaterialTheme.typography.titleLargeEmphasized.copy(
-                color = scheme.onSurface,
+                color = scheme.onSurface
             )
             if (secure) {
                 BasicSecureTextField(
@@ -214,7 +213,7 @@ fun AuthField(
                     textObfuscationMode = TextObfuscationMode.Hidden,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(scheme.primary),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 BasicTextField(
@@ -224,7 +223,7 @@ fun AuthField(
                     inputTransformation = inputTransformation,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(scheme.primary),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -249,15 +248,15 @@ fun AuthErrorLine(message: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.errorContainer,
-                RoundedCornerShape(AuthFieldRadius),
+                RoundedCornerShape(AuthFieldRadius)
             )
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
+            color = MaterialTheme.colorScheme.onErrorContainer
         )
     }
 }
@@ -277,7 +276,7 @@ fun AuthPrimaryAction(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    leading: @Composable (() -> Unit)? = null,
+    leading: @Composable (() -> Unit)? = null
 ) {
     Button(
         onClick = onClick,
@@ -285,12 +284,12 @@ fun AuthPrimaryAction(
         shapes = ButtonDefaults.shapes(shape = CircleShape),
         modifier = modifier
             .fillMaxWidth()
-            .height(ActionHeight),
+            .height(ActionHeight)
     ) {
         if (isLoading) {
             LoadingIndicator(
                 modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.onPrimary
             )
             Spacer(Modifier.size(12.dp))
             Text(loadingLabel, style = MaterialTheme.typography.titleMedium)
@@ -316,7 +315,7 @@ fun AuthInfoCard(
     title: String,
     body: String,
     highlighted: Boolean = false,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val container = if (highlighted) scheme.tertiaryContainer else scheme.surfaceContainerHigh
@@ -327,13 +326,13 @@ fun AuthInfoCard(
             .fillMaxWidth()
             .background(container, RoundedCornerShape(28.dp))
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleMediumEmphasized, color = onContainer)
         Text(
             body,
             style = MaterialTheme.typography.bodyMedium,
-            color = onContainer.copy(alpha = 0.8f),
+            color = onContainer.copy(alpha = 0.8f)
         )
     }
 }
@@ -349,14 +348,14 @@ fun OtpCell(digit: Char?, isNext: Boolean, modifier: Modifier = Modifier) {
             .height(78.dp)
             .background(
                 if (filled) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                RoundedCornerShape(22.dp),
+                RoundedCornerShape(22.dp)
             ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = digit?.toString() ?: if (isNext) "|" else "",
             style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = if (filled) scheme.onPrimaryContainer else scheme.outline,
+            color = if (filled) scheme.onPrimaryContainer else scheme.outline
         )
     }
 }

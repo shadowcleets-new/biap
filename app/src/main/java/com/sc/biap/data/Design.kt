@@ -1,3 +1,7 @@
+/**
+ * @file Design.kt
+ * @description The catalogue's core model: a design, its sizes, photos and details, and the whole-business snapshot.
+ */
 package com.sc.biap.data
 
 import androidx.compose.runtime.Immutable
@@ -24,7 +28,7 @@ data class SizeInventory(
 data class DesignPhoto(
     val localPath: String? = null,
     val ref: String? = null,
-    val uploadedBy: String? = null,
+    val uploadedBy: String? = null
 ) {
     val isEmpty: Boolean get() = localPath.isNullOrBlank() && ref.isNullOrBlank()
 }
@@ -101,6 +105,7 @@ data class Design(
      * a genuinely newer cover uploaded elsewhere - the exact trap `imageUpdatedAt` exists to
      * avoid.
      */
+
     /**
      * A new design to start another colour of this one: same category, attributes, karigars,
      * sizes and prices; no stock, no photos, nothing archived. Photos stay behind because a
@@ -113,7 +118,7 @@ data class Design(
         sizeInventories = sizeInventories.map { it.copy(stock = 0) },
         customFields = customFields,
         karigars = karigars,
-        updatedAt = now,
+        updatedAt = now
     )
 
     fun withPhotos(photos: List<DesignPhoto>, now: Long = System.currentTimeMillis()): Design {
@@ -127,7 +132,7 @@ data class Design(
             imageUpdatedBy = cover?.uploadedBy,
             imageUpdatedAt = if (coverMoved) now else imageUpdatedAt,
             extraImages = extras,
-            extraImagesUpdatedAt = if (extras != extraImages) now else extraImagesUpdatedAt,
+            extraImagesUpdatedAt = if (extras != extraImages) now else extraImagesUpdatedAt
         )
     }
 
@@ -177,5 +182,5 @@ data class BusinessIntelligenceData(
     val designHistory: List<DesignChange> = emptyList(),
     /** Activity names, with when each was last touched, so they merge like custom fields. */
     val activities: Map<String, Long> = emptyMap(),
-    val deletedActivities: Map<String, Long> = emptyMap(),
+    val deletedActivities: Map<String, Long> = emptyMap()
 )

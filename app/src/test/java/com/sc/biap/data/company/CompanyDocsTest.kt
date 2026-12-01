@@ -1,3 +1,7 @@
+/**
+ * @file CompanyDocsTest.kt
+ * @description Tests for CompanyDocs.
+ */
 package com.sc.biap.data.company
 
 import com.sc.biap.data.Batch
@@ -25,7 +29,7 @@ class CompanyDocsTest {
         sizeInventories = listOf(SizeInventory("L", 3, 99500), SizeInventory("XXL", 0, 105000)),
         customFields = mapOf("Fabric" to "Cotton"), karigars = listOf("Salim"),
         extraImages = listOf(DesignPhoto(localPath = "/local/2.jpg", ref = "img_d1_2.enc")),
-        updatedAt = 10,
+        updatedAt = 10
     )
     private val data = BusinessIntelligenceData(
         designs = listOf(design),
@@ -36,7 +40,7 @@ class CompanyDocsTest {
         karigars = listOf(Karigar("k1", "Salim", listOf("Embroidery"), updatedAt = 1)),
         activities = mapOf("Embroidery" to 1L),
         globalCustomFields = setOf("Fabric"), globalCustomFieldsMetadata = mapOf("Fabric" to 1L),
-        designHistory = listOf(DesignChange("c1", "d1", 7, "u1", "Stock L: 5 → 3\nPrice L: ₹900 → ₹995\nKarigar added: Salim")),
+        designHistory = listOf(DesignChange("c1", "d1", 7, "u1", "Stock L: 5 → 3\nPrice L: ₹900 → ₹995\nKarigar added: Salim"))
     )
 
     @Test fun ownerRoundTripLosesNothing() {
@@ -63,8 +67,10 @@ class CompanyDocsTest {
         assertFalse(shared.contains("/local/"))
         assertTrue(docs.containsKey("designPrices/d1"))
         assertTrue(docs.containsKey("designWorkshop/d1"))
-        assertEquals(setOf("history/c1-stock", "history/c1-price", "history/c1-workshop"),
-            docs.keys.filter { it.startsWith("history/") }.toSet())
+        assertEquals(
+            setOf("history/c1-stock", "history/c1-price", "history/c1-workshop"),
+            docs.keys.filter { it.startsWith("history/") }.toSet()
+        )
     }
 
     @Test fun staffRecordsCarryNoPricesOrKarigars() {

@@ -1,8 +1,20 @@
+/**
+ * @file WorkManagementScreen.kt
+ * @description Where the goods are - samples, production and alterations in one list.
+ *
+ * WRITTEN FOR THE WHOLE WORKSHOP, NOT THE OWNER:
+ *   Every card answers four things and nothing else - who has it, what, how long, and one
+ *   button for what happens next. No card offers a second-best action; anything rarer lives
+ *   behind opening the card. A person who has never used the app should be able to read a
+ *   row and act on it without being taught.
+ *
+ *   Colour means one thing here: red is "chase this". Nothing else is coloured, so red never
+ *   has to compete for attention with decoration.
+ */
 package com.sc.biap.ui.hub
 
 // #region Imports
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +24,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,19 +72,6 @@ import com.sc.biap.ui.components.WorkPhotoThumbnail
 import com.sc.biap.ui.main.DesignThumbnail
 // #endregion
 
-/**
- * @file WorkManagementScreen.kt
- * @description Where the goods are - samples, production and alterations in one list.
- *
- * WRITTEN FOR THE WHOLE WORKSHOP, NOT THE OWNER:
- *   Every card answers four things and nothing else - who has it, what, how long, and one
- *   button for what happens next. No card offers a second-best action; anything rarer lives
- *   behind opening the card. A person who has never used the app should be able to read a
- *   row and act on it without being taught.
- *
- *   Colour means one thing here: red is "chase this". Nothing else is coloured, so red never
- *   has to compete for attention with decoration.
- */
 @Composable
 fun defaultWorkManagementViewModel(): WorkManagementViewModel {
     val context = LocalContext.current
@@ -85,7 +83,7 @@ fun defaultWorkManagementViewModel(): WorkManagementViewModel {
 fun WorkManagementScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: WorkManagementViewModel = defaultWorkManagementViewModel(),
+    viewModel: WorkManagementViewModel = defaultWorkManagementViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lots by viewModel.visibleLots.collectAsStateWithLifecycle()
@@ -115,21 +113,21 @@ fun WorkManagementScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                },
+                }
             )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { adding = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Add work")
             }
-        },
+        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "summary") {
                 WorkSummary(piecesOut = state.piecesOut, overdue = state.overdue)
@@ -139,7 +137,7 @@ fun WorkManagementScreen(
                 KindFilters(
                     selected = filter,
                     counts = state.countByKind,
-                    onSelect = viewModel::setFilter,
+                    onSelect = viewModel::setFilter
                 )
             }
 
@@ -155,7 +153,7 @@ fun WorkManagementScreen(
                     SampleDecisionCard(
                         sample = sample,
                         onApprove = { viewModel.decideSample(sample.id, true) },
-                        onReject = { viewModel.decideSample(sample.id, false) },
+                        onReject = { viewModel.decideSample(sample.id, false) }
                     )
                 }
             }
@@ -170,7 +168,7 @@ fun WorkManagementScreen(
                         design = state.designsById[lot.designId],
                         now = now,
                         onReceive = { receiving = lot },
-                        onFinish = { finishing = lot },
+                        onFinish = { finishing = lot }
                     )
                 }
             }
@@ -192,7 +190,7 @@ fun WorkManagementScreen(
             onAlteration = { designId, size, karigar, qty, note, photo, voice ->
                 viewModel.startAlteration(designId, size, karigar, qty, note, photo, voice)
                 adding = false
-            },
+            }
         )
     }
 
@@ -207,7 +205,7 @@ fun WorkManagementScreen(
                 viewModel.receive(rowId, qty)
                 receiving = null
             },
-            onDismiss = { receiving = null },
+            onDismiss = { receiving = null }
         )
     }
 
@@ -218,7 +216,7 @@ fun WorkManagementScreen(
                 viewModel.close(lot)
                 finishing = null
             },
-            onDismiss = { finishing = null },
+            onDismiss = { finishing = null }
         )
     }
 }
@@ -238,13 +236,13 @@ private fun WorkSummary(piecesOut: Int, overdue: Int) {
             },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
-            color = scheme.onSurface,
+            color = scheme.onSurface
         )
         if (overdue > 0) {
             Text(
                 if (overdue == 1) "1 needs chasing" else "$overdue need chasing",
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.error,
+                color = scheme.error
             )
         }
     }
@@ -260,7 +258,7 @@ private fun WorkSummary(piecesOut: Int, overdue: Int) {
 private fun KindFilters(
     selected: WorkKind?,
     counts: Map<WorkKind, Int>,
-    onSelect: (WorkKind?) -> Unit,
+    onSelect: (WorkKind?) -> Unit
 ) {
     val scrollState = rememberScrollState()
     Row(
@@ -268,19 +266,19 @@ private fun KindFilters(
             .fillMaxWidth()
             .horizontalFadingEdges(scrollState)
             .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         FilterChip(
             selected = selected == null,
             onClick = { onSelect(null) },
-            label = { Text("All") },
+            label = { Text("All") }
         )
         WorkKind.entries.forEach { kind ->
             val n = counts[kind] ?: 0
             FilterChip(
                 selected = selected == kind,
                 onClick = { onSelect(if (selected == kind) null else kind) },
-                label = { Text(if (n > 0) "${kind.label} $n" else kind.label) },
+                label = { Text(if (n > 0) "${kind.label} $n" else kind.label) }
             )
         }
     }
@@ -302,7 +300,7 @@ private fun WorkLotCard(
     design: com.sc.biap.data.Design?,
     now: Long,
     onReceive: () -> Unit,
-    onFinish: () -> Unit,
+    onFinish: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val late = lot.isOverdue(now)
@@ -316,14 +314,14 @@ private fun WorkLotCard(
             .clip(RoundedCornerShape(18.dp))
             .background(if (late) scheme.errorContainer else scheme.surfaceContainerHigh)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 lot.kind.label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = quiet,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
             )
             Text(
                 buildString {
@@ -338,7 +336,7 @@ private fun WorkLotCard(
                     )
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = ink,
+                color = ink
             )
         }
 
@@ -353,17 +351,18 @@ private fun WorkLotCard(
                     WorkPhotoThumbnail(
                         photoPath = ownPhotoPath,
                         photoRef = ownPhotoRef,
-                        contentDescription = "Photo of the work",
+                        contentDescription = "Photo of the work"
                     )
                     Spacer(Modifier.width(12.dp))
                 }
+
                 design != null -> {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(scheme.surface),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.Center
                     ) { DesignThumbnail(design, 56.dp) }
                     Spacer(Modifier.width(12.dp))
                 }
@@ -372,7 +371,7 @@ private fun WorkLotCard(
                 Text(
                     lot.rows.first().titleOr(design?.name),
                     style = MaterialTheme.typography.titleMedium,
-                    color = ink,
+                    color = ink
                 )
                 val detail = buildString {
                     if (lot.batchNumber > 0) append("Batch ${lot.batchNumber} · ")
@@ -384,7 +383,7 @@ private fun WorkLotCard(
                     Text(
                         lot.sizeBreakdown,
                         style = MaterialTheme.typography.bodySmall,
-                        color = quiet,
+                        color = quiet
                     )
                 }
             }
@@ -405,7 +404,7 @@ private fun WorkLotCard(
                 "With ${lot.karigar} for $days days - more than ${lot.kind.overdueDays}. Worth a call.",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onErrorContainer,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -414,7 +413,7 @@ private fun WorkLotCard(
             // the quieter of the two.
             AssistChip(
                 onClick = onReceive,
-                label = { Text(if (lot.kind == WorkKind.SAMPLE) "Sample arrived" else "Received") },
+                label = { Text(if (lot.kind == WorkKind.SAMPLE) "Sample arrived" else "Received") }
             )
             TextButton(onClick = onFinish) {
                 Text("Finish", color = quiet)
@@ -428,7 +427,7 @@ private fun WorkLotCard(
 private fun SampleDecisionCard(
     sample: JobWork,
     onApprove: () -> Unit,
-    onReject: () -> Unit,
+    onReject: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -437,14 +436,14 @@ private fun SampleDecisionCard(
             .clip(RoundedCornerShape(18.dp))
             .background(scheme.secondaryContainer)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!sample.photoPath.isNullOrBlank() || !sample.photoRef.isNullOrBlank()) {
                 WorkPhotoThumbnail(
                     photoPath = sample.photoPath,
                     photoRef = sample.photoRef,
-                    contentDescription = "Photo of the sample",
+                    contentDescription = "Photo of the sample"
                 )
                 Spacer(Modifier.width(12.dp))
             }
@@ -452,12 +451,12 @@ private fun SampleDecisionCard(
                 Text(
                     sample.designName.ifBlank { "Untitled sample" },
                     style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSecondaryContainer
                 )
                 Text(
                     "From ${sample.karigar}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSecondaryContainer
                 )
             }
         }
@@ -467,7 +466,7 @@ private fun SampleDecisionCard(
         Text(
             "Approving adds it to your catalogue so you can show it and order a run.",
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSecondaryContainer,
+            color = scheme.onSecondaryContainer
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AssistChip(onClick = onApprove, label = { Text("Approve") })
@@ -497,24 +496,27 @@ internal fun NothingOutYet(filter: WorkKind? = null) {
             .clip(RoundedCornerShape(16.dp))
             .background(scheme.surfaceContainerHigh)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            if (filter == null) "Nothing is out at the moment."
-            else "No ${filter.label.lowercase()} work out at the moment.",
+            if (filter == null) {
+                "Nothing is out at the moment."
+            } else {
+                "No ${filter.label.lowercase()} work out at the moment."
+            },
             style = MaterialTheme.typography.titleSmall,
-            color = scheme.onSurface,
+            color = scheme.onSurface
         )
         Text(
             "Anything with a karigar shows here - a sample being made, a run in production, " +
                 "or pieces gone for alteration - with who has it and how long it has been gone.",
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
         Text(
             "Use the + button to add work, or open a design and tap a size to make more of it.",
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
     }
 }

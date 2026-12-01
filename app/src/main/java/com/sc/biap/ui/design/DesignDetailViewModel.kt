@@ -1,25 +1,34 @@
+/**
+ * @file DesignDetailViewModel.kt
+ * @description State and actions behind the design page: edits, batches, work sent out, insights.
+ *
+ * [TABLE OF CONTENTS]
+ * Imports
+ * Batches
+ * The Hub's karigars
+ */
 package com.sc.biap.ui.design
 
 // #region Imports
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.sc.biap.data.Batch
-import com.sc.biap.data.openJobs
-import com.sc.biap.data.JobWork
-import com.sc.biap.data.attributeVocabulary
 import com.sc.biap.data.AttributeValue
-import com.sc.biap.data.suggestCut
-import com.sc.biap.data.sizeDemand
-import com.sc.biap.data.productionHistory
-import com.sc.biap.data.designPace
-import com.sc.biap.data.SizeDemand
-import com.sc.biap.data.ProductionHistory
-import com.sc.biap.data.DesignPace
+import com.sc.biap.data.Batch
 import com.sc.biap.data.CutSuggestion
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
+import com.sc.biap.data.DesignPace
+import com.sc.biap.data.JobWork
 import com.sc.biap.data.Karigar
+import com.sc.biap.data.ProductionHistory
+import com.sc.biap.data.SizeDemand
+import com.sc.biap.data.attributeVocabulary
+import com.sc.biap.data.designPace
 import com.sc.biap.data.karigarsForWork
+import com.sc.biap.data.openJobs
+import com.sc.biap.data.productionHistory
+import com.sc.biap.data.sizeDemand
+import com.sc.biap.data.suggestCut
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,8 +66,11 @@ class DesignDetailViewModel(
                     DesignDetailUiState.Loading
                 } else {
                     val design = biData.designs.find { it.id == designId }
-                    if (design != null) DesignDetailUiState.Success(design)
-                    else DesignDetailUiState.NotFound
+                    if (design != null) {
+                        DesignDetailUiState.Success(design)
+                    } else {
+                        DesignDetailUiState.NotFound
+                    }
                 }
             }.collect { _uiState.value = it }
         }
@@ -103,7 +115,7 @@ class DesignDetailViewModel(
                 demand = demand,
                 pace = designPace(design, data.batches, data.orders, System.currentTimeMillis()),
                 suggestedCut = suggestCut(demand, lastRunSize),
-                suggestedTotal = lastRunSize,
+                suggestedTotal = lastRunSize
             )
         }
         .flowOn(Dispatchers.Default)
@@ -135,7 +147,12 @@ class DesignDetailViewModel(
     fun sendOut(size: String, karigar: String, activity: String, quantity: Int, note: String) {
         viewModelScope.launch {
             _message.value = repository.sendOutForJobWork(
-                designId, size, karigar, activity, quantity, note,
+                designId,
+                size,
+                karigar,
+                activity,
+                quantity,
+                note
             )
         }
     }
@@ -144,7 +161,12 @@ class DesignDetailViewModel(
     fun makeMore(size: String, karigar: String, activity: String, quantity: Int, note: String) {
         viewModelScope.launch {
             _message.value = repository.startProduction(
-                designId, karigar, activity, mapOf(size to quantity), 0, note,
+                designId,
+                karigar,
+                activity,
+                mapOf(size to quantity),
+                0,
+                note
             )
         }
     }
@@ -213,6 +235,7 @@ class DesignDetailViewModel(
     // #endregion
 
     /** Retire the design, or bring it back. The ordinary alternative to deleting it. */
+
     /** Saves a stock-less copy of this design for a new colour and returns its id. */
     fun duplicate(): String? {
         val design = (uiState.value as? DesignDetailUiState.Success)?.design ?: return null
@@ -252,7 +275,7 @@ data class DesignInsights(
     val demand: List<SizeDemand> = emptyList(),
     val pace: DesignPace = DesignPace(),
     val suggestedCut: List<CutSuggestion> = emptyList(),
-    val suggestedTotal: Int = 0,
+    val suggestedTotal: Int = 0
 ) {
     /** Nothing was ever cut and nothing ever sold: there is no history to read. */
     val isEmpty: Boolean get() = history.runs == 0 && pace.sold == 0

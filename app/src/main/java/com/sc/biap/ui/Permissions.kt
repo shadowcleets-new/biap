@@ -14,8 +14,17 @@ import com.sc.biap.data.AccessLevel
  */
 val LocalRole = staticCompositionLocalOf { AccessLevel.VIEWER }
 
-@Composable @ReadOnlyComposable fun seesPrices() = LocalRole.current.canSeePrices
-@Composable @ReadOnlyComposable fun seesWorkshop() = LocalRole.current.canSeeWorkshop
-@Composable @ReadOnlyComposable fun canShare() = LocalRole.current.canShare
-@Composable @ReadOnlyComposable fun editsCatalogue() = LocalRole.current.canEditCatalogue
-@Composable @ReadOnlyComposable fun managesBusiness() = LocalRole.current.canManageAccess
+@Composable @ReadOnlyComposable
+fun seesPrices() = LocalRole.current.canSeePrices
+
+@Composable @ReadOnlyComposable
+fun seesWorkshop() = LocalRole.current.canSeeWorkshop
+
+@Composable @ReadOnlyComposable
+fun canShare() = LocalRole.current.canShare
+
+@Composable @ReadOnlyComposable
+fun editsCatalogue() = LocalRole.current.canEditCatalogue
+
+@Composable @ReadOnlyComposable
+fun managesBusiness() = LocalRole.current.canManageAccess

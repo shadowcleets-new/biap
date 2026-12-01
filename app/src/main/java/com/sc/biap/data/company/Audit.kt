@@ -20,12 +20,14 @@ object Audit {
     suspend fun log(what: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
         try {
-            FirebaseFirestore.getInstance().collection("audit").add(mapOf(
-                "by" to user.uid,
-                "byName" to (identity(user)["displayName"] ?: ""),
-                "at" to FieldValue.serverTimestamp(),
-                "what" to what,
-            )).await()
+            FirebaseFirestore.getInstance().collection("audit").add(
+                mapOf(
+                    "by" to user.uid,
+                    "byName" to (identity(user)["displayName"] ?: ""),
+                    "at" to FieldValue.serverTimestamp(),
+                    "what" to what
+                )
+            ).await()
         } catch (e: Exception) {
             Log.w("Audit", "could not log \"$what\": ${e.message}")
         }
@@ -39,7 +41,7 @@ object Audit {
                 Entry(
                     at = it.getTimestamp("at")?.toDate()?.time ?: 0L,
                     byName = it.getString("byName").orEmpty(),
-                    what = it.getString("what").orEmpty(),
+                    what = it.getString("what").orEmpty()
                 )
             }
     } catch (e: Exception) {

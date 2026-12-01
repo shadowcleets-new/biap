@@ -1,14 +1,3 @@
-package com.sc.biap.security
-
-import android.content.Context
-import androidx.biometric.BiometricManager
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-
 /**
  * @file AppLock.kt
  * @description Whether the catalogue is currently hidden behind the device lock.
@@ -38,6 +27,17 @@ import kotlinx.coroutines.flow.asStateFlow
  * State lives in the process, never on disk: locking is a UI gate over data that is already
  * encrypted at rest, and a flag on disk would add nothing an attacker could not flip.
  */
+package com.sc.biap.security
+
+import android.content.Context
+import androidx.biometric.BiometricManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 object AppLock {
 
     /** Returning within this window skips re-authentication. */

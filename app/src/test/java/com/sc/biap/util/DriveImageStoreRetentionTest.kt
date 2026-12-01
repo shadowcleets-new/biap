@@ -1,3 +1,7 @@
+/**
+ * @file DriveImageStoreRetentionTest.kt
+ * @description Retention picks which image versions get destroyed, so the selection is worth pinning down precisely rather than...
+ */
 package com.sc.biap.util
 
 import org.junit.Assert.assertEquals
@@ -18,7 +22,7 @@ class DriveImageStoreRetentionTest {
         "4000_dddd.jpg",
         "5000_eeee.jpg",
         "6000_ffff.jpg",
-        "7000_gggg.jpg",
+        "7000_gggg.jpg"
     )
 
     @Test

@@ -1,7 +1,3 @@
-package com.sc.biap.data
-
-import androidx.compose.runtime.Immutable
-
 /**
  * @file DesignStats.kt
  * @description What a design's size matrix adds up to.
@@ -11,11 +7,15 @@ import androidx.compose.runtime.Immutable
  * a new query, a schema change or a sync round trip. It only stops discarding what was already
  * loaded.
  */
+package com.sc.biap.data
+
+import androidx.compose.runtime.Immutable
 
 /** How a single size is doing. The thresholds are the whole definition of "needs attention". */
 enum class StockState { HEALTHY, LOW, OUT }
 
 /** At or below this many units a size counts as running low. */
+
 /**
  * "Running low" means this many pieces or fewer in a size. Set by the owner in Settings; one
  * value for every screen (the design page used to say 5 while the catalogue said 3).
@@ -70,7 +70,7 @@ data class DesignStats(
      */
     val unpricedSizes: Int,
     val outSizes: Int,
-    val lowSizes: Int,
+    val lowSizes: Int
 ) {
     /** Out of stock is worse than low, and either one earns a place at the top of the list. */
     val needsAttention: Boolean get() = outSizes > 0 || lowSizes > 0
@@ -93,7 +93,7 @@ fun Design.stats(): DesignStats {
         maxPrice = prices.maxOrNull(),
         unpricedSizes = sizeInventories.count { it.price <= 0L },
         outSizes = sizeInventories.count { it.state() == StockState.OUT },
-        lowSizes = sizeInventories.count { it.state() == StockState.LOW },
+        lowSizes = sizeInventories.count { it.state() == StockState.LOW }
     )
 }
 
@@ -113,7 +113,7 @@ data class CatalogueSummary(
     /** Designs with no stock whatsoever. Genuinely sold out. */
     val designsOut: Int,
     /** Designs still sellable, but with a size empty or running down. */
-    val designsLow: Int,
+    val designsLow: Int
 ) {
     val isClear: Boolean get() = designsNeedingAttention == 0
 }
@@ -125,6 +125,6 @@ fun List<Design>.summarise(): CatalogueSummary {
         designsNeedingAttention = stats.count { it.needsAttention },
         designsOut = soldOut,
         // Needs attention but is not sold out: still has stock, just thin somewhere.
-        designsLow = stats.count { it.needsAttention && it.units > 0 },
+        designsLow = stats.count { it.needsAttention && it.units > 0 }
     )
 }

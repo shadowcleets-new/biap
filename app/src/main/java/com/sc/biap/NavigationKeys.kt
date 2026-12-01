@@ -4,8 +4,11 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
 @Serializable data object Splash : NavKey
+
 @Serializable data object Main : NavKey
+
 @Serializable data object AddDesign : NavKey
+
 /**
  * [focusSize] opens the design scrolled to and highlighting one size row.
  *
@@ -18,8 +21,9 @@ import kotlinx.serialization.Serializable
     /** Opens straight into edit mode, used for a design just duplicated. */
     val startEditing: Boolean = false,
     /** Opens that size's stock sheet on arrival, used when a size label is scanned. */
-    val openSize: String? = null,
+    val openSize: String? = null
 ) : NavKey
+
 /**
  * Picking pieces off the catalogue to make an order.
  *
@@ -30,13 +34,18 @@ import kotlinx.serialization.Serializable
 @Serializable data class NewOrder(
     val orderId: String? = null,
     /** Start a new order filled from this earlier one ("Order again"). */
-    val repeatOf: String? = null,
+    val repeatOf: String? = null
 ) : NavKey
+
 @Serializable data object Profile : NavKey
+
 @Serializable data object AccessManagement : NavKey
+
 @Serializable data object Settings : NavKey
+
 /** Settings › Archived designs. */
 @Serializable data object ArchivedDesigns : NavKey
+
 /** Business Hub › Settings: the sizes the business makes. */
 @Serializable data object HubSettings : NavKey
 
@@ -45,4 +54,5 @@ import kotlinx.serialization.Serializable
 
 /** The Hub's two halves, each its own screen so neither has to be scrolled past. */
 @Serializable data object KarigarActivities : NavKey
+
 @Serializable data object WorkManagement : NavKey

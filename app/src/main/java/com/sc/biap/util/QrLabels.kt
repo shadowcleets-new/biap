@@ -1,5 +1,3 @@
-package com.sc.biap.util
-
 /**
  * @file QrLabels.kt
  * @description QR labels for designs and their sizes: what a code says, reading it back, and
@@ -14,6 +12,7 @@ package com.sc.biap.util
  * 3. PAYLOAD (pure)
  * 4. RENDERING
  */
+package com.sc.biap.util
 
 // #region Imports
 import android.content.Context
@@ -24,15 +23,15 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import java.net.URLDecoder
-import java.net.URLEncoder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sc.biap.data.Design
+import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 // #endregion
 
 object QrLabels {
@@ -51,9 +50,9 @@ object QrLabels {
     // #endregion
 
     // #region Payload
+
     /** What a label's code says. */
-    fun payload(designId: String, size: String? = null): String =
-        "biap://design/" + URLEncoder.encode(designId, "UTF-8") + (size?.let { "?size=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+    fun payload(designId: String, size: String? = null): String = "biap://design/" + URLEncoder.encode(designId, "UTF-8") + (size?.let { "?size=" + URLEncoder.encode(it, "UTF-8") } ?: "")
 
     /** Design id and optional size from a scanned code, or null if it is not a BIAP label. */
     fun parse(text: String): Pair<String, String?>? {
@@ -68,6 +67,7 @@ object QrLabels {
     // #endregion
 
     // #region Rendering
+
     /** A crisp black-on-white QR bitmap, [px] square. */
     fun qrBitmap(text: String, px: Int): Bitmap {
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, px, px, mapOf(EncodeHintType.MARGIN to 1))
@@ -106,7 +106,10 @@ object QrLabels {
         val textLeft = box.left + pad * 2 + qrSide
         val textWidth = box.right - pad - textLeft
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
-        val big = Paint(ink).apply { textSize = 22f; typeface = Typeface.DEFAULT_BOLD }
+        val big = Paint(ink).apply {
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+        }
         val small = Paint(ink).apply { textSize = 8f }
         c.drawText(DesignShare.ellipsize(size?.let { com.sc.biap.util.SizeUtils.label(it) } ?: "ALL", big, textWidth), textLeft, box.top + pad + 22f, big)
         // The name over two lines at most; enough to tell labels apart on a rack.
@@ -115,7 +118,12 @@ object QrLabels {
         val lines = mutableListOf<String>()
         for (w in words) {
             val next = if (line.isEmpty()) w else "$line $w"
-            if (small.measureText(next) <= textWidth) line = next else { lines += line; line = w }
+            if (small.measureText(next) <= textWidth) {
+                line = next
+            } else {
+                lines += line
+                line = w
+            }
         }
         lines += line
         lines.take(2).forEachIndexed { i, l ->

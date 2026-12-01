@@ -1,4 +1,4 @@
-/**
+/*
  * @file baselineprofile/build.gradle.kts
  * @description Generates the baseline profile the app ships with.
  *

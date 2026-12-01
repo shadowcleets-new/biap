@@ -27,12 +27,12 @@ import com.sc.biap.data.designPace
 import com.sc.biap.data.state
 import com.sc.biap.data.stats
 import com.sc.biap.data.summarise
+import com.sc.biap.util.SizeUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import com.sc.biap.util.SizeUtils
 // #endregion
 
 // #region 2. Types
@@ -47,7 +47,7 @@ data class WidgetSnapshot(
     val out: Int,
     val sizes: List<SizeShort>,
     /** Empty unless "Show design names on widgets" is on: names are not even stored otherwise. */
-    val top: List<TopDesign> = emptyList(),
+    val top: List<TopDesign> = emptyList()
 ) {
     /** When the figures were last known to be current. */
     val asOf: Long get() = if (syncedAt > 0) syncedAt else savedAt
@@ -80,10 +80,9 @@ object WidgetSnapshots {
         prefs(context).edit().putBoolean(KEY_NAMES, on).apply()
     }
 
-    fun load(context: Context): WidgetSnapshot? =
-        prefs(context).getString(KEY_SNAPSHOT, null)?.let {
-            runCatching { json.decodeFromString<WidgetSnapshot>(it) }.getOrNull()
-        }
+    fun load(context: Context): WidgetSnapshot? = prefs(context).getString(KEY_SNAPSHOT, null)?.let {
+        runCatching { json.decodeFromString<WidgetSnapshot>(it) }.getOrNull()
+    }
 
     /**
      * Rebuilds the saved summary from the catalogue and redraws both widgets. Waits for the
@@ -118,24 +117,28 @@ object WidgetSnapshots {
             }
         }
 
-        val top = if (!names) emptyList() else active
-            .filter { it.stats().needsAttention }
-            .map { it to designPace(it, data.batches, data.orders, now) }
-            .sortedWith(compareByDescending<Pair<Design, DesignPace>> { it.second.soldPerMonth }.thenByDescending { it.second.sold })
-            .take(5)
-            .map { (d, pace) ->
-                val out = d.sizeInventories.filter { it.state(lowAt) == StockState.OUT }.map { it.size }
-                val low = d.sizeInventories.filter { it.state(lowAt) == StockState.LOW }.map { it.size }
-                val shown = out.ifEmpty { low }
-                val word = if (out.isNotEmpty()) "out" else "low"
-                TopDesign(
-                    id = d.id,
-                    name = d.name,
-                    label = if (shown.size > 3) "${shown.size} sizes $word" else "${shown.joinToString(" ") { SizeUtils.label(it) }} $word",
-                    out = out.isNotEmpty(),
-                    sold = pace.sold,
-                )
-            }
+        val top = if (!names) {
+            emptyList()
+        } else {
+            active
+                .filter { it.stats().needsAttention }
+                .map { it to designPace(it, data.batches, data.orders, now) }
+                .sortedWith(compareByDescending<Pair<Design, DesignPace>> { it.second.soldPerMonth }.thenByDescending { it.second.sold })
+                .take(5)
+                .map { (d, pace) ->
+                    val out = d.sizeInventories.filter { it.state(lowAt) == StockState.OUT }.map { it.size }
+                    val low = d.sizeInventories.filter { it.state(lowAt) == StockState.LOW }.map { it.size }
+                    val shown = out.ifEmpty { low }
+                    val word = if (out.isNotEmpty()) "out" else "low"
+                    TopDesign(
+                        id = d.id,
+                        name = d.name,
+                        label = if (shown.size > 3) "${shown.size} sizes $word" else "${shown.joinToString(" ") { SizeUtils.label(it) }} $word",
+                        out = out.isNotEmpty(),
+                        sold = pace.sold
+                    )
+                }
+        }
 
         return WidgetSnapshot(
             savedAt = now,
@@ -146,7 +149,7 @@ object WidgetSnapshots {
             out = summary.designsOut,
             sizes = bySize.filter { it.value[0] + it.value[1] > 0 }.map { SizeShort(SizeUtils.label(it.key), it.value[0], it.value[1]) }
                 .sortedBy { sizeRank(it.size) },
-            top = top,
+            top = top
         )
     }
 
@@ -169,13 +172,14 @@ object WidgetSnapshots {
         val s = size.trim().uppercase()
         val fixed = listOf("XS", "S", "M", "L", "XL", "XXL").indexOf(SizeUtils.stored(s))
         if (fixed >= 0) return fixed
-        Regex("""^(\d)XL$""").find(s)?.let { return 6 + it.groupValues[1].toInt() }   // 3XL -> 9
+        Regex("""^(\d)XL$""").find(s)?.let { return 6 + it.groupValues[1].toInt() } // 3XL -> 9
         return 100
     }
 }
 // #endregion
 
 // #region 4. Launch links
+
 /**
  * biap:// links that open the app at a task: from a widget, an app-icon shortcut or a quick
  * action. Held here until the catalogue is on screen AND unlocked, then taken once.
@@ -194,8 +198,7 @@ object LaunchLink {
         intent?.data?.takeIf { it.scheme == "biap" }?.let { pending.value = it }
     }
 
-    fun intent(context: Context, link: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    fun intent(context: Context, link: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 }
 // #endregion

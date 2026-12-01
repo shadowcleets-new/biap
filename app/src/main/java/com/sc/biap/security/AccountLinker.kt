@@ -1,10 +1,3 @@
-package com.sc.biap.security
-
-import android.util.Log
-import com.google.firebase.auth.AuthCredential
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-
 /**
  * @file AccountLinker.kt
  * @description Attaches a sign-in method to the account you are already using, instead of
@@ -33,6 +26,13 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
  *   would swap the user's entire catalogue underneath them - exactly the failure this class
  *   was written to end.
  */
+package com.sc.biap.security
+
+import android.util.Log
+import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+
 object AccountLinker {
 
     private const val TAG = "AccountLinker"
@@ -45,7 +45,7 @@ object AccountLinker {
     fun signInOrLink(
         auth: FirebaseAuth,
         credential: AuthCredential,
-        onResult: (error: String?) -> Unit,
+        onResult: (error: String?) -> Unit
     ) {
         val current = auth.currentUser
 
@@ -77,6 +77,7 @@ object AccountLinker {
                     is FirebaseAuthUserCollisionException ->
                         "This ${describe(credential.provider)} is already registered to a " +
                             "different BIAP account. Sign out first to use it."
+
                     else -> e.localizedMessage ?: "Could not add this sign-in method"
                 }
                 Log.w(TAG, "link failed for ${credential.provider}: ${e.message}")
@@ -85,12 +86,11 @@ object AccountLinker {
     }
 
     /** Sign-in methods currently attached to the signed-in account. */
-    fun linkedProviders(auth: FirebaseAuth): Set<String> =
-        auth.currentUser?.providerData
-            ?.map { it.providerId }
-            ?.filter { it != "firebase" }   // the umbrella entry, not a sign-in method
-            ?.toSet()
-            .orEmpty()
+    fun linkedProviders(auth: FirebaseAuth): Set<String> = auth.currentUser?.providerData
+        ?.map { it.providerId }
+        ?.filter { it != "firebase" } // the umbrella entry, not a sign-in method
+        ?.toSet()
+        .orEmpty()
 
     private fun describe(providerId: String): String = when (providerId) {
         "phone" -> "phone number"

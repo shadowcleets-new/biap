@@ -1,8 +1,13 @@
+/**
+ * @file BiometricGate.kt
+ * @description Covers the app until the person holding the phone proves who they are.
+ *
+ * Wraps rather than replaces the content: the app below stays composed, so unlocking is
+ * instant and no screen state is lost. The cover is opaque, so nothing underneath is
+ * readable while locked.
+ */
 package com.sc.biap.security
 
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.lifecycle.withResumed
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,24 +32,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.titleMediumStrong
 
 private val LockIconSize = 48.dp
 
-/**
- * @file BiometricGate.kt
- * @description Covers the app until the person holding the phone proves who they are.
- *
- * Wraps rather than replaces the content: the app below stays composed, so unlocking is
- * instant and no screen state is lost. The cover is opaque, so nothing underneath is
- * readable while locked.
- */
 @Composable
 fun BiometricGate(content: @Composable () -> Unit) {
     val isLocked by AppLock.isLocked.collectAsStateWithLifecycle()
@@ -98,6 +98,7 @@ private fun LockCover() {
                         BiometricPrompt.ERROR_USER_CANCELED,
                         BiometricPrompt.ERROR_NEGATIVE_BUTTON,
                         BiometricPrompt.ERROR_CANCELED -> null
+
                         else -> message.toString()
                     }
                 }
@@ -165,7 +166,10 @@ private fun LockCover() {
             )
             // A tap here means no prompt is on screen (it would be covering this button), so
             // any stale "already prompting" state is cleared rather than trusted.
-            Button(onClick = { prompting = false; showPrompt() }) { Text("Unlock") }
+            Button(onClick = {
+                prompting = false
+                showPrompt()
+            }) { Text("Unlock") }
         }
     }
 }

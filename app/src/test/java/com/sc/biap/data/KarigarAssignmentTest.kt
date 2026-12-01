@@ -1,3 +1,7 @@
+/**
+ * @file KarigarAssignmentTest.kt
+ * @description Assigning a karigar by the work written on a design.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -15,8 +19,7 @@ import org.junit.Test
  */
 class KarigarAssignmentTest {
 
-    private fun karigar(name: String, vararg activities: String) =
-        Karigar(id = name, name = name, activities = activities.toList())
+    private fun karigar(name: String, vararg activities: String) = Karigar(id = name, name = name, activities = activities.toList())
 
     private val deen = karigar("Deen Mohd.", Activities.PRINTING)
     private val saleem = karigar("Saleem Master", Activities.MAKING)
@@ -84,7 +87,7 @@ class KarigarAssignmentTest {
         val fields = mapOf(
             "Top - Work" to "Block Printing",
             "Bottom - Work" to "Block Printing",
-            "Dupatta - Work" to "Hand Embroidery",
+            "Dupatta - Work" to "Hand Embroidery"
         )
         // Deen appears once despite matching twice.
         assertEquals(listOf("Babli", "Deen Mohd."), karigarsForWork(fields, listOf(babli, deen)).sorted())
@@ -102,12 +105,12 @@ class KarigarAssignmentTest {
         assertEquals(emptyList<String>(), karigarsForWork(mapOf("Top - Work" to "   "), listOf(deen)))
         assertEquals(
             emptyList<String>(),
-            karigarsForWork(mapOf("Top - Work" to "Block Printing"), listOf(saleem)),
+            karigarsForWork(mapOf("Top - Work" to "Block Printing"), listOf(saleem))
         )
         // An unassigned karigar is never picked up, however the work reads.
         assertEquals(
             emptyList<String>(),
-            karigarsForWork(mapOf("Top - Work" to "Block Printing"), listOf(karigar("Atul"))),
+            karigarsForWork(mapOf("Top - Work" to "Block Printing"), listOf(karigar("Atul")))
         )
     }
 
@@ -126,7 +129,7 @@ class KarigarAssignmentTest {
         assertEquals(5, Activities.DEFAULTS.size)
         assertEquals(
             listOf("Making (Cutting/Stitching)", "Katha", "Embroidery", "Dyeing", "Printing"),
-            Activities.DEFAULTS,
+            Activities.DEFAULTS
         )
     }
 }

@@ -15,7 +15,10 @@ import kotlinx.serialization.json.longOrNull
  * rupee Double, optional fields absent). Returns null only for undecodable garbage.
  */
 object LegacyBackupDecoder {
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     fun decode(rawJson: String): BusinessIntelligenceData? {
         try {

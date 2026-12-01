@@ -13,6 +13,51 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-01 15:20:00] - Session code-cleanup-phase1
+**In plain English:** The code was tidied and given one house style, with no change to what the app does or how it looks. Unused leftovers were removed. Written rules (docs/CODE_STYLE.md) now keep the code tidy, and automatic checks enforce them on every change.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** The owner asked for the cleanest, most consistent codebase, strict written rules for future work, and zero change to features, buttons or UI.
+- **Specialist Personas Invoked:** Android build engineer, code-quality reviewer, QA.
+- **The Strategy:**
+  - Make the machines enforce the style: the Spotless/ktlint formatter, plus small Python checks for what ktlint misses.
+  - Remove only code that tools prove unused.
+  - Fix compiler and lint findings without changing behaviour.
+  - Verify with every test suite and an emulator walkthrough.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `build.gradle.kts`, `gradle/libs.versions.toml`, `.editorconfig` (new): Spotless 8.12.0 + ktlint 1.8.0, android_studio style. The house rules are passed explicitly via `editorConfigOverride`.
+  - About 150 Kotlin files reformatted. All wildcard imports were expanded to explicit ones, and unused imports were removed.
+  - Renames:
+    - `VoiceCommand.kt` → `SpokenJob.kt`
+    - `Spacing.kt` → `AtelierSpacing.kt`
+    - `PerformanceManager.kt` → `PerformanceProfile.kt`
+    - Naming fixes: `INSTANCE` → `instance`; `_recordedPrices` → `recordedPrices`; repository key strings became `const`s in the companion; splash constants.
+  - Dead code removed:
+    - `ui/VerticalButtonGroup.kt`
+    - `overdueLots`, `glowBrush`, `AtelierTheme`, two glow colours
+    - `BiapAppIcon`, `DesignPhotoEmptyPanel`, `designNameLookup`
+  - Compiler warnings fixed (12 of 14): redundant `!!`, safe calls, a cast, an elvis and a stray `Unit`. What remains is the library's deprecated crop contract (2).
+  - Lint errors fixed (2): date formats now read the locale through Compose (Team Access, Archived designs).
+  - Every file over 100 lines now opens with an `@file` header and a contents list.
+  - New tools:
+    - `tools/stylecheck.py`: unused imports and headers.
+    - `tools/deadcode.py`: unused top-level declarations.
+  - `docs/CODE_STYLE.md` (new): the house rules.
+  - CI now runs `stylecheck.py` and `spotlessCheck`.
+  - Old planning documents were moved to `docs/archive/`. The stray `sqlitejdbc.dll` was untracked and added to `.gitignore`.
+- **Irreversible Actions:** None.
+- **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:**
+  - `spotlessCheck`, `assembleDebug`, 275/275 unit tests, `lintDebug` (0 errors), androidTest and baseline-profile compile.
+  - 48/48 rule tests.
+  - Feature map check OK, code graph rebuilt, `deadcode.py` reports 0, `stylecheck.py` reports 0.
+- **Resulting App State:** Emulator walkthrough with no crashes: Inventory, design page, Orders, New order (Take all), Add design (house sizes), Workshop, Karigars, Work management, Hub Settings, Settings, Archived designs, Team Access (activity dates).
+- **Next Sprint Phase:** Phase 2, structural: split `DataRepository.kt` (~2,400 lines) and `DesignDao.kt` one file at a time, with tests.
+
 ## [2026-12-01 11:25:00] - Session company-go-live
 ### 1. Intent, Roles, & Context
 - **The Problem:** Switch the live business from the per-person Drive catalogue to the shared company.

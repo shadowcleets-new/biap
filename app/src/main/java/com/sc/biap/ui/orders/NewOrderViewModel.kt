@@ -1,22 +1,3 @@
-package com.sc.biap.ui.orders
-
-import androidx.lifecycle.ViewModel
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.runtime.snapshotFlow
-import androidx.lifecycle.viewModelScope
-import com.sc.biap.data.DataRepository
-import com.sc.biap.data.Design
-import com.sc.biap.data.OrderLine
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-
 /**
  * @file NewOrderViewModel.kt
  * @description The draft order being assembled, before anything leaves stock.
@@ -38,6 +19,24 @@ import kotlinx.coroutines.launch
  *   price an order records has to be the price at the moment it was placed, not the one that
  *   happened to be on screen when it was opened.
  */
+package com.sc.biap.ui.orders
+
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sc.biap.data.DataRepository
+import com.sc.biap.data.Design
+import com.sc.biap.data.OrderLine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 // #region 1. Types
 
@@ -50,7 +49,7 @@ data class OrderDraft(
     /** Paise. Unpriced sizes contribute nothing rather than a guess. */
     val total: Long = 0L,
     val designCount: Int = 0,
-    val hasUnpriced: Boolean = false,
+    val hasUnpriced: Boolean = false
 ) {
     val isEmpty: Boolean get() = pieces == 0
 }
@@ -64,7 +63,7 @@ class NewOrderViewModel(
     /** Null for a new order; an id opens that order for editing. */
     private val orderId: String? = null,
     /** An earlier order to start a NEW one from: same pieces, today's prices and stock. */
-    private val repeatOf: String? = null,
+    private val repeatOf: String? = null
 ) : ViewModel() {
 
     val isEditing: Boolean = orderId != null
@@ -99,7 +98,7 @@ class NewOrderViewModel(
      * is worth its June price whatever the catalogue says today. Only a size that was never
      * on this order falls through to the current price - there is no historic one to use.
      */
-    private val _recordedPrices = MutableStateFlow<Map<PieceKey, Long>>(emptyMap())
+    private val recordedPrices = MutableStateFlow<Map<PieceKey, Long>>(emptyMap())
 
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving.asStateFlow()
@@ -139,7 +138,7 @@ class NewOrderViewModel(
                     val byKey = order.lines.groupBy { PieceKey(it.designId, it.size) }
                     _held.value = byKey.mapValues { (_, lines) -> lines.sumOf { it.quantity } }
                     _picks.value = _held.value
-                    _recordedPrices.value = byKey.mapValues { (_, lines) -> lines.first().unitPrice }
+                    recordedPrices.value = byKey.mapValues { (_, lines) -> lines.first().unitPrice }
                 } else {
                     _error.value = "That order no longer exists."
                 }
@@ -158,7 +157,7 @@ class NewOrderViewModel(
     val designs: StateFlow<List<Design>> = combine(
         dataRepository.biData,
         _query,
-        _held,
+        _held
     ) { data, query, held ->
         val onThisOrder = held.keys.map { it.designId }.toSet()
         data.designs
@@ -178,13 +177,12 @@ class NewOrderViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** How many of a size may be picked: what is on the shelf plus what this order holds. */
-    fun ceilingFor(designId: String, size: String, stock: Int): Int =
-        stock + (_held.value[PieceKey(designId, size)] ?: 0)
+    fun ceilingFor(designId: String, size: String, stock: Int): Int = stock + (_held.value[PieceKey(designId, size)] ?: 0)
 
     val draft: StateFlow<OrderDraft> = combine(
         dataRepository.biData,
         _picks,
-        _recordedPrices,
+        recordedPrices
     ) { data, picks, recorded ->
         val chosen = picks.filterValues { it > 0 }
         if (chosen.isEmpty()) return@combine OrderDraft()
@@ -199,7 +197,7 @@ class NewOrderViewModel(
             pieces = chosen.values.sum(),
             total = chosen.entries.sumOf { (key, qty) -> priceOf(key) * qty },
             designCount = chosen.keys.map { it.designId }.distinct().size,
-            hasUnpriced = chosen.keys.any { priceOf(it) <= 0L },
+            hasUnpriced = chosen.keys.any { priceOf(it) <= 0L }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OrderDraft())
 

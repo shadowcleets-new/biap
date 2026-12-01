@@ -1,14 +1,18 @@
+/**
+ * @file SyncV9ToV11PersistenceTest.kt
+ * @description Verifies v9-v11 sync round-trips (snapshotFromDao + DesignDao.importData with FK cascade safety), sample approval...
+ */
 package com.sc.biap.data
 
 import com.sc.biap.data.room.ActivityEntity
 import com.sc.biap.data.room.BatchEntity
-import com.sc.biap.data.room.DesignChangeEntity
 import com.sc.biap.data.room.DeletedActivityEntity
 import com.sc.biap.data.room.DeletedCustomFieldEntity
 import com.sc.biap.data.room.DeletedDesignEntity
 import com.sc.biap.data.room.DeletedJobWorkEntity
 import com.sc.biap.data.room.DeletedKarigarEntity
 import com.sc.biap.data.room.DeletedOrderEntity
+import com.sc.biap.data.room.DesignChangeEntity
 import com.sc.biap.data.room.DesignDao
 import com.sc.biap.data.room.DesignEntity
 import com.sc.biap.data.room.DesignWithInventories
@@ -50,7 +54,7 @@ class SyncV9ToV11PersistenceTest {
             sizeInventories = listOf(SizeInventory("L", stock = 5, price = 150_000L)),
             customFields = mapOf("Top - Fabric" to "Rayon"),
             karigars = listOf("Atul"),
-            updatedAt = 600L,
+            updatedAt = 600L
         )
         val batch = Batch(
             id = "b1",
@@ -62,7 +66,7 @@ class SyncV9ToV11PersistenceTest {
             price = 150_000L,
             createdAt = 100L,
             updatedAt = 200L,
-            note = "First cut",
+            note = "First cut"
         )
         val orphanBatch = batch.copy(id = "b-orphan", designId = "missing-design")
         val karigar = Karigar(id = "k1", name = "Atul", activities = listOf("Printing"), updatedAt = 300L)
@@ -78,7 +82,7 @@ class SyncV9ToV11PersistenceTest {
             photoRef = "img_job_j1_400_bb.enc",
             voicePath = "/files/voice_notes/vn_400.m4a",
             voiceRef = "vn_j1_400_cc.enc",
-            updatedAt = 450L,
+            updatedAt = 450L
         )
         val existingProfile = UserProfile(firstName = "Malay", updatedAt = 999L)
         dao.upsertProfile(existingProfile.toEntity())
@@ -99,7 +103,7 @@ class SyncV9ToV11PersistenceTest {
             deletedCustomFields = mapOf("Unused" to 160L),
             orders = listOf(Order(id = "o1", createdAt = 50L, lines = emptyList(), updatedAt = 50L)),
             deletedOrders = mapOf("o-old" to 180L),
-            profile = null,
+            profile = null
         )
 
         dao.importData(incoming)
@@ -129,13 +133,13 @@ class SyncV9ToV11PersistenceTest {
             sentQuantity = 1,
             sentAt = 100L,
             photoPath = "img_100.jpg",
-            photoRef = "img_job_j1_100_aa.enc",
+            photoRef = "img_job_j1_100_aa.enc"
         )
         val createdWithRef = approvedDesignFromSample(
             job = withRef,
             designId = "d-new",
             now = 500L,
-            imageUpdatedBy = "uid-owner",
+            imageUpdatedBy = "uid-owner"
         )
         assertEquals("img_100.jpg", createdWithRef.imagePath)
         assertEquals("img_job_j1_100_aa.enc", createdWithRef.imageRef)
@@ -147,7 +151,7 @@ class SyncV9ToV11PersistenceTest {
             job = withoutRef,
             designId = "d-new-2",
             now = 500L,
-            imageUpdatedBy = "uid-owner",
+            imageUpdatedBy = "uid-owner"
         )
         assertEquals("img_100.jpg", createdWithoutRef.imagePath)
         assertNull(createdWithoutRef.imageRef)
@@ -165,7 +169,7 @@ class SyncV9ToV11PersistenceTest {
                 category = "Kurti",
                 imagePath = "img_cover.jpg",
                 extraImages = listOf(DesignPhoto(localPath = "img_extra.jpg")),
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
 
@@ -175,7 +179,7 @@ class SyncV9ToV11PersistenceTest {
             localPath = "/data/user/0/com.sc.biap/files/img_cover.jpg",
             key = "img_d1_200_aa.enc",
             uploadedBy = "u1",
-            now = 200L,
+            now = 200L
         )
         val extraApplied = applyUploadedImageToDao(
             dao = dao,
@@ -183,7 +187,7 @@ class SyncV9ToV11PersistenceTest {
             localPath = "/data/user/0/com.sc.biap/files/img_extra.jpg",
             key = "img_d1_300_bb.enc",
             uploadedBy = "u1",
-            now = 300L,
+            now = 300L
         )
 
         assertTrue(coverApplied)
@@ -207,7 +211,7 @@ class SyncV9ToV11PersistenceTest {
                 sentQuantity = 2,
                 sentAt = 100L,
                 photoPath = "img_100.jpg",
-                voicePath = "/files/voice_notes/vn_100.m4a",
+                voicePath = "/files/voice_notes/vn_100.m4a"
             ).toEntity()
         )
 
@@ -231,7 +235,7 @@ class SyncV9ToV11PersistenceTest {
                 category = "K",
                 imageRef = "img_keep.enc",
                 customFields = mapOf("Top - Fabric" to "rayon", "Top - Color" to "Red"),
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
         dao.insertDesign(
@@ -240,7 +244,7 @@ class SyncV9ToV11PersistenceTest {
                 name = "Two",
                 category = "K",
                 customFields = mapOf("Top - Fabric" to " Rayon "),
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
         dao.insertDesign(
@@ -249,7 +253,7 @@ class SyncV9ToV11PersistenceTest {
                 name = "Three",
                 category = "K",
                 customFields = mapOf("Top - Fabric" to "Rayon"),
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
         dao.insertDesign(
@@ -258,7 +262,7 @@ class SyncV9ToV11PersistenceTest {
                 name = "Four",
                 category = "K",
                 customFields = mapOf("Top - Fabric" to "Cotton"),
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
         dao.insertDesign(
@@ -268,7 +272,7 @@ class SyncV9ToV11PersistenceTest {
                 category = "K",
                 customFields = mapOf("Top - Fabric" to "rayon"),
                 archivedAt = 1L,
-                updatedAt = 100L,
+                updatedAt = 100L
             ).toEntity()
         )
 
@@ -276,7 +280,7 @@ class SyncV9ToV11PersistenceTest {
             field = "Top - Fabric",
             fromValues = setOf("Rayon", "rayon"),
             toValue = "Rayon",
-            now = 900L,
+            now = 900L
         )
 
         assertEquals(2, count)
@@ -308,16 +312,13 @@ class SyncV9ToV11PersistenceTest {
         private val deletedFields = linkedMapOf<String, DeletedCustomFieldEntity>()
         private var profile: UserProfileEntity? = null
 
-        override fun getAllDesignsFlow(): Flow<List<DesignWithInventories>> =
-            flowOf(getDesignsSync())
+        override fun getAllDesignsFlow(): Flow<List<DesignWithInventories>> = flowOf(getDesignsSync())
 
-        private fun getDesignsSync(): List<DesignWithInventories> =
-            designs.values.map { d ->
-                DesignWithInventories(d, inventories.filter { it.designId == d.id })
-            }
+        private fun getDesignsSync(): List<DesignWithInventories> = designs.values.map { d ->
+            DesignWithInventories(d, inventories.filter { it.designId == d.id })
+        }
 
-        override suspend fun getDesignById(id: String): DesignWithInventories? =
-            designs[id]?.let { d -> DesignWithInventories(d, inventories.filter { it.designId == d.id }) }
+        override suspend fun getDesignById(id: String): DesignWithInventories? = designs[id]?.let { d -> DesignWithInventories(d, inventories.filter { it.designId == d.id }) }
 
         override suspend fun insertDesign(design: DesignEntity) {
             designs[design.id] = design
@@ -366,18 +367,32 @@ class SyncV9ToV11PersistenceTest {
         override fun getAllOrdersFlow(): Flow<List<OrderEntity>> = flowOf(orders.values.toList())
         override suspend fun getAllOrdersOnce(): List<OrderEntity> = orders.values.toList()
         override suspend fun getOrderById(id: String): OrderEntity? = orders[id]
-        override suspend fun insertOrder(order: OrderEntity) { orders[order.id] = order }
-        override suspend fun insertOrders(orders: List<OrderEntity>) { orders.forEach { this.orders[it.id] = it } }
-        override suspend fun deleteOrder(id: String) { orders.remove(id) }
-        override suspend fun deleteAllOrders() { orders.clear() }
+        override suspend fun insertOrder(order: OrderEntity) {
+            orders[order.id] = order
+        }
+        override suspend fun insertOrders(orders: List<OrderEntity>) {
+            orders.forEach { this.orders[it.id] = it }
+        }
+        override suspend fun deleteOrder(id: String) {
+            orders.remove(id)
+        }
+        override suspend fun deleteAllOrders() {
+            orders.clear()
+        }
         override fun getAllDeletedOrdersFlow(): Flow<List<DeletedOrderEntity>> = flowOf(deletedOrders.values.toList())
         override suspend fun getAllDeletedOrdersOnce(): List<DeletedOrderEntity> = deletedOrders.values.toList()
-        override suspend fun insertDeletedOrder(deleted: DeletedOrderEntity) { deletedOrders[deleted.orderId] = deleted }
+        override suspend fun insertDeletedOrder(deleted: DeletedOrderEntity) {
+            deletedOrders[deleted.orderId] = deleted
+        }
         override suspend fun insertDeletedOrders(deletedList: List<DeletedOrderEntity>) {
             deletedList.forEach { deletedOrders[it.orderId] = it }
         }
-        override suspend fun deleteAllDeletedOrders() { deletedOrders.clear() }
-        override suspend fun deleteDeletedOrderTombstone(orderId: String) { deletedOrders.remove(orderId) }
+        override suspend fun deleteAllDeletedOrders() {
+            deletedOrders.clear()
+        }
+        override suspend fun deleteDeletedOrderTombstone(orderId: String) {
+            deletedOrders.remove(orderId)
+        }
 
         override suspend fun decrementStock(designId: String, size: String, qty: Int): Int {
             val idx = inventories.indexOfFirst { it.designId == designId && it.size == size && it.stock >= qty }
@@ -405,14 +420,17 @@ class SyncV9ToV11PersistenceTest {
             designs[id]?.let { designs[id] = it.copy(customFields = customFields, updatedAt = now) }
         }
 
-        override suspend fun batchesFor(designId: String, size: String): List<BatchEntity> =
-            batches.values.filter { it.designId == designId && it.size == size }.sortedBy { it.number }
+        override suspend fun batchesFor(designId: String, size: String): List<BatchEntity> = batches.values.filter { it.designId == designId && it.size == size }.sortedBy { it.number }
 
         private val history = linkedMapOf<String, DesignChangeEntity>()
         override fun designHistoryFlow() = kotlinx.coroutines.flow.flowOf(history.values.toList())
         override suspend fun designHistoryOnce(): List<DesignChangeEntity> = history.values.toList()
-        override suspend fun insertDesignChanges(rows: List<DesignChangeEntity>) { rows.forEach { history.putIfAbsent(it.id, it) } }
-        override suspend fun deleteAllDesignChanges() { history.clear() }
+        override suspend fun insertDesignChanges(rows: List<DesignChangeEntity>) {
+            rows.forEach { history.putIfAbsent(it.id, it) }
+        }
+        override suspend fun deleteAllDesignChanges() {
+            history.clear()
+        }
 
         override suspend fun allBatchesOnce(): List<BatchEntity> = batches.values.toList()
         override fun allBatchesFlow(): Flow<List<BatchEntity>> = flowOf(batches.values.toList())
@@ -460,38 +478,54 @@ class SyncV9ToV11PersistenceTest {
 
         override fun karigarsFlow(): Flow<List<KarigarEntity>> = flowOf(karigars.values.toList())
         override suspend fun karigarsOnce(): List<KarigarEntity> = karigars.values.toList()
-        override suspend fun upsertKarigar(karigar: KarigarEntity) { karigars[karigar.id] = karigar }
+        override suspend fun upsertKarigar(karigar: KarigarEntity) {
+            karigars[karigar.id] = karigar
+        }
         override suspend fun upsertKarigars(karigars: List<KarigarEntity>) {
             karigars.forEach { this.karigars[it.id] = it }
         }
-        override suspend fun deleteKarigarRow(id: String) { karigars.remove(id) }
-        override suspend fun insertDeletedKarigar(row: DeletedKarigarEntity) { deletedKarigars[row.karigarId] = row }
+        override suspend fun deleteKarigarRow(id: String) {
+            karigars.remove(id)
+        }
+        override suspend fun insertDeletedKarigar(row: DeletedKarigarEntity) {
+            deletedKarigars[row.karigarId] = row
+        }
         override suspend fun deletedKarigarsOnce(): List<DeletedKarigarEntity> = deletedKarigars.values.toList()
-        override suspend fun clearDeletedKarigar(id: String) { deletedKarigars.remove(id) }
+        override suspend fun clearDeletedKarigar(id: String) {
+            deletedKarigars.remove(id)
+        }
         override fun activitiesFlow(): Flow<List<ActivityEntity>> = flowOf(activities.values.toList())
         override suspend fun activitiesOnce(): List<ActivityEntity> = activities.values.toList()
-        override suspend fun upsertActivity(activity: ActivityEntity) { activities[activity.name] = activity }
+        override suspend fun upsertActivity(activity: ActivityEntity) {
+            activities[activity.name] = activity
+        }
         override suspend fun upsertActivities(activities: List<ActivityEntity>) {
             activities.forEach { this.activities[it.name] = it }
         }
-        override suspend fun deleteActivityRow(name: String) { activities.remove(name) }
-        override suspend fun insertDeletedActivity(row: DeletedActivityEntity) { deletedActivities[row.name] = row }
+        override suspend fun deleteActivityRow(name: String) {
+            activities.remove(name)
+        }
+        override suspend fun insertDeletedActivity(row: DeletedActivityEntity) {
+            deletedActivities[row.name] = row
+        }
         override suspend fun deletedActivitiesOnce(): List<DeletedActivityEntity> = deletedActivities.values.toList()
 
         override fun getProfileFlow(id: Int): Flow<UserProfileEntity?> = flowOf(profile)
         override suspend fun getProfileOnce(id: Int): UserProfileEntity? = profile
-        override suspend fun upsertProfile(profile: UserProfileEntity) { this.profile = profile }
+        override suspend fun upsertProfile(profile: UserProfileEntity) {
+            this.profile = profile
+        }
 
-        override fun getAllGlobalCustomFieldsFlow(): Flow<List<GlobalCustomFieldEntity>> =
-            flowOf(globals.values.toList())
+        override fun getAllGlobalCustomFieldsFlow(): Flow<List<GlobalCustomFieldEntity>> = flowOf(globals.values.toList())
         override suspend fun getAllGlobalCustomFields(): List<GlobalCustomFieldEntity> = globals.values.toList()
         override suspend fun insertGlobalCustomFields(fields: List<GlobalCustomFieldEntity>) {
             fields.forEach { globals[it.field] = it }
         }
-        override suspend fun deleteGlobalCustomField(field: String) { globals.remove(field) }
+        override suspend fun deleteGlobalCustomField(field: String) {
+            globals.remove(field)
+        }
 
-        override fun getAllDeletedDesignsFlow(): Flow<List<DeletedDesignEntity>> =
-            flowOf(deletedDesigns.values.toList())
+        override fun getAllDeletedDesignsFlow(): Flow<List<DeletedDesignEntity>> = flowOf(deletedDesigns.values.toList())
         override suspend fun insertDeletedDesign(deleted: DeletedDesignEntity) {
             deletedDesigns[deleted.designId] = deleted
         }
@@ -499,15 +533,16 @@ class SyncV9ToV11PersistenceTest {
             deletedList.forEach { deletedDesigns[it.designId] = it }
         }
 
-        override fun getAllDeletedCustomFieldsFlow(): Flow<List<DeletedCustomFieldEntity>> =
-            flowOf(deletedFields.values.toList())
+        override fun getAllDeletedCustomFieldsFlow(): Flow<List<DeletedCustomFieldEntity>> = flowOf(deletedFields.values.toList())
         override suspend fun insertDeletedCustomField(deleted: DeletedCustomFieldEntity) {
             deletedFields[deleted.field] = deleted
         }
         override suspend fun insertDeletedCustomFields(deletedList: List<DeletedCustomFieldEntity>) {
             deletedList.forEach { deletedFields[it.field] = it }
         }
-        override suspend fun deleteDeletedCustomFieldTombstone(field: String) { deletedFields.remove(field) }
+        override suspend fun deleteDeletedCustomFieldTombstone(field: String) {
+            deletedFields.remove(field)
+        }
 
         override suspend fun deleteAllDesigns() {
             designs.clear()
@@ -515,24 +550,48 @@ class SyncV9ToV11PersistenceTest {
             inventories.clear()
             batches.clear()
         }
-        override suspend fun deleteAllInventories() { inventories.clear() }
-        override suspend fun deleteAllBatches() { batches.clear() }
-        override suspend fun deleteAllKarigars() { karigars.clear() }
-        override suspend fun deleteAllDeletedKarigars() { deletedKarigars.clear() }
+        override suspend fun deleteAllInventories() {
+            inventories.clear()
+        }
+        override suspend fun deleteAllBatches() {
+            batches.clear()
+        }
+        override suspend fun deleteAllKarigars() {
+            karigars.clear()
+        }
+        override suspend fun deleteAllDeletedKarigars() {
+            deletedKarigars.clear()
+        }
         override suspend fun insertDeletedKarigars(deleted: List<DeletedKarigarEntity>) {
             deleted.forEach { deletedKarigars[it.karigarId] = it }
         }
-        override suspend fun deleteAllActivities() { activities.clear() }
-        override suspend fun deleteAllDeletedActivities() { deletedActivities.clear() }
+        override suspend fun deleteAllActivities() {
+            activities.clear()
+        }
+        override suspend fun deleteAllDeletedActivities() {
+            deletedActivities.clear()
+        }
         override suspend fun insertDeletedActivities(deleted: List<DeletedActivityEntity>) {
             deleted.forEach { deletedActivities[it.name] = it }
         }
-        override suspend fun deleteAllJobWork() { jobWork.clear() }
-        override suspend fun deleteAllDeletedJobWork() { deletedJobWork.clear() }
-        override suspend fun deleteAllGlobalCustomFields() { globals.clear() }
-        override suspend fun deleteAllDeletedDesigns() { deletedDesigns.clear() }
-        override suspend fun deleteAllDeletedCustomFields() { deletedFields.clear() }
-        override suspend fun deleteDeletedDesignTombstone(designId: String) { deletedDesigns.remove(designId) }
+        override suspend fun deleteAllJobWork() {
+            jobWork.clear()
+        }
+        override suspend fun deleteAllDeletedJobWork() {
+            deletedJobWork.clear()
+        }
+        override suspend fun deleteAllGlobalCustomFields() {
+            globals.clear()
+        }
+        override suspend fun deleteAllDeletedDesigns() {
+            deletedDesigns.clear()
+        }
+        override suspend fun deleteAllDeletedCustomFields() {
+            deletedFields.clear()
+        }
+        override suspend fun deleteDeletedDesignTombstone(designId: String) {
+            deletedDesigns.remove(designId)
+        }
         override suspend fun getAllImagePaths(): List<String> = designs.values.mapNotNull { it.imagePath }
         override suspend fun getAllDesignsOnce(): List<DesignWithInventories> = getDesignsSync()
         override suspend fun getAllDeletedDesignsOnce(): List<DeletedDesignEntity> = deletedDesigns.values.toList()
@@ -541,9 +600,15 @@ class SyncV9ToV11PersistenceTest {
         override fun allJobWorkFlow(): Flow<List<JobWorkEntity>> = flowOf(jobWork.values.toList())
         override suspend fun allJobWorkOnce(): List<JobWorkEntity> = jobWork.values.toList()
         override suspend fun jobWorkById(id: String): JobWorkEntity? = jobWork[id]
-        override suspend fun insertJobWork(job: JobWorkEntity) { jobWork[job.id] = job }
-        override suspend fun insertJobWorks(jobs: List<JobWorkEntity>) { jobs.forEach { jobWork[it.id] = it } }
-        override suspend fun deleteJobWork(id: String) { jobWork.remove(id) }
+        override suspend fun insertJobWork(job: JobWorkEntity) {
+            jobWork[job.id] = job
+        }
+        override suspend fun insertJobWorks(jobs: List<JobWorkEntity>) {
+            jobs.forEach { jobWork[it.id] = it }
+        }
+        override suspend fun deleteJobWork(id: String) {
+            jobWork.remove(id)
+        }
         override suspend fun updateJobPhotoRef(id: String, key: String) {
             jobWork[id]?.let { jobWork[id] = it.copy(photoRef = key) }
         }
@@ -553,13 +618,13 @@ class SyncV9ToV11PersistenceTest {
         override suspend fun getAllJobWorkImagePaths(): List<String> = jobWork.values.mapNotNull { it.photoPath }
         override fun deletedJobWorkFlow(): Flow<List<DeletedJobWorkEntity>> = flowOf(deletedJobWork.values.toList())
         override suspend fun deletedJobWorkOnce(): List<DeletedJobWorkEntity> = deletedJobWork.values.toList()
-        override suspend fun insertDeletedJobWork(deleted: DeletedJobWorkEntity) { deletedJobWork[deleted.id] = deleted }
+        override suspend fun insertDeletedJobWork(deleted: DeletedJobWorkEntity) {
+            deletedJobWork[deleted.id] = deleted
+        }
         override suspend fun insertDeletedJobWorks(deleted: List<DeletedJobWorkEntity>) {
             deleted.forEach { deletedJobWork[it.id] = it }
         }
-        override suspend fun priceFor(designId: String, size: String): Long? =
-            inventories.firstOrNull { it.designId == designId && it.size == size }?.price
-        override suspend fun jobWorkForLot(lotId: String): List<JobWorkEntity> =
-            jobWork.values.filter { it.lotId == lotId }
+        override suspend fun priceFor(designId: String, size: String): Long? = inventories.firstOrNull { it.designId == designId && it.size == size }?.price
+        override suspend fun jobWorkForLot(lotId: String): List<JobWorkEntity> = jobWork.values.filter { it.lotId == lotId }
     }
 }

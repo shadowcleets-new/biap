@@ -6,10 +6,12 @@ import org.junit.Test
 class DesignHistoryTest {
 
     private val base = Design(
-        id = "a", name = "Liril", category = "Salwar Kameez",
+        id = "a",
+        name = "Liril",
+        category = "Salwar Kameez",
         sizeInventories = listOf(SizeInventory("L", 8, 115000), SizeInventory("XL", 6, 117500)),
         customFields = mapOf("Top - Fabric" to "Rayon"),
-        karigars = listOf("Deen Mohd."),
+        karigars = listOf("Deen Mohd.")
     )
 
     @Test fun createdAndUnchanged() {
@@ -23,7 +25,7 @@ class DesignHistoryTest {
             sizeInventories = listOf(SizeInventory("L", 9, 120000), SizeInventory("3XL", 2, 125000)),
             customFields = mapOf("Top - Fabric" to "Cotton", "Occasion" to "Festive"),
             karigars = listOf("Babli"),
-            archivedAt = 5,
+            archivedAt = 5
         )
         assertEquals(
             listOf(
@@ -36,9 +38,9 @@ class DesignHistoryTest {
                 "Top - Fabric: Rayon → Cotton",
                 "Karigar added: Babli",
                 "Karigar removed: Deen Mohd.",
-                "Archived",
+                "Archived"
             ),
-            DesignHistory.describe(base, edited),
+            DesignHistory.describe(base, edited)
         )
     }
 

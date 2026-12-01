@@ -1,5 +1,3 @@
-package com.sc.biap.util
-
 /**
  * @file AuthManager.kt
  * @description Which Google account backs up to Drive, and the Drive appdata token for it.
@@ -18,6 +16,7 @@ package com.sc.biap.util
  * 3. MAIN EXPORT
  * 4. HELPER UTILITIES
  */
+package com.sc.biap.util
 
 // #region Imports
 import android.accounts.Account
@@ -51,12 +50,11 @@ import kotlinx.coroutines.tasks.await
 data class DriveAccount(
     val email: String,
     val displayName: String?,
-    val photoUrl: String?,
+    val photoUrl: String?
 )
 
 /** The phone has no Google account to pick. Its message is fit to show the person. */
-class NoGoogleAccountException(cause: Throwable) :
-    Exception("No Google account on this phone. Add one in Settings, then try again.", cause)
+class NoGoogleAccountException(cause: Throwable) : Exception("No Google account on this phone. Add one in Settings, then try again.", cause)
 
 /** A Google sign-in: the account, plus the ID token Firebase exchanges for a session. */
 data class GoogleSignInResult(val account: DriveAccount, val idToken: String)
@@ -109,7 +107,7 @@ class AuthManager(private val context: Context) {
         val account = DriveAccount(
             email = checkNotNull(google.email) { "Google did not share the account email" },
             displayName = google.displayName,
-            photoUrl = google.profilePictureUri?.toString(),
+            photoUrl = google.profilePictureUri?.toString()
         )
         remember(account)
         return GoogleSignInResult(account, google.idToken)
@@ -129,18 +127,19 @@ class AuthManager(private val context: Context) {
     }
 
     /** Reads the outcome of the consent screen launched from [authorize]. */
-    fun resultFromIntent(data: Intent?): AuthorizationResult? =
-        runCatching { authorizationClient.getAuthorizationResultFromIntent(data) }.getOrNull()
+    fun resultFromIntent(data: Intent?): AuthorizationResult? = runCatching { authorizationClient.getAuthorizationResultFromIntent(data) }.getOrNull()
 
     /** Silent token for background sync. Null if consent is needed (then [pendingAuthIntent] is set). */
     suspend fun getAccessToken(): String? = try {
         val result = authorize()
         when {
             result == null -> null
+
             result.hasResolution() -> {
                 _pendingAuthIntent.value = result.pendingIntent
                 null
             }
+
             else -> result.accessToken
         }
     } catch (e: Exception) {

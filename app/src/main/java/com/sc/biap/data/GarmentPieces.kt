@@ -20,17 +20,15 @@ object GarmentPieces {
     fun isGeneral(key: String): Boolean = GarmentPiece.entries.none { key.startsWith(it.prefix) }
 
     /** Pieces this design has: any field carrying the piece's prefix. */
-    fun present(fields: Map<String, String>): Set<GarmentPiece> =
-        GarmentPiece.entries.filter { piece -> fields.keys.any { it.startsWith(piece.prefix) } }.toSet()
+    fun present(fields: Map<String, String>): Set<GarmentPiece> = GarmentPiece.entries.filter { piece -> fields.keys.any { it.startsWith(piece.prefix) } }.toSet()
 
     /**
      * Switches a piece on (its default fields come back, blank) or off (every field of that
      * piece is dropped). The last remaining piece cannot be switched off.
      */
-    fun toggle(fields: Map<String, String>, piece: GarmentPiece, on: Boolean): Map<String, String> =
-        when {
-            on -> fields + piece.defaultFields.filterNot { it in fields }.associateWith { "" }
-            present(fields) == setOf(piece) -> fields
-            else -> fields.filterKeys { !it.startsWith(piece.prefix) }
-        }
+    fun toggle(fields: Map<String, String>, piece: GarmentPiece, on: Boolean): Map<String, String> = when {
+        on -> fields + piece.defaultFields.filterNot { it in fields }.associateWith { "" }
+        present(fields) == setOf(piece) -> fields
+        else -> fields.filterKeys { !it.startsWith(piece.prefix) }
+    }
 }

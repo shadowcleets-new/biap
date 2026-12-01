@@ -1,3 +1,7 @@
+/**
+ * @file JobWorkSyncMergeTest.kt
+ * @description LWW merge semantics for JobWork records, deletion tombstones, and media pointer preservation.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -19,7 +23,7 @@ class JobWorkSyncMergeTest {
         photoPath: String? = null,
         photoRef: String? = null,
         voicePath: String? = null,
-        voiceRef: String? = null,
+        voiceRef: String? = null
     ) = JobWork(
         id = id,
         kind = WorkKind.SAMPLE,
@@ -33,7 +37,7 @@ class JobWorkSyncMergeTest {
         photoRef = photoRef,
         voicePath = voicePath,
         voiceRef = voiceRef,
-        updatedAt = updatedAt,
+        updatedAt = updatedAt
     )
 
     @Test
@@ -98,7 +102,7 @@ class JobWorkSyncMergeTest {
             photoPath = "img_150.jpg",
             photoRef = "img_job_j1_150_abcd.enc",
             voicePath = "/files/voice_notes/vn_150.m4a",
-            voiceRef = "vn_j1_150_efgh.enc",
+            voiceRef = "vn_j1_150_efgh.enc"
         )
         val receivedWithoutMedia = job(
             id = "j1",
@@ -107,16 +111,16 @@ class JobWorkSyncMergeTest {
             photoPath = null,
             photoRef = null,
             voicePath = null,
-            voiceRef = null,
+            voiceRef = null
         )
 
         val forward = SyncMerger.merge(
             BusinessIntelligenceData(jobWork = listOf(withMedia)),
-            BusinessIntelligenceData(jobWork = listOf(receivedWithoutMedia)),
+            BusinessIntelligenceData(jobWork = listOf(receivedWithoutMedia))
         ).jobWork.single()
         val reverse = SyncMerger.merge(
             BusinessIntelligenceData(jobWork = listOf(receivedWithoutMedia)),
-            BusinessIntelligenceData(jobWork = listOf(withMedia)),
+            BusinessIntelligenceData(jobWork = listOf(withMedia))
         ).jobWork.single()
 
         for (merged in listOf(forward, reverse)) {
@@ -140,7 +144,7 @@ class JobWorkSyncMergeTest {
             remaining = 8,
             price = 120_000L,
             createdAt = 100L,
-            updatedAt = 200L,
+            updatedAt = 200L
         )
         val karigar = Karigar(id = "k1", name = "Atul", activities = listOf("Printing"), updatedAt = 200L)
 
@@ -151,11 +155,11 @@ class JobWorkSyncMergeTest {
             deletedKarigars = mapOf("k2" to 400L),
             activities = mapOf("Printing" to 200L),
             deletedActivities = mapOf("OldWork" to 500L),
-            jobWork = listOf(job(id = "j1", updatedAt = 200L)),
+            jobWork = listOf(job(id = "j1", updatedAt = 200L))
         )
         val remote = BusinessIntelligenceData(
             karigars = listOf(Karigar(id = "k2", name = "Old", updatedAt = 100L)),
-            activities = mapOf("OldWork" to 100L),
+            activities = mapOf("OldWork" to 100L)
         )
 
         val merged = SyncMerger.merge(local, remote)

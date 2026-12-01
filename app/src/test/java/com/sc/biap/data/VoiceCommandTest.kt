@@ -1,3 +1,7 @@
+/**
+ * @file VoiceCommandTest.kt
+ * @description Reading a spoken sentence into a send-out form.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -15,8 +19,14 @@ import org.junit.Test
 class VoiceCommandTest {
 
     private val karigars = listOf(
-        "Deen Mohd.", "Mohd. Yusuf", "Umesh Devaliya", "Saleem Master",
-        "Babli", "Bablu", "Atul", "Israr",
+        "Deen Mohd.",
+        "Mohd. Yusuf",
+        "Umesh Devaliya",
+        "Saleem Master",
+        "Babli",
+        "Bablu",
+        "Atul",
+        "Israr"
     )
     private val activities = listOf("Making", "Katha", "Embroidery", "Dyeing", "Printing")
 

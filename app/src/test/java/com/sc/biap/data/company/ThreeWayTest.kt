@@ -2,7 +2,6 @@ package com.sc.biap.data.company
 
 import com.sc.biap.data.company.ThreeWay.Decision
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -19,12 +18,14 @@ class ThreeWayTest {
     }
 
     @Test fun onlyCompanyChangedTakesIt() {
-        val b = o("""{"name":"A"}"""); val r = o("""{"name":"B"}""")
+        val b = o("""{"name":"A"}""")
+        val r = o("""{"name":"B"}""")
         assertEquals(Decision.TakeRemote(r), ThreeWay.decide(b, b, r, counters))
     }
 
     @Test fun onlyPhoneChangedSendsIt() {
-        val b = o("""{"name":"A"}"""); val l = o("""{"name":"B"}""")
+        val b = o("""{"name":"A"}""")
+        val l = o("""{"name":"B"}""")
         assertEquals(Decision.SendLocal(l), ThreeWay.decide(b, l, b, counters))
     }
 
@@ -40,8 +41,8 @@ class ThreeWayTest {
 
     @Test fun twoSalesOfTheSameSizeAddUp() {
         val b = o("""{"stock":{"L":5,"XL":2},"updatedAt":1}""")
-        val l = o("""{"stock":{"L":3,"XL":2},"updatedAt":2}""")   // sold 2 L here
-        val r = o("""{"stock":{"L":4,"XL":1},"updatedAt":3}""")   // sold 1 L and 1 XL elsewhere
+        val l = o("""{"stock":{"L":3,"XL":2},"updatedAt":2}""") // sold 2 L here
+        val r = o("""{"stock":{"L":4,"XL":1},"updatedAt":3}""") // sold 1 L and 1 XL elsewhere
         val m = (ThreeWay.decide(b, l, r, counters) as Decision.Merge).merged
         assertEquals(o("""{"stock":{"L":2,"XL":1},"updatedAt":3}"""), m)
     }

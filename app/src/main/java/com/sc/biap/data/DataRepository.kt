@@ -1,71 +1,92 @@
+/**
+ * @file DataRepository.kt
+ * @description The app's single data layer: opens the per-account database, exposes the catalogue as flows, and performs every write.
+ *
+ * [TABLE OF CONTENTS]
+ * Last sync time, persisted
+ * Company sync hooks
+ * Batches
+ * Job work (v10), grown to four kinds (v11)
+ * Business Hub
+ */
 package com.sc.biap.data
 
 import android.content.Context
 import androidx.room.Room
-import com.sc.biap.data.room.*
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkRequest
+import androidx.work.workDataOf
+import com.google.firebase.auth.FirebaseAuth
+import com.sc.biap.data.room.ActivityEntity
+import com.sc.biap.data.room.AppDatabase
+import com.sc.biap.data.room.BatchEntity
+import com.sc.biap.data.room.DeletedCustomFieldEntity
+import com.sc.biap.data.room.DeletedDesignEntity
+import com.sc.biap.data.room.DesignChangeEntity
+import com.sc.biap.data.room.DesignDao
+import com.sc.biap.data.room.DesignEntity
+import com.sc.biap.data.room.GlobalCustomFieldEntity
+import com.sc.biap.data.room.KarigarEntity
+import com.sc.biap.data.room.toDomain
+import com.sc.biap.data.room.toEntity
+import com.sc.biap.security.DatabaseKey
+import com.sc.biap.security.LegacyDatabaseMigrator
+import com.sc.biap.security.PassphraseStore
+import com.sc.biap.security.SyncPassphrase
 import com.sc.biap.util.AuthManager
-import com.sc.biap.util.EncryptionUtils
-import com.sc.biap.util.GoogleDriveSyncManager
-import com.sc.biap.util.DriveSyncWorker
-import com.sc.biap.util.FileUtils
 import com.sc.biap.util.DriveImageStore
+import com.sc.biap.util.DriveSyncWorker
+import com.sc.biap.util.EncryptionUtils
+import com.sc.biap.util.FileUtils
+import com.sc.biap.util.GoogleDriveSyncManager
 import com.sc.biap.util.ImageUploadWorker
 import com.sc.biap.util.OrphanImageCleanupWorker
 import com.sc.biap.util.VoiceNotes
-import androidx.work.Constraints
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.BackoffPolicy
-import androidx.work.workDataOf
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkRequest
-import androidx.work.WorkManager
-import androidx.work.ExistingWorkPolicy
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ListenableWorker
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
-import com.google.firebase.auth.FirebaseAuth
-import com.sc.biap.security.DatabaseKey
-import com.sc.biap.security.LegacyDatabaseMigrator
-import com.sc.biap.security.PassphraseStore
-import com.sc.biap.security.SyncPassphrase
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
-import com.sc.biap.data.room.toDomain
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.File
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 sealed interface SyncStatus {
     object Idle : SyncStatus
     object Syncing : SyncStatus
     data class Success(val message: String) : SyncStatus
     data class Error(val message: String) : SyncStatus
+
     /**
      * Sync stopped because the passphrase that unlocks the sync key is missing or wrong.
      * [isNewPassphrase] is true when this Drive has no key yet, so the UI asks the owner to
@@ -91,14 +112,14 @@ interface DataRepository {
         designId: String,
         localPath: String,
         key: String,
-        uploadedBy: String?,
+        uploadedBy: String?
     ): Boolean
 
     /** Point a JobWork row's photoRef or voiceRef at its confirmed Drive key. */
     suspend fun applyUploadedJobMedia(
         jobId: String,
         isVoice: Boolean,
-        key: String,
+        key: String
     ): Boolean
 
     /** Every storage key this design points at, so retention can spare all of them. */
@@ -160,7 +181,7 @@ interface DataRepository {
         number: Int,
         quantity: Int,
         price: Long,
-        note: String = "",
+        note: String = ""
     ): String?
 
     /** Quick -1 / +1 on one size. Null on success, otherwise why not. */
@@ -180,6 +201,7 @@ interface DataRepository {
 
     /** Sets the whole activity list for a karigar - what a drop onto an activity writes. */
     suspend fun setKarigarActivities(id: String, activities: List<String>)
+
     /**
      * Fold one karigar into another, everywhere: the same person under two spellings.
      * Null on success, a message on failure.
@@ -188,8 +210,12 @@ interface DataRepository {
 
     /** Hand finished pieces to a karigar for further work. Needs them to be in stock. */
     suspend fun sendOutForJobWork(
-        designId: String, size: String, karigar: String, activity: String,
-        quantity: Int, note: String,
+        designId: String,
+        size: String,
+        karigar: String,
+        activity: String,
+        quantity: Int,
+        note: String
     ): String?
 
     /**
@@ -199,20 +225,33 @@ interface DataRepository {
      * most likely to need making.
      */
     suspend fun startProduction(
-        designId: String, karigar: String, activity: String,
-        quantities: Map<String, Int>, batchNumber: Int, note: String,
+        designId: String,
+        karigar: String,
+        activity: String,
+        quantities: Map<String, Int>,
+        batchNumber: Int,
+        note: String
     ): String?
 
     /** Ask a karigar for one sample of a design that does not exist yet. */
     suspend fun startSample(
-        designName: String, karigar: String, activity: String, note: String,
-        photoPath: String?, voicePath: String?,
+        designName: String,
+        karigar: String,
+        activity: String,
+        note: String,
+        photoPath: String?,
+        voicePath: String?
     ): String?
 
     /** Send a few defective pieces back to be put right. Takes them off the shelf. */
     suspend fun startAlteration(
-        designId: String, size: String, karigar: String, quantity: Int, note: String,
-        photoPath: String?, voicePath: String?,
+        designId: String,
+        size: String,
+        karigar: String,
+        quantity: Int,
+        note: String,
+        photoPath: String?,
+        voicePath: String?
     ): String?
 
     /** Record pieces coming back from a karigar. */
@@ -249,6 +288,7 @@ interface DataRepository {
      * Does nothing unless Drive is connected and the passphrase is set (it never prompts).
      */
     fun autoSync() {}
+
     /** Store the passphrase that wraps the sync key, then retry the sync. */
     fun setSyncPassphrase(passphrase: CharArray)
     fun hasSyncPassphrase(): Boolean
@@ -284,6 +324,7 @@ interface DataRepository {
     fun resetSyncStatus()
 
     // Guest merge operations
+
     /** The signed-in person's own details, kept with the catalogue and synced with it. */
     val profile: StateFlow<UserProfile>
     suspend fun saveProfile(profile: UserProfile)
@@ -297,28 +338,33 @@ interface DataRepository {
 class DefaultDataRepository(private val context: Context) : DataRepository {
     companion object {
         @Volatile
-        private var INSTANCE: DefaultDataRepository? = null
+        private var instance: DefaultDataRepository? = null
 
-        fun getInstance(context: Context): DefaultDataRepository {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: DefaultDataRepository(context.applicationContext).also { INSTANCE = it }
-            }
+        // Drive filenames for the sync key (the legacy one held it in plain text), where the last
+        // sync time is kept, and the one-off karigar-link marker.
+        private const val KEY_FILE_WRAPPED = "sync_key.enc"
+        private const val KEY_FILE_LEGACY = "sync_key.txt"
+        private const val SYNC_PREFS = "biap_sync"
+        private const val KEY_LAST_SYNC_AT = "last_sync_at"
+        private const val KEY_KARIGARS_LINKED = "karigars_linked"
+
+        fun getInstance(context: Context): DefaultDataRepository = instance ?: synchronized(this) {
+            instance ?: DefaultDataRepository(context.applicationContext).also { instance = it }
         }
     }
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+    }
 
     // Drive filenames for the sync key. The legacy one held the key in plain text and is
     // migrated away from on the first sync that finds it.
-    private val KEY_FILE_WRAPPED = "sync_key.enc"
-    private val KEY_FILE_LEGACY = "sync_key.txt"
 
     // Where the last successful sync time is kept so it survives a restart. Suffixed per
     // identity exactly like the database file, so the two always describe the same catalogue.
-    private val SYNC_PREFS = "biap_sync"
-    private val KEY_LAST_SYNC_AT = "last_sync_at"
+
     /** Set once the hand-typed karigar names on existing designs have been tied to the Hub. */
-    private val KEY_KARIGARS_LINKED = "karigars_linked"
     private val dbLock = Mutex()
     private val backupLock = Mutex()
 
@@ -329,9 +375,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override val isDatabaseReady: StateFlow<Boolean> = _isDatabaseReady.asStateFlow()
 
     override val authManager = AuthManager(context)
+
     // Also used by DriveImageStore: photos travel over the same transport as the data.
     val driveSyncManager = GoogleDriveSyncManager()
-    
+
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _isSyncing = MutableStateFlow(false)
     override val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -382,6 +429,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         dao.upsertProfile(profile.copy(updatedAt = System.currentTimeMillis()).toEntity())
     }
     private var dbCollectionJob: Job? = null
+
     // Exactly one live WorkInfo observer. Previously every syncWithGoogleDrive() call
     // launched a collector that never completed, so N taps left N collectors racing to
     // write _syncStatus - and a cancelled one could overwrite a newer one's Success.
@@ -422,7 +470,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                         "Bottom - Fabric", "Bottom - Work", "Bottom - Color",
                         "Dupatta - Fabric", "Dupatta - Work", "Dupatta - Color"
                     )
-                    
+
                     repositoryScope.launch {
                         try {
                             val currentFields = dao.getAllGlobalCustomFields()
@@ -454,7 +502,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                                             id = java.util.UUID.randomUUID().toString(),
                                             name = it,
                                             activities = emptyList(),
-                                            updatedAt = now,
+                                            updatedAt = now
                                         )
                                     }
                                 )
@@ -527,7 +575,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                                 data.copy(
                                     batches = batchRows.map { it.toDomain() },
                                     karigars = karigarRows.map { it.toDomain() },
-                                    activities = activityRows.associate { it.name to it.updatedAt },
+                                    activities = activityRows.associate { it.name to it.updatedAt }
                                 )
                             }
                             // Job work rides in on a third combine for the same reason again.
@@ -535,7 +583,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                                 val (jobRows, deletedJobRows) = jobs
                                 data.copy(
                                     jobWork = jobRows.map { it.toDomain() },
-                                    deletedJobWork = deletedJobRows.associate { it.id to it.deletedAt },
+                                    deletedJobWork = deletedJobRows.associate { it.id to it.deletedAt }
                                 )
                             }
                             // Design history, so every path that uploads this live copy
@@ -551,7 +599,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 }
             }
         }
-        
+
         // Schedule periodic unreferenced design images cleanup task (runs every 24 hours)
         val cleanupConstraints = Constraints.Builder()
             .setRequiresBatteryNotLow(true)
@@ -569,12 +617,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     // The database is keyed by the app identity (Firebase uid), NOT by the Google account.
     // Google sign-in is an authorisation for Drive, not a statement of who the user is;
     // keying on it meant every phone/email user fell through to the shared guest DB.
-    private fun getDatabaseSuffix(userKey: String?): String {
-        return if (!userKey.isNullOrBlank()) {
-            "_" + nameHash(userKey)
-        } else {
-            ""
-        }
+    private fun getDatabaseSuffix(userKey: String?): String = if (!userKey.isNullOrBlank()) {
+        "_" + nameHash(userKey)
+    } else {
+        ""
     }
 
     /** Current app identity, or null when signed out. Drive state is deliberately not consulted. */
@@ -582,11 +628,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     // #region Last sync time, persisted
 
-    private fun syncPrefs() =
-        context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+    private fun syncPrefs() = context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
 
-    private fun readLastSyncAt(suffix: String): Long =
-        syncPrefs().getLong(KEY_LAST_SYNC_AT + suffix, 0L)
+    private fun readLastSyncAt(suffix: String): Long = syncPrefs().getLong(KEY_LAST_SYNC_AT + suffix, 0L)
 
     /**
      * One place that both publishes and stores the time, so the two can never disagree.
@@ -639,21 +683,21 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (suffix.isEmpty()) return
         val old = legacyMd5DatabaseSuffix(userKey)
         if (old.isEmpty() || old == suffix) return
-        val from = context.getDatabasePath("bi_database${old}.db")
-        val to = context.getDatabasePath("bi_database${suffix}.db")
+        val from = context.getDatabasePath("bi_database$old.db")
+        val to = context.getDatabasePath("bi_database$suffix.db")
         try {
             if (adoptDatabaseFilesWithSuffix(
                     fromDb = from,
                     toDb = to,
                     prefs = syncPrefs(),
                     oldPrefKey = KEY_LAST_SYNC_AT + old,
-                    newPrefKey = KEY_LAST_SYNC_AT + suffix,
+                    newPrefKey = KEY_LAST_SYNC_AT + suffix
                 )
             ) {
                 android.util.Log.i("DataRepository", "Renamed MD5-named database to $suffix")
             }
         } catch (e: Exception) {
-            e.printStackTrace()  // leave the old file untouched on failure
+            e.printStackTrace() // leave the old file untouched on failure
         }
     }
 
@@ -669,10 +713,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * is destroyed even if the move is wrong.
      */
     private fun adoptLegacyGuestDatabaseIfPresent(suffix: String) {
-        if (suffix.isEmpty()) return                       // signed out: guest DB IS the active DB
+        if (suffix.isEmpty()) return // signed out: guest DB IS the active DB
         val legacy = context.getDatabasePath("bi_database.db")
-        val target = context.getDatabasePath("bi_database${suffix}.db")
-        if (!legacy.exists() || target.exists()) return    // nothing to adopt, or already keyed
+        val target = context.getDatabasePath("bi_database$suffix.db")
+        if (!legacy.exists() || target.exists()) return // nothing to adopt, or already keyed
         try {
             // Move the WAL/SHM sidecars with the main file or SQLite will reject the result.
             for (ext in listOf("", "-wal", "-shm")) {
@@ -683,23 +727,23 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             }
             android.util.Log.i("DataRepository", "Adopted legacy guest database into $suffix")
         } catch (e: Exception) {
-            e.printStackTrace()                            // leave the legacy file untouched on failure
+            e.printStackTrace() // leave the legacy file untouched on failure
         }
     }
 
     private fun openDatabaseForUser(suffix: String): AppDatabase {
-        val dbName = "bi_database${suffix}.db"
+        val dbName = "bi_database$suffix.db"
         val dbFile = context.getDatabasePath(dbName)
         val backupDbFile = File(dbFile.parentFile, "$dbName.bak")
         val walFile = File(dbFile.parentFile, "$dbName-wal")
         val shmFile = File(dbFile.parentFile, "$dbName-shm")
-        
+
         fun deleteActiveDbFiles() {
             dbFile.delete()
             walFile.delete()
             shmFile.delete()
         }
-        
+
         // A plaintext database can arrive at any time - Google Auto Backup restored one
         // during testing, right after the app was reinstalled. Encrypt it in place BEFORE
         // Room sees it, so it is never preserved as a readable copy by the recovery path
@@ -738,7 +782,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             } catch (ex: Exception) {
                 ex.printStackTrace()
             }
-            
+
             // Re-attempt opening from .bak backup file
             if (backupDbFile.exists()) {
                 try {
@@ -762,15 +806,13 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * Waits briefly for the active account's DAO (it is null for a moment during
      * account switches). BUG-02 fix: writes no longer silently vanish in that window.
      */
-    private suspend fun awaitDao(timeoutMs: Long = 5_000): DesignDao? =
-        withTimeoutOrNull(timeoutMs) { currentDaoFlow.filterNotNull().first() }
+    private suspend fun awaitDao(timeoutMs: Long = 5_000): DesignDao? = withTimeoutOrNull(timeoutMs) { currentDaoFlow.filterNotNull().first() }
 
     /**
      * BUG-01 fix: sync snapshots are read from the database, never from the UI StateFlow
      * (which can be empty right after an account switch and would nuke the merge).
      */
-    private suspend fun snapshotFromDao(dao: DesignDao): BusinessIntelligenceData =
-        buildSnapshotFromDao(dao)
+    private suspend fun snapshotFromDao(dao: DesignDao): BusinessIntelligenceData = buildSnapshotFromDao(dao)
 
     /**
      * Re-enqueue uploads for photos and voice notes that exist on this device but never
@@ -844,7 +886,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         val suffix = getDatabaseSuffix(currentUserKey())
         repositoryScope.launch(Dispatchers.IO) {
             backupLock.withLock {
-                val dbFile = context.getDatabasePath("bi_database${suffix}.db")
+                val dbFile = context.getDatabasePath("bi_database$suffix.db")
                 val backupDbFile = File(dbFile.parentFile, "${dbFile.name}.bak")
                 if (dbFile.exists()) {
                     try {
@@ -873,23 +915,24 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         BackupFile.seal(json.encodeToString(snapshotFromDao(dao)), passphrase)
     }
 
-    override suspend fun restoreBackupFile(contents: String, passphrase: CharArray): String? =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao(timeoutMs = 10_000)
-                ?: return@withContext "The catalogue is still opening. Try again in a moment."
-            when (val opened = BackupFile.open(contents, passphrase)) {
-                BackupFile.Opened.NotABackup -> "This is not a BIAP backup file."
-                BackupFile.Opened.WrongPassphrase -> "That passphrase does not open this file."
-                is BackupFile.Opened.Ok -> {
-                    val fromFile = LegacyBackupDecoder.decode(opened.payloadJson)
-                        ?: return@withContext "This backup could not be read."
-                    // Merged, never replaced: a file older than the phone cannot roll it back.
-                    dao.importData(SyncMerger.merge(snapshotFromDao(dao), fromFile))
-                    triggerLocalBackup()
-                    null
-                }
+    override suspend fun restoreBackupFile(contents: String, passphrase: CharArray): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao(timeoutMs = 10_000)
+            ?: return@withContext "The catalogue is still opening. Try again in a moment."
+        when (val opened = BackupFile.open(contents, passphrase)) {
+            BackupFile.Opened.NotABackup -> "This is not a BIAP backup file."
+
+            BackupFile.Opened.WrongPassphrase -> "That passphrase does not open this file."
+
+            is BackupFile.Opened.Ok -> {
+                val fromFile = LegacyBackupDecoder.decode(opened.payloadJson)
+                    ?: return@withContext "This backup could not be read."
+                // Merged, never replaced: a file older than the phone cannot roll it back.
+                dao.importData(SyncMerger.merge(snapshotFromDao(dao), fromFile))
+                triggerLocalBackup()
+                null
             }
         }
+    }
 
     /**
      * Change the passphrase while keeping the backup readable.
@@ -901,7 +944,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      */
     override suspend fun changeSyncPassphrase(
         current: CharArray,
-        new: CharArray,
+        new: CharArray
     ): String? = withContext(Dispatchers.IO) {
         if (new.size < SyncPassphrase.MIN_LENGTH) {
             return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
@@ -968,7 +1011,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 token,
                 SyncPassphrase.wrap(freshKey, new),
                 keyFileId,
-                KEY_FILE_WRAPPED,
+                KEY_FILE_WRAPPED
             ) == null
         ) {
             return@withContext "Could not save the new key to Drive."
@@ -1053,7 +1096,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     private fun followCompany() {
         repositoryScope.launch {
             kotlinx.coroutines.flow.combine(
-                com.sc.biap.data.company.Membership.state, _isDatabaseReady,
+                com.sc.biap.data.company.Membership.state,
+                _isDatabaseReady
             ) { m, ready -> m to ready }.collect { (m, ready) ->
                 if (ready && m is com.sc.biap.data.company.MemberState.Member && m.isActive) {
                     com.sc.biap.data.company.CompanySync.start(context, m)
@@ -1115,32 +1159,43 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                             _isSyncing.value = true
                             _syncStatus.value = SyncStatus.Syncing
                         }
+
                         androidx.work.WorkInfo.State.RUNNING -> {
                             _isSyncing.value = true
                             _syncStatus.value = SyncStatus.Syncing
                         }
+
                         androidx.work.WorkInfo.State.SUCCEEDED -> {
                             _isSyncing.value = false
                             recordSyncCompleted()
                             // An automatic sync only moves the header's "synced at" time.
-                            _syncStatus.value = if (quietSync) SyncStatus.Idle
-                                else SyncStatus.Success("Sync completed successfully.")
+                            _syncStatus.value = if (quietSync) {
+                                SyncStatus.Idle
+                            } else {
+                                SyncStatus.Success("Sync completed successfully.")
+                            }
                             quietSync = false
-                            return@collect   // terminal: stop observing
+                            return@collect // terminal: stop observing
                         }
+
                         androidx.work.WorkInfo.State.FAILED -> {
                             _isSyncing.value = false
                             // Quiet failures are not announced either; the header's ageing
                             // "synced" time is the signal, and the next open tries again.
-                            _syncStatus.value = if (quietSync) SyncStatus.Idle
-                                else SyncStatus.Error("Sync failed in background execution.")
+                            _syncStatus.value = if (quietSync) {
+                                SyncStatus.Idle
+                            } else {
+                                SyncStatus.Error("Sync failed in background execution.")
+                            }
                             quietSync = false
-                            return@collect   // terminal: stop observing
+                            return@collect // terminal: stop observing
                         }
+
                         androidx.work.WorkInfo.State.CANCELLED -> {
                             _isSyncing.value = false
                             _syncStatus.value = SyncStatus.Idle
                         }
+
                         else -> {}
                     }
                 }
@@ -1323,8 +1378,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 ImageUploadWorker.KEY_TARGET_TYPE to ImageUploadWorker.TARGET_DESIGN,
                 ImageUploadWorker.KEY_DESIGN_ID to designId,
                 ImageUploadWorker.KEY_LOCAL_PATH to resolvedPath,
-                ImageUploadWorker.KEY_STORAGE_KEY to key,
-            ),
+                ImageUploadWorker.KEY_STORAGE_KEY to key
+            )
         )
         return key
     }
@@ -1351,8 +1406,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 ImageUploadWorker.KEY_TARGET_TYPE to targetType,
                 ImageUploadWorker.KEY_JOB_ID to jobId,
                 ImageUploadWorker.KEY_LOCAL_PATH to resolvedPath,
-                ImageUploadWorker.KEY_STORAGE_KEY to key,
-            ),
+                ImageUploadWorker.KEY_STORAGE_KEY to key
+            )
         )
         return key
     }
@@ -1389,7 +1444,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         designId: String,
         localPath: String,
         key: String,
-        uploadedBy: String?,
+        uploadedBy: String?
     ): Boolean = withContext(Dispatchers.IO) {
         return@withContext try {
             val dao = awaitDao() ?: return@withContext false
@@ -1405,7 +1460,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override suspend fun applyUploadedJobMedia(
         jobId: String,
         isVoice: Boolean,
-        key: String,
+        key: String
     ): Boolean = withContext(Dispatchers.IO) {
         return@withContext try {
             val dao = awaitDao() ?: return@withContext false
@@ -1424,17 +1479,16 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * Empty on any failure, which makes the sweep protect nothing - so callers must treat an
      * empty result as "do not prune" rather than "prune everything".
      */
-    override suspend fun referencedImageKeys(designId: String): Set<String> =
-        withContext(Dispatchers.IO) {
-            return@withContext try {
-                val dao = awaitDao() ?: return@withContext emptySet()
-                val design = dao.getDesignById(designId)?.toDomain() ?: return@withContext emptySet()
-                design.photos.mapNotNull { it.ref?.takeIf { key -> key.isNotBlank() } }.toSet()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                emptySet()
-            }
+    override suspend fun referencedImageKeys(designId: String): Set<String> = withContext(Dispatchers.IO) {
+        return@withContext try {
+            val dao = awaitDao() ?: return@withContext emptySet()
+            val design = dao.getDesignById(designId)?.toDomain() ?: return@withContext emptySet()
+            design.photos.mapNotNull { it.ref?.takeIf { key -> key.isNotBlank() } }.toSet()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            emptySet()
         }
+    }
 
     override fun addOrUpdateDesign(design: Design) {
         repositoryScope.launch {
@@ -1476,6 +1530,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * the ordinary action hides it rather than erasing it. [deleteDesign] still exists for
      * genuine mistakes, reachable only once a design is already archived.
      */
+
     /**
      * Take pieces out of stock and write the order that accounts for them.
      *
@@ -1500,7 +1555,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     id = java.util.UUID.randomUUID().toString(),
                     createdAt = now,
                     lines = priced,
-                    updatedAt = now,
+                    updatedAt = now
                 ).toEntity()
             )
             triggerLocalBackup()
@@ -1585,11 +1640,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     // #region Batches
 
-    override suspend fun suggestBatchNumber(designId: String, size: String): Int =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext 1
-            dao.suggestBatchNumber(designId, size)
-        }
+    override suspend fun suggestBatchNumber(designId: String, size: String): Int = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext 1
+        dao.suggestBatchNumber(designId, size)
+    }
 
     // #region Job work (v10), grown to four kinds (v11)
 
@@ -1602,8 +1656,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * in for somebody's counting mistake.
      */
     override suspend fun sendOutForJobWork(
-        designId: String, size: String, karigar: String, activity: String,
-        quantity: Int, note: String,
+        designId: String,
+        size: String,
+        karigar: String,
+        activity: String,
+        quantity: Int,
+        note: String
     ): String? = withContext(Dispatchers.IO) {
         if (quantity <= 0) return@withContext "Enter how many pieces are going out."
         if (karigar.isBlank()) return@withContext "Choose who they are going to."
@@ -1614,8 +1672,14 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
         val now = System.currentTimeMillis()
         val job = JobWork(
-            kind = WorkKind.OUTWORK, designId = designId, size = size, karigar = karigar.trim(),
-            activity = activity.trim(), sentQuantity = quantity, sentAt = now, note = note.trim(),
+            kind = WorkKind.OUTWORK,
+            designId = designId,
+            size = size,
+            karigar = karigar.trim(),
+            activity = activity.trim(),
+            sentQuantity = quantity,
+            sentAt = now,
+            note = note.trim()
         )
         try {
             dao.sendOutWork(job.toEntity(), now, takeFromStock = true)
@@ -1637,8 +1701,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * back one size at a time, which is how they actually arrive.
      */
     override suspend fun startProduction(
-        designId: String, karigar: String, activity: String,
-        quantities: Map<String, Int>, batchNumber: Int, note: String,
+        designId: String,
+        karigar: String,
+        activity: String,
+        quantities: Map<String, Int>,
+        batchNumber: Int,
+        note: String
     ): String? = withContext(Dispatchers.IO) {
         val wanted = quantities.filterValues { it > 0 }
         if (wanted.isEmpty()) return@withContext "Enter how many of each size to make."
@@ -1652,7 +1720,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             JobWork(
                 kind = WorkKind.PRODUCTION, lotId = lotId, designId = designId, size = size,
                 karigar = karigar.trim(), activity = activity.trim(), sentQuantity = qty,
-                batchNumber = batchNumber, sentAt = now, note = note.trim(),
+                batchNumber = batchNumber, sentAt = now, note = note.trim()
             ).toEntity()
         }
         try {
@@ -1672,8 +1740,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * created when the sample is approved, not before.
      */
     override suspend fun startSample(
-        designName: String, karigar: String, activity: String, note: String,
-        photoPath: String?, voicePath: String?,
+        designName: String,
+        karigar: String,
+        activity: String,
+        note: String,
+        photoPath: String?,
+        voicePath: String?
     ): String? = withContext(Dispatchers.IO) {
         val name = designName.trim()
         if (name.isEmpty()) return@withContext "Give the new design a name to call it by."
@@ -1690,7 +1762,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             photoPath = photoPath,
             photoRef = null,
             voicePath = voicePath,
-            voiceRef = null,
+            voiceRef = null
         )
         try {
             dao.insertJobWork(job.toEntity())
@@ -1711,8 +1783,13 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * than thirty.
      */
     override suspend fun startAlteration(
-        designId: String, size: String, karigar: String, quantity: Int, note: String,
-        photoPath: String?, voicePath: String?,
+        designId: String,
+        size: String,
+        karigar: String,
+        quantity: Int,
+        note: String,
+        photoPath: String?,
+        voicePath: String?
     ): String? = withContext(Dispatchers.IO) {
         if (quantity <= 0) return@withContext "Enter how many pieces need altering."
         if (karigar.isBlank()) return@withContext "Choose who is altering them."
@@ -1730,7 +1807,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             photoPath = photoPath,
             photoRef = null,
             voicePath = voicePath,
-            voiceRef = null,
+            voiceRef = null
         )
         try {
             dao.sendOutWork(job.toEntity(), now, takeFromStock = true)
@@ -1766,43 +1843,42 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * pieces back into an old batch would inflate it past the quantity it was made at, and
      * the batch history would stop describing anything that happened.
      */
-    override suspend fun receiveJobWork(jobId: String, quantity: Int): String? =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-            val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone."
-            val now = System.currentTimeMillis()
-            val job = row.toDomain()
-            val updated = receive(job, quantity, now)
-                ?: return@withContext "That is more than went out."
-            try {
-                when {
-                    !job.kind.addsToStockOnReceive -> dao.insertJobWork(updated.toEntity())
+    override suspend fun receiveJobWork(jobId: String, quantity: Int): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone."
+        val now = System.currentTimeMillis()
+        val job = row.toDomain()
+        val updated = receive(job, quantity, now)
+            ?: return@withContext "That is more than went out."
+        try {
+            when {
+                !job.kind.addsToStockOnReceive -> dao.insertJobWork(updated.toEntity())
 
-                    job.kind == WorkKind.PRODUCTION -> {
-                        val number = job.batchNumber.takeIf { it > 0 }
-                            ?: dao.suggestBatchNumber(job.designId, job.size)
-                        dao.receiveProducedWork(
-                            updated.toEntity(),
-                            BatchEntity(
-                                id = java.util.UUID.randomUUID().toString(),
-                                designId = job.designId, size = job.size, number = number,
-                                quantity = quantity, remaining = quantity,
-                                price = dao.priceFor(job.designId, job.size) ?: 0L,
-                                createdAt = now, updatedAt = now,
-                                note = "From ${job.karigar}",
-                            ),
-                            quantity,
-                        )
-                    }
-
-                    else -> dao.receiveReturnedWork(updated.toEntity(), quantity, now)
+                job.kind == WorkKind.PRODUCTION -> {
+                    val number = job.batchNumber.takeIf { it > 0 }
+                        ?: dao.suggestBatchNumber(job.designId, job.size)
+                    dao.receiveProducedWork(
+                        updated.toEntity(),
+                        BatchEntity(
+                            id = java.util.UUID.randomUUID().toString(),
+                            designId = job.designId, size = job.size, number = number,
+                            quantity = quantity, remaining = quantity,
+                            price = dao.priceFor(job.designId, job.size) ?: 0L,
+                            createdAt = now, updatedAt = now,
+                            note = "From ${job.karigar}"
+                        ),
+                        quantity
+                    )
                 }
-                null
-            } catch (e: Exception) {
-                e.printStackTrace()
-                "Could not record that."
+
+                else -> dao.receiveReturnedWork(updated.toEntity(), quantity, now)
             }
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            "Could not record that."
         }
+    }
 
     /**
      * Finish a job. Anything never returned stays on the record as a shortfall.
@@ -1831,39 +1907,38 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * to a customer whether or not any stock exists yet. It is created with no sizes and no
      * stock, which is honest: nothing has been made.
      */
-    override suspend fun decideSample(jobId: String, approved: Boolean): String? =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-            val row = dao.jobWorkById(jobId) ?: return@withContext "That sample is gone."
-            val job = row.toDomain()
-            val now = System.currentTimeMillis()
-            try {
-                dao.insertJobWork(decideSample(job, approved, now).toEntity())
-                if (approved) {
-                    val designId = java.util.UUID.randomUUID().toString()
-                    val designEntity = approvedDesignFromSample(
-                        job = job,
-                        designId = designId,
-                        now = now,
-                        imageUpdatedBy = currentUserKey(),
-                    )
-                    // No sizes and no stock, which is honest: nothing has been made yet.
-                    // The owner prices it and sets its sizes when the first run is ordered.
-                    dao.insertDesign(designEntity)
-                    if (designEntity.imageRef == null && !designEntity.imagePath.isNullOrBlank()) {
-                        val file = FileUtils.resolveImageFile(context, designEntity.imagePath)
-                        if (file != null && file.exists()) {
-                            enqueueImageUpload(designId, file.absolutePath)
-                        }
+    override suspend fun decideSample(jobId: String, approved: Boolean): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val row = dao.jobWorkById(jobId) ?: return@withContext "That sample is gone."
+        val job = row.toDomain()
+        val now = System.currentTimeMillis()
+        try {
+            dao.insertJobWork(decideSample(job, approved, now).toEntity())
+            if (approved) {
+                val designId = java.util.UUID.randomUUID().toString()
+                val designEntity = approvedDesignFromSample(
+                    job = job,
+                    designId = designId,
+                    now = now,
+                    imageUpdatedBy = currentUserKey()
+                )
+                // No sizes and no stock, which is honest: nothing has been made yet.
+                // The owner prices it and sets its sizes when the first run is ordered.
+                dao.insertDesign(designEntity)
+                if (designEntity.imageRef == null && !designEntity.imagePath.isNullOrBlank()) {
+                    val file = FileUtils.resolveImageFile(context, designEntity.imagePath)
+                    if (file != null && file.exists()) {
+                        enqueueImageUpload(designId, file.absolutePath)
                     }
                 }
-                triggerLocalBackup()
-                null
-            } catch (e: Exception) {
-                e.printStackTrace()
-                "Could not record that decision."
             }
+            triggerLocalBackup()
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            "Could not record that decision."
         }
+    }
     // #endregion
 
     override suspend fun addBatch(
@@ -1872,7 +1947,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         number: Int,
         quantity: Int,
         price: Long,
-        note: String,
+        note: String
     ): String? = withContext(Dispatchers.IO) {
         if (quantity <= 0) return@withContext "A batch needs at least one piece."
         if (number <= 0) return@withContext "A batch number has to be 1 or more."
@@ -1899,7 +1974,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     price = price,
                     createdAt = now,
                     updatedAt = now,
-                    note = note.trim(),
+                    note = note.trim()
                 ).toEntity()
             )
             null
@@ -1909,29 +1984,27 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    override suspend fun nudgeStock(designId: String, size: String, delta: Int): String? =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-            val now = System.currentTimeMillis()
-            if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}."
-            val after = dao.getDesignById(designId)?.toDomain()
-            val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
-            recordChange(dao, designId, listOf("Stock $size: ${stock?.minus(delta)} → $stock (quick ${if (delta > 0) "+" else ""}$delta)"), now)
-            triggerLocalBackup()
-            null
-        }
+    override suspend fun nudgeStock(designId: String, size: String, delta: Int): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val now = System.currentTimeMillis()
+        if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}."
+        val after = dao.getDesignById(designId)?.toDomain()
+        val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
+        recordChange(dao, designId, listOf("Stock $size: ${stock?.minus(delta)} → $stock (quick ${if (delta > 0) "+" else ""}$delta)"), now)
+        triggerLocalBackup()
+        null
+    }
 
-    override suspend fun resetSizeStock(designId: String, size: String): String? =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-            try {
-                dao.resetSizeStock(designId, size, System.currentTimeMillis())
-                null
-            } catch (e: Exception) {
-                e.printStackTrace()
-                e.message ?: "Could not reset that size."
-            }
+    override suspend fun resetSizeStock(designId: String, size: String): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        try {
+            dao.resetSizeStock(designId, size, System.currentTimeMillis())
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            e.message ?: "Could not reset that size."
         }
+    }
 
     override suspend fun resetDesignStock(designId: String): String? = withContext(Dispatchers.IO) {
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
@@ -2014,7 +2087,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 java.util.UUID.randomUUID().toString(),
                 clean,
                 emptyList(),
-                System.currentTimeMillis(),
+                System.currentTimeMillis()
             )
         )
         null
@@ -2039,17 +2112,16 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         dao.deleteKarigar(id, System.currentTimeMillis())
     }
 
-    override suspend fun setKarigarActivities(id: String, activities: List<String>): Unit =
-        withContext(Dispatchers.IO) {
-            val dao = awaitDao() ?: return@withContext
-            val current = dao.karigarsOnce().firstOrNull { it.id == id } ?: return@withContext
-            dao.upsertKarigar(
-                current.copy(
-                    activities = activities.distinct(),
-                    updatedAt = System.currentTimeMillis(),
-                )
+    override suspend fun setKarigarActivities(id: String, activities: List<String>): Unit = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext
+        val current = dao.karigarsOnce().firstOrNull { it.id == id } ?: return@withContext
+        dao.upsertKarigar(
+            current.copy(
+                activities = activities.distinct(),
+                updatedAt = System.currentTimeMillis()
             )
-        }
+        )
+    }
 
     /**
      * Fold one karigar into another.
@@ -2064,39 +2136,38 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * Hub. Order matters: dropping the duplicate first would leave any design still naming
      * it pointing at somebody the Hub no longer has.
      */
-    override suspend fun mergeKarigar(fromId: String, intoId: String): String? =
-        withContext(Dispatchers.IO) {
-            if (fromId == intoId) return@withContext "Those are the same person already."
-            val dao = awaitDao()
-                ?: return@withContext "Still opening your catalogue - try again in a moment."
-            try {
-                val all = dao.karigarsOnce().map { it.toDomain() }
-                val from = all.firstOrNull { it.id == fromId }
-                    ?: return@withContext "That karigar is no longer on the list."
-                val into = all.firstOrNull { it.id == intoId }
-                    ?: return@withContext "That karigar is no longer on the list."
+    override suspend fun mergeKarigar(fromId: String, intoId: String): String? = withContext(Dispatchers.IO) {
+        if (fromId == intoId) return@withContext "Those are the same person already."
+        val dao = awaitDao()
+            ?: return@withContext "Still opening your catalogue - try again in a moment."
+        try {
+            val all = dao.karigarsOnce().map { it.toDomain() }
+            val from = all.firstOrNull { it.id == fromId }
+                ?: return@withContext "That karigar is no longer on the list."
+            val into = all.firstOrNull { it.id == intoId }
+                ?: return@withContext "That karigar is no longer on the list."
 
-                val now = System.currentTimeMillis()
-                val plan = KarigarLinkPlan(renames = mapOf(from.name to into.name))
-                for (row in dao.getAllDesignsOnce()) {
-                    val linked = applyKarigarLinks(row.design.karigars, plan)
-                    if (linked != row.design.karigars) {
-                        dao.setDesignKarigars(row.design.id, linked, now)
-                    }
+            val now = System.currentTimeMillis()
+            val plan = KarigarLinkPlan(renames = mapOf(from.name to into.name))
+            for (row in dao.getAllDesignsOnce()) {
+                val linked = applyKarigarLinks(row.design.karigars, plan)
+                if (linked != row.design.karigars) {
+                    dao.setDesignKarigars(row.design.id, linked, now)
                 }
-                dao.upsertKarigar(
-                    into.copy(
-                        activities = (into.activities + from.activities).distinct(),
-                        updatedAt = now,
-                    ).toEntity()
-                )
-                dao.deleteKarigar(from.id, now)
-                null
-            } catch (e: Exception) {
-                e.printStackTrace()
-                e.message ?: "Could not merge those two."
             }
+            dao.upsertKarigar(
+                into.copy(
+                    activities = (into.activities + from.activities).distinct(),
+                    updatedAt = now
+                ).toEntity()
+            )
+            dao.deleteKarigar(from.id, now)
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            e.message ?: "Could not merge those two."
         }
+    }
 
     override suspend fun addActivity(name: String): String? = withContext(Dispatchers.IO) {
         val clean = name.trim()
@@ -2143,7 +2214,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     designId = designId,
                     at = at,
                     byName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email ?: user?.phoneNumber,
-                    summary = lines.joinToString("\n"),
+                    summary = lines.joinToString("\n")
                 )
             )
         )
@@ -2181,7 +2252,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override suspend fun unifyAttributeValue(
         field: String,
         fromValues: Set<String>,
-        toValue: String,
+        toValue: String
     ): Int = withContext(Dispatchers.IO) {
         val dao = awaitDao() ?: return@withContext 0
         try {
@@ -2226,12 +2297,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             var guestDb: AppDatabase? = null
             try {
                 guestDb = Room.databaseBuilder(context, AppDatabase::class.java, "bi_database.db")
-                .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                // Encrypted like every other database. Missing this would leave the guest
-                // catalogue as the one plaintext file on the device - the exact hole the
-                // rest of this change closes.
-                .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                .build()
+                    .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+                    // Encrypted like every other database. Missing this would leave the guest
+                    // catalogue as the one plaintext file on the device - the exact hole the
+                    // rest of this change closes.
+                    .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
+                    .build()
                 val guestDao = guestDb.designDao()
 
                 val designs = guestDao.getAllDesignsOnce()
@@ -2297,14 +2368,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 }
 
 /** SHA-256 truncated to 16 bytes (32 hex chars) used to name per-identity database files. */
-internal fun sha256NameHash(userKey: String): String =
-    java.security.MessageDigest.getInstance("SHA-256")
-        .digest(userKey.toByteArray())
-        .take(16)
-        .joinToString("") { "%02x".format(it) }
+internal fun sha256NameHash(userKey: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(userKey.toByteArray())
+    .take(16)
+    .joinToString("") { "%02x".format(it) }
 
-internal fun sha256DatabaseSuffix(userKey: String?): String =
-    if (userKey.isNullOrBlank()) "" else "_" + sha256NameHash(userKey)
+internal fun sha256DatabaseSuffix(userKey: String?): String = if (userKey.isNullOrBlank()) "" else "_" + sha256NameHash(userKey)
 
 /** Legacy MD5 suffix kept solely so [adoptDatabaseFilesWithSuffix] can locate pre-SHA256 files. */
 @Suppress("DEPRECATION")
@@ -2325,7 +2394,7 @@ internal fun adoptDatabaseFilesWithSuffix(
     toDb: File,
     prefs: android.content.SharedPreferences,
     oldPrefKey: String,
-    newPrefKey: String,
+    newPrefKey: String
 ): Boolean {
     var changed = false
     if (fromDb.exists() && !toDb.exists()) {
@@ -2389,7 +2458,7 @@ internal suspend fun buildSnapshotFromDao(dao: DesignDao): BusinessIntelligenceD
         karigars = karigars.map { it.toDomain() },
         deletedKarigars = deletedKarigars.associate { it.karigarId to it.deletedAt },
         activities = activities.associate { it.name to it.updatedAt },
-        deletedActivities = deletedActivities.associate { it.name to it.deletedAt },
+        deletedActivities = deletedActivities.associate { it.name to it.deletedAt }
     )
 }
 
@@ -2399,7 +2468,7 @@ internal suspend fun applyUploadedImageToDao(
     localPath: String,
     key: String,
     uploadedBy: String?,
-    now: Long = System.currentTimeMillis(),
+    now: Long = System.currentTimeMillis()
 ): Boolean {
     val design = dao.getDesignById(designId)?.toDomain() ?: return true
     when {
@@ -2427,7 +2496,7 @@ internal suspend fun applyUploadedJobMediaToDao(
     dao: DesignDao,
     jobId: String,
     isVoice: Boolean,
-    key: String,
+    key: String
 ): Boolean {
     dao.jobWorkById(jobId) ?: return true
     if (isVoice) {
@@ -2442,7 +2511,7 @@ internal fun approvedDesignFromSample(
     job: JobWork,
     designId: String,
     now: Long,
-    imageUpdatedBy: String?,
+    imageUpdatedBy: String?
 ): DesignEntity {
     val remoteRef = job.photoRef?.takeIf { it.isNotBlank() }
     return DesignEntity(
@@ -2455,6 +2524,6 @@ internal fun approvedDesignFromSample(
         imageUpdatedBy = if (remoteRef != null) imageUpdatedBy else null,
         customFields = emptyMap(),
         karigars = listOf(job.karigar),
-        updatedAt = now,
+        updatedAt = now
     )
 }

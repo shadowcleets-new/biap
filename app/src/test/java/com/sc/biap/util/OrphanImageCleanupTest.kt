@@ -1,12 +1,16 @@
+/**
+ * @file OrphanImageCleanupTest.kt
+ * @description Verifies media retention and path matching across designs, JobWork attachments, and Drive image/voice keys.
+ */
 package com.sc.biap.util
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * Verifies media retention and path matching across designs, JobWork attachments,
@@ -34,7 +38,7 @@ class OrphanImageCleanupTest {
                 designExtra.name, // relative filename stored by copyUriToInternalStorage
                 jobSamplePhoto.name, // relative filename stored on JobWork.photoPath
                 jobAlterationPhoto.absolutePath,
-                profileAvatar.name,
+                profileAvatar.name
             )
         )
 
@@ -54,8 +58,14 @@ class OrphanImageCleanupTest {
     fun `a recent unreferenced photo is kept - it may belong to an unsaved edit`() {
         val filesDir = tempFolder.newFolder("recent")
         val now = 1_000_000_000_000L
-        val fresh = File(filesDir, "img_1.jpg").apply { writeText("x"); setLastModified(now - 60_000) }
-        val old = File(filesDir, "img_2.jpg").apply { writeText("x"); setLastModified(now - ORPHAN_MIN_AGE_MS - 1) }
+        val fresh = File(filesDir, "img_1.jpg").apply {
+            writeText("x")
+            setLastModified(now - 60_000)
+        }
+        val old = File(filesDir, "img_2.jpg").apply {
+            writeText("x")
+            setLastModified(now - ORPHAN_MIN_AGE_MS - 1)
+        }
 
         assertEquals(listOf(old), findOrphanedImageFiles(filesDir, emptySet(), now))
         assertTrue(fresh.exists())
@@ -66,13 +76,13 @@ class OrphanImageCleanupTest {
         assertTrue(
             FileUtils.sameStoredPath(
                 "img_12345.jpg",
-                "/data/user/0/com.sc.biap/files/img_12345.jpg",
+                "/data/user/0/com.sc.biap/files/img_12345.jpg"
             )
         )
         assertTrue(
             FileUtils.sameStoredPath(
                 "/data/user/0/com.sc.biap/files/img_12345.jpg",
-                "img_12345.jpg",
+                "img_12345.jpg"
             )
         )
         val dirA = tempFolder.newFolder("dirA")
@@ -80,19 +90,19 @@ class OrphanImageCleanupTest {
         assertTrue(
             FileUtils.sameStoredPath(
                 "img_12345.jpg",
-                File(dirA, "img_12345.jpg").absolutePath,
+                File(dirA, "img_12345.jpg").absolutePath
             )
         )
         assertFalse(
             FileUtils.sameStoredPath(
                 File(dirA, "img_12345.jpg").absolutePath,
-                File(dirB, "img_12345.jpg").absolutePath,
+                File(dirB, "img_12345.jpg").absolutePath
             )
         )
         assertFalse(
             FileUtils.sameStoredPath(
                 "/data/dirA/img_12345.jpg",
-                "/data/dirB/img_12345.jpg",
+                "/data/dirB/img_12345.jpg"
             )
         )
         assertFalse(FileUtils.sameStoredPath(null, "img_12345.jpg"))

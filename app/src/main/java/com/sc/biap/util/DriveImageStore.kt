@@ -1,14 +1,3 @@
-package com.sc.biap.util
-
-import android.content.Context
-import android.util.Log
-import com.sc.biap.data.DefaultDataRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
-
 /**
  * @file DriveImageStore.kt
  * @description Design photos, stored beside the data they belong to.
@@ -29,6 +18,17 @@ import java.util.UUID
  *   replacing the same photo cannot corrupt each other. Fetched files are cached on the
  *   phone so each is downloaded once.
  */
+package com.sc.biap.util
+
+import android.content.Context
+import android.util.Log
+import com.sc.biap.data.DefaultDataRepository
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
 object DriveImageStore {
 
     private const val TAG = "DriveImageStore"
@@ -82,8 +82,7 @@ object DriveImageStore {
      * implementation used paths like "designs/<id>/<file>.jpg"; those objects are not in
      * Drive, so they are recognised and reported rather than being fetched and failing oddly.
      */
-    fun isDriveKey(key: String): Boolean =
-        (key.startsWith(PREFIX) || key.startsWith(VOICE_PREFIX)) && key.endsWith(SUFFIX)
+    fun isDriveKey(key: String): Boolean = (key.startsWith(PREFIX) || key.startsWith(VOICE_PREFIX)) && key.endsWith(SUFFIX)
 
     /**
      * Upload [localFile] to the company's photo store under [key]. Returns true on success.
@@ -91,24 +90,29 @@ object DriveImageStore {
      * The caller must only repoint a design's imageRef AFTER this returns true - that
      * ordering is what guarantees a failed upload leaves the previous photo reachable.
      */
-    suspend fun upload(context: Context, localFile: File, key: String): Boolean =
-        withContext(Dispatchers.IO) {
-            if (!localFile.exists()) {
-                Log.w(TAG, "upload skipped, local file missing: ${localFile.name}")
-                return@withContext false
-            }
-            return@withContext try {
-                val type = if (isVoiceKey(key)) "audio/mp4" else "image/jpeg"
-                company(key).putFile(android.net.Uri.fromFile(localFile),
-                    com.google.firebase.storage.StorageMetadata.Builder().setContentType(type).build()).await()
-                Log.i(TAG, "uploaded $key (${localFile.length() / 1024} KB)")
+    suspend fun upload(context: Context, localFile: File, key: String): Boolean = withContext(Dispatchers.IO) {
+        if (!localFile.exists()) {
+            Log.w(TAG, "upload skipped, local file missing: ${localFile.name}")
+            return@withContext false
+        }
+        return@withContext try {
+            val type = if (isVoiceKey(key)) "audio/mp4" else "image/jpeg"
+            company(key).putFile(
+                android.net.Uri.fromFile(localFile),
+                com.google.firebase.storage.StorageMetadata.Builder().setContentType(type).build()
+            ).await()
+            Log.i(TAG, "uploaded $key (${localFile.length() / 1024} KB)")
+            true
+        } catch (e: Exception) {
+            // Already there counts as done: keys are write-once, so it is this same file.
+            if (existsInCompany(key)) {
                 true
-            } catch (e: Exception) {
-                // Already there counts as done: keys are write-once, so it is this same file.
-                if (existsInCompany(key)) true
-                else { Log.w(TAG, "upload failed for $key: ${e.message}"); false }
+            } else {
+                Log.w(TAG, "upload failed for $key: ${e.message}")
+                false
             }
         }
+    }
 
     /**
      * The decrypted photo for [key] as a local file, downloading it once if needed.
@@ -131,7 +135,10 @@ object DriveImageStore {
             cached.parentFile?.mkdirs()
             val temp = File(cached.parentFile, "${cached.name}.part")
             company(key).getFile(temp).await()
-            if (!temp.renameTo(cached)) { temp.copyTo(cached, overwrite = true); temp.delete() }
+            if (!temp.renameTo(cached)) {
+                temp.copyTo(cached, overwrite = true)
+                temp.delete()
+            }
             return@withContext cached
         } catch (e: Exception) {
             Log.i(TAG, "$key not in the company store yet: ${e.message}")
@@ -196,11 +203,12 @@ object DriveImageStore {
         moved
     }
 
-    private suspend fun existsInCompany(key: String): Boolean =
-        runCatching { company(key).metadata.await(); true }.getOrDefault(false)
+    private suspend fun existsInCompany(key: String): Boolean = runCatching {
+        company(key).metadata.await()
+        true
+    }.getOrDefault(false)
 
-    private fun company(key: String) =
-        com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("media/$key")
+    private fun company(key: String) = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("media/$key")
 
     /**
      * Prune a design's photo history to the newest [keep] superseded versions.
@@ -225,7 +233,7 @@ object DriveImageStore {
         context: Context,
         designId: String,
         keep: Int = VERSIONS_RETAINED,
-        protectKeys: Set<String> = emptySet(),
+        protectKeys: Set<String> = emptySet()
     ): Int = withContext(Dispatchers.IO) {
         return@withContext try {
             val folder = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("media")
@@ -275,7 +283,7 @@ object DriveImageStore {
     suspend fun ensurePhotoLocal(
         context: Context,
         localPath: String?,
-        remoteRef: String?,
+        remoteRef: String?
     ): File? = withContext(Dispatchers.IO) {
         FileUtils.resolveExistingImageFile(context, localPath)?.let { return@withContext it }
         val key = remoteRef?.takeIf { it.isNotBlank() } ?: return@withContext null
@@ -289,19 +297,18 @@ object DriveImageStore {
     suspend fun ensureVoiceLocal(
         context: Context,
         localPath: String?,
-        remoteRef: String?,
+        remoteRef: String?
     ): File? = withContext(Dispatchers.IO) {
         VoiceNotes.resolve(context, localPath)?.let { return@withContext it }
         val key = remoteRef?.takeIf { it.isNotBlank() } ?: return@withContext null
         ensureLocal(context, key)
     }
 
-    internal fun cacheLocation(key: String): Pair<String, String> =
-        if (isVoiceKey(key)) {
-            VOICE_CACHE_DIR to (key.removeSuffix(SUFFIX) + ".m4a")
-        } else {
-            CACHE_DIR to (key.removeSuffix(SUFFIX) + ".jpg")
-        }
+    internal fun cacheLocation(key: String): Pair<String, String> = if (isVoiceKey(key)) {
+        VOICE_CACHE_DIR to (key.removeSuffix(SUFFIX) + ".m4a")
+    } else {
+        CACHE_DIR to (key.removeSuffix(SUFFIX) + ".jpg")
+    }
 
     /** Where a fetched photo or voice note is kept once decrypted. */
     fun cachedFile(context: Context, key: String): File {
@@ -309,9 +316,7 @@ object DriveImageStore {
         return File(File(context.filesDir, dir), name)
     }
 
-    private fun driveManager(context: Context): GoogleDriveSyncManager =
-        DefaultDataRepository.getInstance(context).driveSyncManager
+    private fun driveManager(context: Context): GoogleDriveSyncManager = DefaultDataRepository.getInstance(context).driveSyncManager
 
-    private suspend fun accessToken(context: Context): String? =
-        DefaultDataRepository.getInstance(context).authManager.getAccessToken()
+    private suspend fun accessToken(context: Context): String? = DefaultDataRepository.getInstance(context).authManager.getAccessToken()
 }

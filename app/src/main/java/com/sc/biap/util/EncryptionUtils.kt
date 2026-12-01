@@ -1,9 +1,12 @@
+/**
+ * @file EncryptionUtils.kt
+ * @description AES-GCM helpers for the sync key and encrypted backup files.
+ */
 package com.sc.biap.util
 
 import android.content.Context
-import com.sc.biap.security.SecureStore
-import android.content.SharedPreferences
 import android.util.Base64
+import com.sc.biap.security.SecureStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -27,12 +30,10 @@ object EncryptionUtils {
     /**
      * True only if the string Base64-decodes to exactly 32 bytes (a valid AES-256 key).
      */
-    fun isValidKey(rawKeyBase64: String): Boolean {
-        return try {
-            Base64.decode(rawKeyBase64, Base64.NO_WRAP).size == 32
-        } catch (e: Exception) {
-            false
-        }
+    fun isValidKey(rawKeyBase64: String): Boolean = try {
+        Base64.decode(rawKeyBase64, Base64.NO_WRAP).size == 32
+    } catch (e: Exception) {
+        false
     }
 
     /**

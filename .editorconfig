@@ -1,0 +1,26 @@
+# BIAP house style. Enforced by Spotless + ktlint (gradlew spotlessCheck / spotlessApply).
+# Explained in docs/CODE_STYLE.md.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+ktlint_code_style = android_studio
+# Compose functions are PascalCase by convention.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Long explanatory comments are part of this codebase's style; wrapping them by a tool helps nobody.
+ktlint_standard_max-line-length = disabled
+ktlint_standard_comment-wrapping = disabled
+# Every file over 100 lines opens with a /** @file ... */ header (docs/CODE_STYLE.md), which this
+# rule calls a "dangling KDoc"; KDoc placement is reviewed by hand instead.
+ktlint_standard_kdoc = disabled
+
+[*.md]
+trim_trailing_whitespace = false

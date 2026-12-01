@@ -39,11 +39,11 @@ class ProfileMergeTest {
         // The local side has a newer DESIGN but an older PROFILE; each must win separately.
         val local = BusinessIntelligenceData(
             designs = listOf(Design(id = "d1", name = "Newer design", category = "K", updatedAt = 500)),
-            profile = UserProfile(firstName = "Stale", updatedAt = 100),
+            profile = UserProfile(firstName = "Stale", updatedAt = 100)
         )
         val remote = BusinessIntelligenceData(
             designs = listOf(Design(id = "d1", name = "Older design", category = "K", updatedAt = 200)),
-            profile = UserProfile(firstName = "Fresh", updatedAt = 900),
+            profile = UserProfile(firstName = "Fresh", updatedAt = 900)
         )
         val merged = SyncMerger.merge(local, remote)
         assertEquals("Newer design", merged.designs.single().name)

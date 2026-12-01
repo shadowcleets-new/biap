@@ -1,3 +1,12 @@
+/**
+ * @file BusinessHubViewModel.kt
+ * @description Who works here, and what each of them does.
+ *
+ * WHY THE BOARD IS DERIVED RATHER THAN STORED:
+ *   The assignment lives on the karigar, as a list of activity names. The board below is
+ *   built by inverting that - activity to the people doing it - rather than being a second
+ *   copy that has to be kept in step. One direction is the truth; the other is a view of it.
+ */
 package com.sc.biap.ui.hub
 
 // #region Imports
@@ -6,9 +15,9 @@ import androidx.lifecycle.viewModelScope
 import com.sc.biap.data.AttributeDrift
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Karigar
+import com.sc.biap.data.KarigarLoad
 import com.sc.biap.data.attributeDrifts
 import com.sc.biap.data.loadByKarigar
-import com.sc.biap.data.KarigarLoad
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,15 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 // #endregion
 
-/**
- * @file BusinessHubViewModel.kt
- * @description Who works here, and what each of them does.
- *
- * WHY THE BOARD IS DERIVED RATHER THAN STORED:
- *   The assignment lives on the karigar, as a list of activity names. The board below is
- *   built by inverting that - activity to the people doing it - rather than being a second
- *   copy that has to be kept in step. One direction is the truth; the other is a view of it.
- */
 class BusinessHubViewModel(private val repository: DataRepository) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -50,7 +50,7 @@ class BusinessHubViewModel(private val repository: DataRepository) : ViewModel()
                 assignedBy = activities.associateWith { activity ->
                     karigars.filter { activity in it.activities }
                 },
-                unassigned = karigars.filter { it.activities.isEmpty() },
+                unassigned = karigars.filter { it.activities.isEmpty() }
             )
         }
         .flowOn(Dispatchers.Default)
@@ -141,5 +141,5 @@ data class BusinessHubUiState(
     val karigars: List<Karigar> = emptyList(),
     val activities: List<String> = emptyList(),
     val assignedBy: Map<String, List<Karigar>> = emptyMap(),
-    val unassigned: List<Karigar> = emptyList(),
+    val unassigned: List<Karigar> = emptyList()
 )

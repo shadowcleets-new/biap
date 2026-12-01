@@ -1,8 +1,3 @@
-package com.sc.biap.data
-
-import org.junit.Assert.assertEquals
-import org.junit.Test
-
 /**
  * @file OrderedSizeLabelTest.kt
  * @description How an order's sizes read on a carousel card.
@@ -12,6 +7,11 @@ import org.junit.Test
  * sizes did and the gaps matter. Getting them the wrong way round would be a quiet lie on a
  * card meant to be read at a glance.
  */
+package com.sc.biap.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
 class OrderedSizeLabelTest {
 
     /** What a design that stocks the full run actually holds - note there is no 4XL. */
@@ -21,7 +21,7 @@ class OrderedSizeLabelTest {
     fun `an unbroken run of the design's own sizes reads as a range`() {
         assertEquals(
             "L – 5XL",
-            orderedSizeLabel(listOf("L", "XL", "XXL", "3XL", "5XL"), fullLadder),
+            orderedSizeLabel(listOf("L", "XL", "XXL", "3XL", "5XL"), fullLadder)
         )
     }
 
@@ -29,7 +29,7 @@ class OrderedSizeLabelTest {
     fun `a gap in the middle is listed out`() {
         assertEquals(
             "XL, XXL & 5XL",
-            orderedSizeLabel(listOf("XL", "XXL", "5XL"), fullLadder),
+            orderedSizeLabel(listOf("XL", "XXL", "5XL"), fullLadder)
         )
     }
 
@@ -44,7 +44,7 @@ class OrderedSizeLabelTest {
         // The same five sizes against a design that DOES stock 4XL really do skip a rung.
         assertEquals(
             "L, XL, XXL, 3XL & 5XL",
-            orderedSizeLabel(fullLadder, listOf("L", "XL", "XXL", "3XL", "4XL", "5XL")),
+            orderedSizeLabel(fullLadder, listOf("L", "XL", "XXL", "3XL", "4XL", "5XL"))
         )
     }
 
@@ -68,7 +68,7 @@ class OrderedSizeLabelTest {
     fun `input order does not matter`() {
         assertEquals(
             "L – 5XL",
-            orderedSizeLabel(listOf("5XL", "L", "3XL", "XXL", "XL"), fullLadder),
+            orderedSizeLabel(listOf("5XL", "L", "3XL", "XXL", "XL"), fullLadder)
         )
     }
 

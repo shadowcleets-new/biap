@@ -1,5 +1,3 @@
-package com.sc.biap.util
-
 /**
  * @file CataloguePdf.kt
  * @description A4 lookbook for buyers: a cover page, then four designs to a page with photo,
@@ -12,21 +10,21 @@ package com.sc.biap.util
  * 3. MAIN EXPORT
  * 4. HELPER UTILITIES
  */
+package com.sc.biap.util
 
 // #region Imports
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.sc.biap.data.Design
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 // #endregion
 
 object CataloguePdf {
@@ -41,30 +39,29 @@ object CataloguePdf {
     // #endregion
 
     // #region Main export
+
     /** What a buyer is shown: active designs with something to sell, by name. */
-    fun designsFor(all: List<Design>): List<Design> =
-        all.filter { !it.isArchived && it.sizeInventories.any { s -> s.stock > 0 } }
-            .sortedBy { it.name.lowercase() }
+    fun designsFor(all: List<Design>): List<Design> = all.filter { !it.isArchived && it.sizeInventories.any { s -> s.stock > 0 } }
+        .sortedBy { it.name.lowercase() }
 
     /** Writes the catalogue and returns the file, ready to share. */
-    suspend fun build(context: Context, designs: List<Design>, options: ShareOptions): File =
-        withContext(Dispatchers.IO) {
-            val doc = PdfDocument()
-            try {
-                var pageNo = 1
-                doc.page(pageNo++) { coverPage(it, designs.size, options.prices) }
-                designs.chunked(PER_PAGE).forEach { chunk ->
-                    doc.page(pageNo++) { canvas ->
-                        chunk.forEachIndexed { i, design -> cell(context, canvas, i, design, options) }
-                    }
+    suspend fun build(context: Context, designs: List<Design>, options: ShareOptions): File = withContext(Dispatchers.IO) {
+        val doc = PdfDocument()
+        try {
+            var pageNo = 1
+            doc.page(pageNo++) { coverPage(it, designs.size, options.prices) }
+            designs.chunked(PER_PAGE).forEach { chunk ->
+                doc.page(pageNo++) { canvas ->
+                    chunk.forEachIndexed { i, design -> cell(context, canvas, i, design, options) }
                 }
-                DesignShare.shareDir(context).resolve("catalogue.pdf").also { out ->
-                    out.outputStream().use { doc.writeTo(it) }
-                }
-            } finally {
-                doc.close()
             }
+            DesignShare.shareDir(context).resolve("catalogue.pdf").also { out ->
+                out.outputStream().use { doc.writeTo(it) }
+            }
+        } finally {
+            doc.close()
         }
+    }
     // #endregion
 
     // #region Helper utilities
@@ -76,9 +73,21 @@ object CataloguePdf {
 
     private fun coverPage(c: Canvas, count: Int, withPrices: Boolean) {
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1F.toInt() }
-        val meta = Paint(ink).apply { textSize = 12f; color = 0xFF5E5E66.toInt(); letterSpacing = 0.1f }
+        val meta = Paint(ink).apply {
+            textSize = 12f
+            color = 0xFF5E5E66.toInt()
+            letterSpacing = 0.1f
+        }
         c.drawText("CATALOGUE", MARGIN, 330f, meta)
-        c.drawText("Collection", MARGIN, 380f, Paint(ink).apply { textSize = 44f; typeface = Typeface.DEFAULT_BOLD })
+        c.drawText(
+            "Collection",
+            MARGIN,
+            380f,
+            Paint(ink).apply {
+                textSize = 44f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+        )
         val date = DateFormat.getDateInstance(DateFormat.LONG).format(Date())
         c.drawText("$count designs · $date", MARGIN, 410f, Paint(ink).apply { textSize = 14f })
         if (!withPrices) c.drawText("Prices on request", MARGIN, 432f, Paint(ink).apply { textSize = 14f })
@@ -110,7 +119,7 @@ object CataloguePdf {
                 cropped,
                 (photoRect.width() * 1.5f).toInt(),
                 (photoRect.height() * 1.5f).toInt(),
-                true,
+                true
             )
             if (cropped !== photo && cropped !== visible) cropped.recycle()
             if (photo !== visible) photo.recycle()
@@ -121,8 +130,15 @@ object CataloguePdf {
         }
 
         val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1F.toInt() }
-        val name = Paint(ink).apply { textSize = 14f; typeface = Typeface.DEFAULT_BOLD }
-        val meta = Paint(ink).apply { textSize = 9f; color = 0xFF5E5E66.toInt(); letterSpacing = 0.1f }
+        val name = Paint(ink).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val meta = Paint(ink).apply {
+            textSize = 9f
+            color = 0xFF5E5E66.toInt()
+            letterSpacing = 0.1f
+        }
         val body = Paint(ink).apply { textSize = 11f }
         var y = top + photoH + 22f
         c.drawText(DesignShare.ellipsize(d.name, name, cellW), left, y, name)
@@ -131,7 +147,10 @@ object CataloguePdf {
         y += 20f
         c.drawText(DesignShare.ellipsize(DesignShare.sizesInStock(d, options.stockCounts), body, cellW), left, y, body)
         if (options.prices) {
-            DesignShare.priceRange(d)?.let { y += 18f; c.drawText(it, left, y, Paint(body).apply { typeface = Typeface.DEFAULT_BOLD }) }
+            DesignShare.priceRange(d)?.let {
+                y += 18f
+                c.drawText(it, left, y, Paint(body).apply { typeface = Typeface.DEFAULT_BOLD })
+            }
         }
     }
     // #endregion

@@ -17,10 +17,10 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import java.util.Date
 
 object InviteStore {
 
@@ -34,7 +34,7 @@ object InviteStore {
         val level: AccessLevel,
         val invitedByName: String,
         /** The member a re-invite brings back, or null for someone new. */
-        val replaces: String? = null,
+        val replaces: String? = null
     ) {
         /** The number or email, as shown to people. */
         val contact: String get() = key.substringAfter(':')
@@ -51,46 +51,47 @@ object InviteStore {
     }
 
     /** A Google account email, lower-cased. Null when it is not an email. */
-    fun normaliseEmail(raw: String): String? =
-        raw.trim().lowercase().takeIf { it.matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) }
+    fun normaliseEmail(raw: String): String? = raw.trim().lowercase().takeIf { it.matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) }
 
     /** Turns whatever was typed into an invite key, or null if it is neither. */
-    fun keyFor(raw: String): String? =
-        if (raw.contains('@')) normaliseEmail(raw)?.let { "email:$it" }
-        else normalise(raw)?.let { "phone:$it" }
+    fun keyFor(raw: String): String? = if (raw.contains('@')) {
+        normaliseEmail(raw)?.let { "email:$it" }
+    } else {
+        normalise(raw)?.let { "phone:$it" }
+    }
 
     /** The text to send. Short - it is often read on a lock screen. */
-    fun messageFor(invite: Invite, organisation: String = "BIAP"): String =
-        "${invite.invitedByName} has invited you to $organisation as ${invite.level.label}. " +
-            "Install the app and sign in " +
-            (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
-            " within $DAYS_VALID days to accept."
+    fun messageFor(invite: Invite, organisation: String = "BIAP"): String = "${invite.invitedByName} has invited you to $organisation as ${invite.level.label}. " +
+        "Install the app and sign in " +
+        (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
+        " within $DAYS_VALID days to accept."
 
     /** Store an invite. Null on success, else a reason to show. */
-    suspend fun invite(actorLevel: AccessLevel, key: String, level: AccessLevel, replaces: String? = null): String? =
-        withContext(Dispatchers.IO) {
-            val user = FirebaseAuth.getInstance().currentUser ?: return@withContext "You are not signed in."
-            if (!actorLevel.canAssign(AccessLevel.VIEWER, level)) {
-                return@withContext "Your access level does not allow inviting someone as ${level.label}."
-            }
-            try {
-                invites.document(key).set(buildMap {
+    suspend fun invite(actorLevel: AccessLevel, key: String, level: AccessLevel, replaces: String? = null): String? = withContext(Dispatchers.IO) {
+        val user = FirebaseAuth.getInstance().currentUser ?: return@withContext "You are not signed in."
+        if (!actorLevel.canAssign(AccessLevel.VIEWER, level)) {
+            return@withContext "Your access level does not allow inviting someone as ${level.label}."
+        }
+        try {
+            invites.document(key).set(
+                buildMap {
                     put("role", level.name)
                     put("invitedBy", user.uid)
                     put("invitedByName", nameOf(user))
                     put("invitedAt", FieldValue.serverTimestamp())
                     put("expiresAt", Timestamp(Date(System.currentTimeMillis() + DAYS_VALID * 86_400_000L)))
                     replaces?.let { put("replaces", it) }
-                }).await()
-                com.sc.biap.data.company.Audit.log(
-                    (if (replaces != null) "Re-invited " else "Invited ") + key.substringAfter(':') + " as ${level.label}"
-                )
-                null
-            } catch (e: Exception) {
-                Log.w(TAG, "could not create invite: ${e.message}")
-                "The server refused that invite. ${e.localizedMessage.orEmpty()}".trim()
-            }
+                }
+            ).await()
+            com.sc.biap.data.company.Audit.log(
+                (if (replaces != null) "Re-invited " else "Invited ") + key.substringAfter(':') + " as ${level.label}"
+            )
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "could not create invite: ${e.message}")
+            "The server refused that invite. ${e.localizedMessage.orEmpty()}".trim()
         }
+    }
 
     /** Invites not yet used and not expired. */
     suspend fun pending(): List<Invite> = withContext(Dispatchers.IO) {
@@ -103,7 +104,7 @@ object InviteStore {
                         key = it.id,
                         level = AccessLevel.fromName(it.getString("role")),
                         invitedByName = it.getString("invitedByName").orEmpty(),
-                        replaces = it.getString("replaces"),
+                        replaces = it.getString("replaces")
                     )
                 }.sortedBy { it.contact }
         } catch (e: Exception) {
@@ -122,9 +123,8 @@ object InviteStore {
         }
     }
 
-    private fun nameOf(user: com.google.firebase.auth.FirebaseUser): String =
-        user.displayName?.takeIf { it.isNotBlank() }
-            ?: user.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
-            ?: user.phoneNumber
-            ?: "An administrator"
+    private fun nameOf(user: com.google.firebase.auth.FirebaseUser): String = user.displayName?.takeIf { it.isNotBlank() }
+        ?: user.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+        ?: user.phoneNumber
+        ?: "An administrator"
 }

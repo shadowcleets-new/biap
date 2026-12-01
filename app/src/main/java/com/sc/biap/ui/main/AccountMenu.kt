@@ -1,3 +1,28 @@
+/**
+ * @file AccountMenu.kt
+ * @description The account menu, rebuilt in the Material 3 Expressive menu language.
+ *
+ * WHAT MAKES IT EXPRESSIVE RATHER THAN JUST A LIST:
+ *   Material 3 Expressive builds menus out of GROUPED CONTAINERS, not flat rows separated by
+ *   dividers. Each item is its own filled surface, and the shapes carry the grouping: the
+ *   first item in a group takes a large radius on top, the last takes it on the bottom, and
+ *   the ends where items meet stay tight. That run of shapes is what says "these belong
+ *   together", which is why there are no dividers here - they would be saying it twice.
+ *
+ * THE SHAPES COME FROM MATERIAL, NOT FROM CONSTANTS HERE:
+ *   MenuDefaults.itemShape(index, count) is a pure position-to-shape calculation, so this
+ *   file never hardcodes a radius and inherits any change Google makes to the menu shape
+ *   scale. The same goes for the gap between groups and the item container colour.
+ *
+ *   Only the CONTAINER composable is ours. DropdownMenuGroup assumes everything inside it is
+ *   a menu item sharing one colour, which the account header (not an item, no ripple) and
+ *   Sign out (its own colour, its own group) both break. Those are layout decisions; the
+ *   geometry is still Material's.
+ *
+ * COLOUR CARRIES MEANING, NOT DECORATION:
+ *   Ordinary destinations sit on the standard group colour. Sign out sits on errorContainer,
+ *   alone, separated by a real gap - it is the one item you cannot undo by tapping again.
+ */
 package com.sc.biap.ui.main
 
 import androidx.compose.foundation.background
@@ -25,8 +50,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,32 +63,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/**
- * @file AccountMenu.kt
- * @description The account menu, rebuilt in the Material 3 Expressive menu language.
- *
- * WHAT MAKES IT EXPRESSIVE RATHER THAN JUST A LIST:
- *   Material 3 Expressive builds menus out of GROUPED CONTAINERS, not flat rows separated by
- *   dividers. Each item is its own filled surface, and the shapes carry the grouping: the
- *   first item in a group takes a large radius on top, the last takes it on the bottom, and
- *   the ends where items meet stay tight. That run of shapes is what says "these belong
- *   together", which is why there are no dividers here - they would be saying it twice.
- *
- * THE SHAPES COME FROM MATERIAL, NOT FROM CONSTANTS HERE:
- *   MenuDefaults.itemShape(index, count) is a pure position-to-shape calculation, so this
- *   file never hardcodes a radius and inherits any change Google makes to the menu shape
- *   scale. The same goes for the gap between groups and the item container colour.
- *
- *   Only the CONTAINER composable is ours. DropdownMenuGroup assumes everything inside it is
- *   a menu item sharing one colour, which the account header (not an item, no ripple) and
- *   Sign out (its own colour, its own group) both break. Those are layout decisions; the
- *   geometry is still Material's.
- *
- * COLOUR CARRIES MEANING, NOT DECORATION:
- *   Ordinary destinations sit on the standard group colour. Sign out sits on errorContainer,
- *   alone, separated by a real gap - it is the one item you cannot undo by tapping again.
- */
 
 private val MenuWidth = 268.dp
 private val ItemHeight = 56.dp
@@ -85,7 +84,7 @@ fun AccountMenu(
     onSignOut: () -> Unit,
     onCataloguePdf: () -> Unit = {},
     canSeeWorkshop: Boolean = true,
-    canShare: Boolean = true,
+    canShare: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -94,11 +93,11 @@ fun AccountMenu(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = scheme.surfaceContainer,
-        modifier = Modifier.width(MenuWidth),
+        modifier = Modifier.width(MenuWidth)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(ItemGap),
+            verticalArrangement = Arrangement.spacedBy(ItemGap)
         ) {
             // Who you are. Not an item - nothing happens if you press it - so it carries no
             // container and no ripple, only the label.
@@ -107,14 +106,14 @@ fun AccountMenu(
                     text = "SIGNED IN AS",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 1.2.sp
                 )
                 Text(
                     text = accountLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -132,7 +131,7 @@ fun AccountMenu(
                         // The spinner replaces the icon rather than sitting beside it, so
                         // the row never changes width while a sync runs.
                         busy = isSyncing,
-                        onClick = onSync,
+                        onClick = onSync
                     )
                 )
                 add(MenuEntry(Icons.Default.Person, "Profile", onClick = onProfile))
@@ -148,7 +147,7 @@ fun AccountMenu(
                 MenuAction(
                     entry = entry,
                     shape = MenuDefaults.itemShape(index, destinations.size).shape,
-                    container = MenuDefaults.groupStandardContainerColor,
+                    container = MenuDefaults.groupStandardContainerColor
                 )
             }
 
@@ -159,12 +158,12 @@ fun AccountMenu(
                 entry = MenuEntry(
                     icon = Icons.AutoMirrored.Filled.Logout,
                     label = "Sign out",
-                    onClick = onSignOut,
+                    onClick = onSignOut
                 ),
                 // A group of one: Material gives it both ends rounded.
                 shape = MenuDefaults.itemShape(0, 1).shape,
                 container = scheme.errorContainer,
-                content = scheme.onErrorContainer,
+                content = scheme.onErrorContainer
             )
         }
     }
@@ -176,7 +175,7 @@ private data class MenuEntry(
     val label: String,
     val enabled: Boolean = true,
     val busy: Boolean = false,
-    val onClick: () -> Unit,
+    val onClick: () -> Unit
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -185,7 +184,7 @@ private fun MenuAction(
     entry: MenuEntry,
     shape: Shape,
     container: Color,
-    content: Color = MaterialTheme.colorScheme.onSurface,
+    content: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val scheme = MaterialTheme.colorScheme
     val fg = if (entry.enabled) content else scheme.onSurfaceVariant
@@ -199,7 +198,7 @@ private fun MenuAction(
             .clickable(enabled = entry.enabled, onClick = entry.onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (entry.busy) {
             LoadingIndicator(modifier = Modifier.size(22.dp), color = fg)
@@ -211,7 +210,7 @@ private fun MenuAction(
             style = MaterialTheme.typography.titleSmallEmphasized,
             color = fg,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

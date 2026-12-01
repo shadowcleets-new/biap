@@ -1,8 +1,3 @@
-package com.sc.biap.data
-
-import kotlinx.serialization.Serializable
-import java.util.UUID
-
 /**
  * @file JobWork.kt
  * @description Everything that is with a karigar and has to come back.
@@ -31,6 +26,10 @@ import java.util.UUID
  * 3. CREATING AND RECEIVING
  * 4. READING THE LEDGER
  */
+package com.sc.biap.data
+
+import java.util.UUID
+import kotlinx.serialization.Serializable
 
 // #region 1. Kinds
 
@@ -46,7 +45,7 @@ enum class WorkKind {
     ALTERATION,
 
     /** Finished stock sent for further work - printing, dyeing - and expected back. */
-    OUTWORK,
+    OUTWORK
 }
 
 /**
@@ -160,7 +159,7 @@ data class JobWork(
     val voiceRef: String? = null,
 
     val note: String = "",
-    val updatedAt: Long = sentAt,
+    val updatedAt: Long = sentAt
 ) {
     /** Still with the karigar. Never negative, even if more came back than went out. */
     val outstanding: Int get() = (sentQuantity - receivedQuantity).coerceAtLeast(0)
@@ -179,8 +178,7 @@ data class JobWork(
     fun isOverdue(now: Long): Boolean = isOpen && outstanding > 0 && daysOut(now) >= kind.overdueDays
 
     /** What to call it on screen: a real design's name, or a sample's working one. */
-    fun titleOr(designName: String?): String =
-        designName?.takeIf { it.isNotBlank() } ?: this.designName.ifBlank { "Untitled" }
+    fun titleOr(designName: String?): String = designName?.takeIf { it.isNotBlank() } ?: this.designName.ifBlank { "Untitled" }
 }
 
 /** One karigar's open work, for the board that answers "where are my goods". */
@@ -189,7 +187,7 @@ data class KarigarLoad(
     val pieces: Int,
     val jobs: Int,
     /** The longest any of these has been out, which is the one worth asking about. */
-    val oldestDaysOut: Int,
+    val oldestDaysOut: Int
 )
 
 /** The sizes of one order, shown as a single card. */
@@ -201,7 +199,7 @@ data class WorkLot(
     val designName: String,
     val activity: String,
     val batchNumber: Int,
-    val rows: List<JobWork>,
+    val rows: List<JobWork>
 ) {
     val sentAt: Long get() = rows.minOf { it.sentAt }
     val outstanding: Int get() = rows.sumOf { it.outstanding }
@@ -241,27 +239,25 @@ fun receive(job: JobWork, quantity: Int, now: Long): JobWork? {
     return job.copy(
         receivedQuantity = job.receivedQuantity + quantity,
         lastReceivedAt = now,
-        updatedAt = now,
+        updatedAt = now
     )
 }
 
 /** Finish a job, whatever is or is not back. The shortfall is kept, not erased. */
-fun close(job: JobWork, now: Long): JobWork =
-    if (!job.isOpen) job else job.copy(closedAt = now, updatedAt = now)
+fun close(job: JobWork, now: Long): JobWork = if (!job.isOpen) job else job.copy(closedAt = now, updatedAt = now)
 
 /** Judge a sample. Either answer closes it; only approval leads anywhere. */
 fun decideSample(job: JobWork, approved: Boolean, now: Long): JobWork = job.copy(
     outcome = if (approved) SampleOutcome.APPROVED else SampleOutcome.REJECTED,
     closedAt = now,
-    updatedAt = now,
+    updatedAt = now
 )
 // #endregion
 
 // #region 4. Reading the ledger
 
 /** Open rows only: what is genuinely out of the building right now. */
-fun openJobs(jobs: List<JobWork>): List<JobWork> =
-    jobs.filter { it.isOpen && it.outstanding > 0 }
+fun openJobs(jobs: List<JobWork>): List<JobWork> = jobs.filter { it.isOpen && it.outstanding > 0 }
 
 /**
  * The open work as cards, worst first.
@@ -269,43 +265,38 @@ fun openJobs(jobs: List<JobWork>): List<JobWork> =
  * Overdue before merely old, because the list is read to find what needs chasing and sorting
  * by age alone buries a week-late alteration under a month-old production run that is fine.
  */
-fun openLots(jobs: List<JobWork>, now: Long): List<WorkLot> =
-    openJobs(jobs)
-        .groupBy { it.lotId }
-        .map { (lotId, rows) ->
-            val first = rows.minByOrNull { it.sentAt } ?: rows.first()
-            WorkLot(
-                lotId = lotId,
-                kind = first.kind,
-                karigar = first.karigar,
-                designId = first.designId,
-                designName = first.designName,
-                activity = first.activity,
-                batchNumber = first.batchNumber,
-                rows = rows.sortedBy { it.sentAt },
-            )
-        }
-        .sortedWith(
-            compareByDescending<WorkLot> { it.isOverdue(now) }
-                .thenByDescending { it.daysOut(now) }
+fun openLots(jobs: List<JobWork>, now: Long): List<WorkLot> = openJobs(jobs)
+    .groupBy { it.lotId }
+    .map { (lotId, rows) ->
+        val first = rows.minByOrNull { it.sentAt } ?: rows.first()
+        WorkLot(
+            lotId = lotId,
+            kind = first.kind,
+            karigar = first.karigar,
+            designId = first.designId,
+            designName = first.designName,
+            activity = first.activity,
+            batchNumber = first.batchNumber,
+            rows = rows.sortedBy { it.sentAt }
         )
+    }
+    .sortedWith(
+        compareByDescending<WorkLot> { it.isOverdue(now) }
+            .thenByDescending { it.daysOut(now) }
+    )
 
 /** How much is out, per karigar, worst-delayed first. */
-fun loadByKarigar(jobs: List<JobWork>, now: Long): List<KarigarLoad> =
-    openJobs(jobs)
-        .groupBy { it.karigar }
-        .map { (karigar, theirs) ->
-            KarigarLoad(
-                karigar = karigar,
-                pieces = theirs.sumOf { it.outstanding },
-                jobs = theirs.map { it.lotId }.distinct().size,
-                oldestDaysOut = theirs.maxOf { it.daysOut(now) },
-            )
-        }
-        .sortedWith(compareByDescending<KarigarLoad> { it.oldestDaysOut }.thenByDescending { it.pieces })
-
-/** Out long enough to be worth chasing, each judged by its own kind's patience. */
-fun overdueLots(lots: List<WorkLot>, now: Long): List<WorkLot> = lots.filter { it.isOverdue(now) }
+fun loadByKarigar(jobs: List<JobWork>, now: Long): List<KarigarLoad> = openJobs(jobs)
+    .groupBy { it.karigar }
+    .map { (karigar, theirs) ->
+        KarigarLoad(
+            karigar = karigar,
+            pieces = theirs.sumOf { it.outstanding },
+            jobs = theirs.map { it.lotId }.distinct().size,
+            oldestDaysOut = theirs.maxOf { it.daysOut(now) }
+        )
+    }
+    .sortedWith(compareByDescending<KarigarLoad> { it.oldestDaysOut }.thenByDescending { it.pieces })
 
 /**
  * Pieces of one design currently out, by size.
@@ -313,26 +304,22 @@ fun overdueLots(lots: List<WorkLot>, now: Long): List<WorkLot> = lots.filter { i
  * Only the kinds that actually took pieces off the shelf. Counting a production order here
  * would claim the workshop is holding stock that has not been made yet.
  */
-fun outBySize(jobs: List<JobWork>, designId: String): Map<String, Int> =
-    openJobs(jobs)
-        .filter { it.designId == designId && it.kind.takesFromStockOnSend && it.size.isNotBlank() }
-        .groupBy { it.size }
-        .mapValues { (_, theirs) -> theirs.sumOf { it.outstanding } }
+fun outBySize(jobs: List<JobWork>, designId: String): Map<String, Int> = openJobs(jobs)
+    .filter { it.designId == designId && it.kind.takesFromStockOnSend && it.size.isNotBlank() }
+    .groupBy { it.size }
+    .mapValues { (_, theirs) -> theirs.sumOf { it.outstanding } }
 
 /** Pieces of one design being MADE, by size - what is coming rather than what is missing. */
-fun incomingBySize(jobs: List<JobWork>, designId: String): Map<String, Int> =
-    openJobs(jobs)
-        .filter { it.designId == designId && !it.kind.takesFromStockOnSend && it.size.isNotBlank() }
-        .groupBy { it.size }
-        .mapValues { (_, theirs) -> theirs.sumOf { it.outstanding } }
+fun incomingBySize(jobs: List<JobWork>, designId: String): Map<String, Int> = openJobs(jobs)
+    .filter { it.designId == designId && !it.kind.takesFromStockOnSend && it.size.isNotBlank() }
+    .groupBy { it.size }
+    .mapValues { (_, theirs) -> theirs.sumOf { it.outstanding } }
 
 /** Jobs closed with pieces missing - the losses, once the owner has called them losses. */
-fun shortfalls(jobs: List<JobWork>): List<JobWork> =
-    jobs.filter { !it.isOpen && it.shortfall > 0 && it.kind != WorkKind.SAMPLE }
-        .sortedByDescending { it.closedAt }
+fun shortfalls(jobs: List<JobWork>): List<JobWork> = jobs.filter { !it.isOpen && it.shortfall > 0 && it.kind != WorkKind.SAMPLE }
+    .sortedByDescending { it.closedAt }
 
 /** Samples still waiting to be judged. */
-fun pendingSamples(jobs: List<JobWork>): List<JobWork> =
-    jobs.filter { it.kind == WorkKind.SAMPLE && it.outcome == SampleOutcome.PENDING }
-        .sortedBy { it.sentAt }
+fun pendingSamples(jobs: List<JobWork>): List<JobWork> = jobs.filter { it.kind == WorkKind.SAMPLE && it.outcome == SampleOutcome.PENDING }
+    .sortedBy { it.sentAt }
 // #endregion

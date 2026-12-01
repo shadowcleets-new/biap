@@ -1,3 +1,7 @@
+/**
+ * @file ProfileViewModel.kt
+ * @description Edits the person's own details; reads, never writes, their access level.
+ */
 package com.sc.biap.ui.profile
 
 import androidx.lifecycle.ViewModel
@@ -13,11 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * @file ProfileViewModel.kt
- * @description Edits the person's own details; reads, never writes, their access level.
- */
-
 data class SignInMethod(val label: String, val value: String)
 
 data class ProfileUiState(
@@ -29,7 +28,7 @@ data class ProfileUiState(
     val signInMethods: List<SignInMethod> = emptyList(),
     val isDirty: Boolean = false,
     val isSaving: Boolean = false,
-    val savedAt: Long? = null,
+    val savedAt: Long? = null
 )
 
 class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
@@ -48,8 +47,11 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
                 _uiState.update { current ->
                     // An edit in progress must survive a sync landing underneath it; only
                     // adopt stored values while the form is untouched.
-                    if (current.isDirty) current
-                    else current.copy(draft = seedFromAccount(stored))
+                    if (current.isDirty) {
+                        current
+                    } else {
+                        current.copy(draft = seedFromAccount(stored))
+                    }
                 }
             }
         }
@@ -59,7 +61,7 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
             _uiState.update {
                 it.copy(
                     accessLevel = result.level,
-                    accessLevelConfirmed = result.isAuthoritative,
+                    accessLevelConfirmed = result.isAuthoritative
                 )
             }
         }
@@ -87,7 +89,7 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
         return stored.copy(
             firstName = resolvedFirst,
             lastName = last,
-            photoRef = stored.photoRef ?: user.photoUrl?.toString(),
+            photoRef = stored.photoRef ?: user.photoUrl?.toString()
         )
     }
 

@@ -1,12 +1,3 @@
-package com.sc.biap.security
-
-import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
-
 /**
  * @file SyncPassphrase.kt
  * @description Wraps the sync key with a passphrase, so the key stops travelling in the
@@ -38,6 +29,15 @@ import javax.crypto.spec.SecretKeySpec
  *   that does not involve the passphrase would be a second way in, and would put us back
  *   where we started.
  */
+package com.sc.biap.security
+
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
 object SyncPassphrase {
 
     private const val VERSION = 1
@@ -74,7 +74,7 @@ object SyncPassphrase {
             ITERATIONS.toString(),
             hex(salt),
             hex(iv),
-            hex(wrapped),
+            hex(wrapped)
         ).joinToString(":")
     }
 

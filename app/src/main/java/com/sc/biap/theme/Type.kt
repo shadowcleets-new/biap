@@ -1,3 +1,10 @@
+/**
+ * @file Type.kt
+ * @description The type scale, including the Strong (emphasised) variants.
+ *
+ * [TABLE OF CONTENTS]
+ * Emphasis tokens
+ */
 package com.sc.biap.theme
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -111,6 +118,7 @@ val Typography = Typography(
 )
 
 // #region Emphasis tokens
+
 /**
  * Emphasised variants of the type scale.
  *

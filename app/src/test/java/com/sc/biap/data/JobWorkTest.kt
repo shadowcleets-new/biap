@@ -1,3 +1,7 @@
+/**
+ * @file JobWorkTest.kt
+ * @description Work that is with a karigar.
+ */
 package com.sc.biap.data
 
 import org.junit.Assert.assertEquals
@@ -16,7 +20,7 @@ import org.junit.Test
  */
 class JobWorkTest {
 
-    private val DAY = 86_400_000L
+    private val day = 86_400_000L
     private val now = 1_800_000_000_000L
 
     private fun job(
@@ -27,12 +31,12 @@ class JobWorkTest {
         size: String = "L",
         closed: Long = 0L,
         kind: WorkKind = WorkKind.OUTWORK,
-        lot: String? = null,
+        lot: String? = null
     ) = JobWork(
         id = "j-$karigar-$size-$daysAgo-$kind", kind = kind, lotId = lot ?: "j-$karigar-$size-$daysAgo-$kind",
         designId = "d1", size = size, karigar = karigar, activity = "Printing",
-        sentQuantity = sent, receivedQuantity = received, sentAt = now - daysAgo * DAY,
-        closedAt = closed,
+        sentQuantity = sent, receivedQuantity = received, sentAt = now - daysAgo * day,
+        closedAt = closed
     )
 
     // --- which way the stock moves ---
@@ -137,7 +141,7 @@ class JobWorkTest {
     @Test
     fun `closing an already closed job does not move the date`() {
         val once = close(job(20, received = 18), now)
-        assertEquals(once, close(once, now + 5 * DAY))
+        assertEquals(once, close(once, now + 5 * day))
     }
 
     // --- samples ---
@@ -157,8 +161,11 @@ class JobWorkTest {
     @Test
     fun `a sample carries its own name, having no design to point at`() {
         val s = JobWork(
-            kind = WorkKind.SAMPLE, designName = "Pink chikan panel",
-            karigar = "Atul", sentQuantity = 1, sentAt = now,
+            kind = WorkKind.SAMPLE,
+            designName = "Pink chikan panel",
+            karigar = "Atul",
+            sentQuantity = 1,
+            sentAt = now
         )
         assertEquals("", s.designId)
         assertEquals("Pink chikan panel", s.titleOr(null))
@@ -173,7 +180,7 @@ class JobWorkTest {
         val rows = listOf(
             job(8, size = "L", kind = WorkKind.PRODUCTION, lot = "lot1"),
             job(8, size = "XL", kind = WorkKind.PRODUCTION, lot = "lot1"),
-            job(4, size = "XXL", kind = WorkKind.PRODUCTION, lot = "lot1"),
+            job(4, size = "XXL", kind = WorkKind.PRODUCTION, lot = "lot1")
         )
         val lots = openLots(rows, now)
         assertEquals(1, lots.size)
@@ -192,9 +199,9 @@ class JobWorkTest {
         val lots = openLots(
             listOf(
                 job(40, daysAgo = 20, kind = WorkKind.PRODUCTION, lot = "big"),
-                job(2, daysAgo = 12, kind = WorkKind.ALTERATION, lot = "small"),
+                job(2, daysAgo = 12, kind = WorkKind.ALTERATION, lot = "small")
             ),
-            now,
+            now
         )
         assertEquals("small", lots.first().lotId)
     }
@@ -205,7 +212,7 @@ class JobWorkTest {
     fun `pieces being made are not counted as missing from the shelf`() {
         val jobs = listOf(
             job(10, size = "L", kind = WorkKind.PRODUCTION),
-            job(3, size = "L", kind = WorkKind.ALTERATION),
+            job(3, size = "L", kind = WorkKind.ALTERATION)
         )
         // Only the alteration actually took pieces off the shelf.
         assertEquals(mapOf("L" to 3), outBySize(jobs, "d1"))
@@ -225,7 +232,7 @@ class JobWorkTest {
     fun `the load board puts the longest wait first, not the biggest`() {
         val jobs = listOf(
             job(50, daysAgo = 2, karigar = "Atul"),
-            job(6, daysAgo = 30, karigar = "Israr"),
+            job(6, daysAgo = 30, karigar = "Israr")
         )
         val board = loadByKarigar(jobs, now)
         assertEquals("Israr", board.first().karigar)
@@ -236,7 +243,7 @@ class JobWorkTest {
     fun `one order of several sizes counts as one lot on the board, not several`() {
         val jobs = listOf(
             job(8, size = "L", kind = WorkKind.PRODUCTION, lot = "lot1"),
-            job(8, size = "XL", kind = WorkKind.PRODUCTION, lot = "lot1"),
+            job(8, size = "XL", kind = WorkKind.PRODUCTION, lot = "lot1")
         )
         assertEquals(1, loadByKarigar(jobs, now).first().jobs)
         assertEquals(16, loadByKarigar(jobs, now).first().pieces)

@@ -1,3 +1,20 @@
+/**
+ * @file CatalogueRow.kt
+ * @description One design as a line in an operations index, not a tile in a shop window.
+ *
+ * WHY A ROW RATHER THAN A PHOTO CARD:
+ *   A two-column photo grid spends about half the screen on imagery and leaves one short line
+ *   for data. Recognition needs far less than that - an 88dp thumbnail identifies a design you
+ *   handle every day - and going full width buys a whole horizontal band per design, which is
+ *   exactly what the size matrix needs. It also puts every unit total and rupee range on a
+ *   shared alignment, so the numbers can be read straight down the list.
+ *
+ * STOCK IS ENCODED MORE THAN ONCE, ON PURPOSE:
+ *   Fill carries it (secondaryContainer healthy, tertiaryContainer low, nothing at all for
+ *   out), the numeral carries it, and corner radius tightens as stock falls. Colour alone
+ *   would fail anyone who cannot separate those hues; the numeral alone would need reading
+ *   rather than scanning.
+ */
 package com.sc.biap.ui.main
 
 import androidx.compose.animation.core.animateDpAsState
@@ -28,11 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,24 +60,6 @@ import com.sc.biap.data.StockState
 import com.sc.biap.data.state
 import com.sc.biap.data.stats
 import com.sc.biap.util.SizeUtils
-
-/**
- * @file CatalogueRow.kt
- * @description One design as a line in an operations index, not a tile in a shop window.
- *
- * WHY A ROW RATHER THAN A PHOTO CARD:
- *   A two-column photo grid spends about half the screen on imagery and leaves one short line
- *   for data. Recognition needs far less than that - an 88dp thumbnail identifies a design you
- *   handle every day - and going full width buys a whole horizontal band per design, which is
- *   exactly what the size matrix needs. It also puts every unit total and rupee range on a
- *   shared alignment, so the numbers can be read straight down the list.
- *
- * STOCK IS ENCODED MORE THAN ONCE, ON PURPOSE:
- *   Fill carries it (secondaryContainer healthy, tertiaryContainer low, nothing at all for
- *   out), the numeral carries it, and corner radius tightens as stock falls. Colour alone
- *   would fail anyone who cannot separate those hues; the numeral alone would need reading
- *   rather than scanning.
- */
 
 /**
  * The thumbnail is PORTRAIT, not square.
@@ -77,7 +76,6 @@ private val CellWidth = 52.dp
 private val CellGap = 6.dp
 private val RowRadius = 28.dp
 
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CatalogueRow(
@@ -86,7 +84,7 @@ fun CatalogueRow(
     onSizeClick: (SizeInventory) -> Unit,
     onSizeLongPress: (SizeInventory) -> Unit = {},
     modifier: Modifier = Modifier,
-    thumbnail: @Composable (Dp) -> Unit,
+    thumbnail: @Composable (Dp) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val stats = remember(design, com.sc.biap.data.StockLevel.low) { design.stats() }
@@ -100,14 +98,17 @@ fun CatalogueRow(
     val radius by animateDpAsState(
         targetValue = if (pressed) RowRadius - 10.dp else RowRadius,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "rowRadius",
+        label = "rowRadius"
     )
 
     // Needs-attention rows sit one surface step higher rather than gaining an outline - a
     // border would compete with the size cells, which are the actual signal.
     val container =
-        if (stats.needsAttention && !design.isArchived) scheme.surfaceContainerHigh
-        else scheme.surfaceContainer
+        if (stats.needsAttention && !design.isArchived) {
+            scheme.surfaceContainerHigh
+        } else {
+            scheme.surfaceContainer
+        }
 
     Column(
         modifier = modifier
@@ -115,7 +116,7 @@ fun CatalogueRow(
             .clip(RoundedCornerShape(radius))
             .background(container)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(16.dp),
+            .padding(16.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
@@ -123,7 +124,7 @@ fun CatalogueRow(
                     .size(width = ThumbWidth, height = ThumbHeight)
                     .clip(RoundedCornerShape(ThumbRadius))
                     .background(scheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) { thumbnail(ThumbWidth) }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -135,7 +136,7 @@ fun CatalogueRow(
                             color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            letterSpacing = (-0.5).sp,
+                            letterSpacing = (-0.5).sp
                         )
                         Text(
                             text = design.category.uppercase(),
@@ -143,7 +144,7 @@ fun CatalogueRow(
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.2.sp
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -151,13 +152,13 @@ fun CatalogueRow(
                         Text(
                             text = stats.units.toString(),
                             style = MaterialTheme.typography.titleLargeEmphasized,
-                            color = scheme.onSurface,
+                            color = scheme.onSurface
                         )
                         Text(
                             text = "UNITS",
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.2.sp
                         )
                     }
                 }
@@ -166,14 +167,18 @@ fun CatalogueRow(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (com.sc.biap.ui.seesPrices()) PriceRange(
-                        min = stats.minPrice,
-                        max = stats.maxPrice,
-                        unpriced = stats.unpricedSizes,
-                        modifier = Modifier.weight(1f),
-                    ) else Spacer(Modifier.weight(1f))
+                    if (com.sc.biap.ui.seesPrices()) {
+                        PriceRange(
+                            min = stats.minPrice,
+                            max = stats.maxPrice,
+                            unpriced = stats.unpricedSizes,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     if (design.isArchived) ArchivedTag() else AttentionTag(stats.outSizes, stats.lowSizes)
                 }
             }
@@ -199,7 +204,7 @@ fun CatalogueRow(
 private fun SizeMatrix(
     sizes: List<SizeInventory>,
     onSizeClick: (SizeInventory) -> Unit,
-    onSizeLongPress: (SizeInventory) -> Unit,
+    onSizeLongPress: (SizeInventory) -> Unit
 ) {
     // Ordered by the size ladder, not by the order they happened to be typed in. Raw entry
     // order put 3XL and 5XL ahead of L, which reads as broken rather than as a choice.
@@ -233,7 +238,7 @@ private fun SizeMatrix(
                 SizeCell(
                     inventory = inventory,
                     onClick = { onSizeClick(inventory) },
-                    onLongClick = { onSizeLongPress(inventory) },
+                    onLongClick = { onSizeLongPress(inventory) }
                 )
             }
             if (hidden > 0) OverflowCell(hidden)
@@ -247,7 +252,7 @@ private fun SizeCell(
     inventory: SizeInventory,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = inventory.state()
@@ -274,7 +279,7 @@ private fun SizeCell(
     val radius by animateDpAsState(
         targetValue = if (pressed) restingRadius + 8.dp else restingRadius,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "cellRadius",
+        label = "cellRadius"
     )
 
     val density = LocalDensity.current
@@ -282,7 +287,7 @@ private fun SizeCell(
         with(density) {
             Stroke(
                 width = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
             )
         }
     }
@@ -304,7 +309,7 @@ private fun SizeCell(
                             // the draw call, so every out-of-stock cell allocated two objects
                             // on every frame it was on screen. The dash pattern depends only
                             // on density, so it never needed to be rebuilt.
-                            style = dashedOutline,
+                            style = dashedOutline
                         )
                     }
                 } else {
@@ -317,24 +322,24 @@ private fun SizeCell(
                 indication = null,
                 onLongClickLabel = "Change stock",
                 onLongClick = if (com.sc.biap.ui.editsCatalogue()) onLongClick else ({}),
-                onClick = onClick,
+                onClick = onClick
             ),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.6.sp
         )
         Text(
             // An em-dash rather than a nought: zero is a number you have, and this is a gap.
             text = if (state == StockState.OUT) "—" else inventory.stock.toString(),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = content,
-            maxLines = 1,
+            maxLines = 1
         )
     }
 }
@@ -347,12 +352,12 @@ private fun OverflowCell(hidden: Int) {
             .size(width = CellWidth, height = CellSize)
             .clip(RoundedCornerShape(14.dp))
             .background(scheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = "+$hidden",
             style = MaterialTheme.typography.labelLarge,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
     }
 }
@@ -378,14 +383,14 @@ private fun PriceRange(min: Long?, max: Long?, unpriced: Int, modifier: Modifier
             style = MaterialTheme.typography.titleMedium,
             color = if (min == null) scheme.onSurfaceVariant else scheme.onSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis
         )
         if (unpriced > 0 && min != null) {
             Text(
                 text = if (unpriced == 1) "1 size unpriced" else "$unpriced sizes unpriced",
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 1
             )
         }
     }
@@ -419,7 +424,7 @@ private fun Tag(label: String, container: Color, content: Color) {
         modifier = Modifier
             .clip(RoundedCornerShape(percent = 50))
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     )
 }
 
@@ -448,4 +453,3 @@ fun rupees(paise: Long): String {
     }
     return if (remainder == 0) "₹$grouped" else "₹$grouped.%02d".format(remainder)
 }
-

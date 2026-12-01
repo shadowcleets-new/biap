@@ -1,10 +1,10 @@
 package com.sc.biap.ui
 
 import com.sc.biap.ui.main.syncStamp
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import java.util.Calendar
 import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 /**
  * The header spent every cold start claiming "NOT SYNCED YET" regardless of when the last
@@ -17,13 +17,12 @@ class SyncStampTest {
     private val locale = Locale.UK
 
     /** A fixed instant, built through Calendar so the test agrees with the default timezone. */
-    private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
-        Calendar.getInstance().apply {
-            clear()
-            set(year, month - 1, day, hour, minute, 0)
-        }.timeInMillis
+    private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long = Calendar.getInstance().apply {
+        clear()
+        set(year, month - 1, day, hour, minute, 0)
+    }.timeInMillis
 
-    private val now = at(2026, 3, 26, 14, 30)   // 26 Mar 2026, 2:30pm
+    private val now = at(2026, 3, 26, 14, 30) // 26 Mar 2026, 2:30pm
 
     @Test
     fun `never synced says so rather than inventing a time`() {
@@ -51,7 +50,7 @@ class SyncStampTest {
         val earlyHours = at(2026, 3, 26, 1, 0)
         assertEquals(
             "SYNCED YESTERDAY AT 11:00 PM",
-            syncStamp(lateLastNight, earlyHours, false, locale),
+            syncStamp(lateLastNight, earlyHours, false, locale)
         )
     }
 
@@ -74,7 +73,7 @@ class SyncStampTest {
         val justAfterMidnight = at(2026, 3, 26, 0, 1)
         assertEquals(
             "SYNCED YESTERDAY AT 11:59 PM",
-            syncStamp(justBeforeMidnight, justAfterMidnight, false, locale),
+            syncStamp(justBeforeMidnight, justAfterMidnight, false, locale)
         )
     }
 

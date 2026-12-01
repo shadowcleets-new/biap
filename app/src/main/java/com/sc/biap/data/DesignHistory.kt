@@ -20,7 +20,7 @@ data class DesignChange(
     val at: Long,
     val by: String? = null,
     /** One line per change, newline-separated. */
-    val summary: String,
+    val summary: String
 )
 
 object DesignHistory {
@@ -57,8 +57,11 @@ object DesignHistory {
 
         // Compared by local file: an upload finishing only fills in the storage key, and does
         // not come through a design save anyway.
-        if (old.photos.size != new.photos.size) lines += "Photos: ${old.photos.size} → ${new.photos.size}"
-        else if (old.photos.map { it.localPath } != new.photos.map { it.localPath }) lines += "Photos changed"
+        if (old.photos.size != new.photos.size) {
+            lines += "Photos: ${old.photos.size} → ${new.photos.size}"
+        } else if (old.photos.map { it.localPath } != new.photos.map { it.localPath }) {
+            lines += "Photos changed"
+        }
 
         if (old.isArchived != new.isArchived) lines += if (new.isArchived) "Archived" else "Restored"
         return lines
@@ -67,10 +70,9 @@ object DesignHistory {
     private fun price(paise: Long) = if (paise <= 0L) "no price" else rupees(paise)
 
     /** Union by id, newest first, at most [MAX_PER_DESIGN] per design, none for deleted designs. */
-    fun merge(local: List<DesignChange>, remote: List<DesignChange>, deletedDesigns: Map<String, Long>): List<DesignChange> =
-        (local + remote).distinctBy { it.id }
-            // Same rule as batches: dropped with a deleted design, unless written after it.
-            .filter { change -> (deletedDesigns[change.designId] ?: -1L) < change.at }
-            .groupBy { it.designId }
-            .flatMap { (_, changes) -> changes.sortedByDescending { it.at }.take(MAX_PER_DESIGN) }
+    fun merge(local: List<DesignChange>, remote: List<DesignChange>, deletedDesigns: Map<String, Long>): List<DesignChange> = (local + remote).distinctBy { it.id }
+        // Same rule as batches: dropped with a deleted design, unless written after it.
+        .filter { change -> (deletedDesigns[change.designId] ?: -1L) < change.at }
+        .groupBy { it.designId }
+        .flatMap { (_, changes) -> changes.sortedByDescending { it.at }.take(MAX_PER_DESIGN) }
 }

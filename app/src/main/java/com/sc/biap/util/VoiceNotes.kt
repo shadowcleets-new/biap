@@ -27,11 +27,9 @@ object VoiceNotes {
     private const val DIR = "voice_notes"
 
     /** Where a note lives. Internal storage, so it is private and goes with an uninstall. */
-    fun directory(context: Context): File =
-        File(context.filesDir, DIR).apply { mkdirs() }
+    fun directory(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
 
-    fun newFile(context: Context): File =
-        File(directory(context), "vn_${System.currentTimeMillis()}.m4a")
+    fun newFile(context: Context): File = File(directory(context), "vn_${System.currentTimeMillis()}.m4a")
 
     fun resolve(context: Context, path: String?): File? {
         if (path.isNullOrBlank()) return null
@@ -78,18 +76,16 @@ object VoiceNotes {
     }
 
     /** How long a note runs, in seconds, or 0 when it cannot be read. */
-    fun durationSeconds(context: Context, path: String?): Int =
-        durationSeconds(resolve(context, path))
+    fun durationSeconds(context: Context, path: String?): Int = durationSeconds(resolve(context, path))
 
     /** Delete a note's file. Failing to is not worth reporting - it is a cache miss at worst. */
     fun delete(context: Context, path: String?) {
         runCatching { resolve(context, path)?.delete() }
     }
 
-    private inline fun <T> MediaPlayer.use(block: (MediaPlayer) -> T): T =
-        try {
-            block(this)
-        } finally {
-            runCatching { release() }
-        }
+    private inline fun <T> MediaPlayer.use(block: (MediaPlayer) -> T): T = try {
+        block(this)
+    } finally {
+        runCatching { release() }
+    }
 }

@@ -12,13 +12,13 @@ val localProperties = Properties().apply {
 }
 
 plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.compose.compiler)
-  alias(libs.plugins.kotlin.serialization)
-  alias(libs.plugins.google.services)
-  alias(libs.plugins.ksp)
-  alias(libs.plugins.room)
-  alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -102,18 +102,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
-      compose = true
-      aidl = false
-      buildConfig = false
-      shaders = false
-      // Enabled for the debug-only App Check token resource; see the debug buildType.
-      resValues = true
+        compose = true
+        aidl = false
+        buildConfig = false
+        shaders = false
+        // Enabled for the debug-only App Check token resource; see the debug buildType.
+        resValues = true
     }
 
     packaging {
-      resources {
-        excludes += "/META-INF/{AL2.0,LGPL2.1}"
-      }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
     }
 }
 
@@ -128,100 +128,98 @@ room {
 }
 
 dependencies {
-  val composeBom = platform(libs.androidx.compose.bom)
-  implementation(composeBom)
-  androidTestImplementation(composeBom)
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
 
-  // Core Android dependencies
-  implementation(libs.androidx.core.ktx)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.activity.compose)
+    // Core Android dependencies
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
 
-  // Arch Components
-  implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // Arch Components
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-  // Compose
-  implementation(libs.androidx.compose.ui)
-  implementation(libs.androidx.compose.ui.tooling.preview)
-  implementation(libs.androidx.compose.material3)
-  // Tooling
-  debugImplementation(libs.androidx.compose.ui.tooling)
-  // Instrumented tests
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Compose
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    // Tooling
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    // Instrumented tests
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Local tests: jUnit, coroutines, Android runner
-  testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
+    // Local tests: jUnit, coroutines, Android runner
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 
-  // Instrumented tests: jUnit rules and runners
-  androidTestImplementation(libs.androidx.test.core)
-  androidTestImplementation(libs.androidx.test.ext.junit)
-  androidTestImplementation(libs.androidx.test.runner)
-  androidTestImplementation(libs.androidx.test.espresso.core)
+    // Instrumented tests: jUnit rules and runners
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.espresso.core)
 
-  // Navigation
-  implementation(libs.androidx.navigation3.ui)
-  implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-  implementation(libs.coil.compose)
-  implementation(libs.coil.network.okhttp)
-  implementation(libs.kotlinx.serialization.json)
-  implementation(libs.androidx.material.icons.extended)
-  implementation(libs.okhttp)
-  implementation(libs.play.services.auth)
-  implementation(libs.credentials)
-  implementation(libs.credentials.play.services.auth)
-  implementation(libs.googleid)
-  implementation(libs.zxing.core)
-  implementation(libs.image.cropper)
-  implementation(libs.androidx.glance.appwidget)
-  implementation(libs.androidx.compose.material3.adaptive.navigation3)
-  implementation(libs.androidx.glance.material3)
-  implementation(libs.play.services.code.scanner)
+    // Navigation
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.okhttp)
+    implementation(libs.play.services.auth)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.zxing.core)
+    implementation(libs.image.cropper)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.compose.material3.adaptive.navigation3)
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.play.services.code.scanner)
 
-  // Installs the shipped baseline profile at first run. Without it the profile is inert on
-  // anything below API 31 and unreliable above it - the file would ship and do nothing.
-  implementation(libs.androidx.profileinstaller)
-  baselineProfile(project(":baselineprofile"))
+    // Installs the shipped baseline profile at first run. Without it the profile is inert on
+    // anything below API 31 and unreliable above it - the file would ship and do nothing.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
-  // Room Database
-  implementation(libs.androidx.room.runtime)
-  implementation(libs.androidx.room.ktx)
-  ksp(libs.androidx.room.compiler)
-  androidTestImplementation(libs.androidx.room.testing)
+    // Room Database
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    androidTestImplementation(libs.androidx.room.testing)
 
-  // WorkManager & Security
-  implementation(libs.androidx.work.runtime.ktx)
-  implementation(libs.androidx.security.crypto)
-  // App lock: BiometricPrompt, plus process-wide lifecycle to know when the whole app
-  // (not just one screen) goes to the background.
-  // Encrypts the catalogue at rest. Without it the database is plain SQLite:
-  // designs, costs and margins readable by anyone with file access to the phone.
-  implementation(libs.sqlcipher)
-  implementation(libs.androidx.sqlite)
-  implementation(libs.androidx.biometric)
-  implementation(libs.androidx.lifecycle.process)
+    // WorkManager & Security
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.security.crypto)
+    // App lock: BiometricPrompt, plus process-wide lifecycle to know when the whole app
+    // (not just one screen) goes to the background.
+    // Encrypts the catalogue at rest. Without it the database is plain SQLite:
+    // designs, costs and margins readable by anyone with file access to the phone.
+    implementation(libs.sqlcipher)
+    implementation(libs.androidx.sqlite)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.lifecycle.process)
 
-  // DataStore
-  implementation(libs.androidx.datastore.preferences)
+    // DataStore
+    implementation(libs.androidx.datastore.preferences)
 
-  // Firebase
-  val firebaseBom = platform(libs.firebase.bom)
-  implementation(firebaseBom)
-  androidTestImplementation(firebaseBom)
-  implementation(libs.firebase.auth)
-  implementation(libs.firebase.firestore)
-  // Company photos (design photos, and karigar work photos and voice notes) live in Firebase
-  // Storage, readable by company members only - see storage.rules. They used to be in the
-  // owner's private Google Drive, which nobody else in the company could reach.
-  implementation(libs.firebase.storage)
-  // .await() on Play Services Tasks. Firebase pulls this in transitively, but relying on
-  // that means a Firebase bump could silently break the build - so declare it.
-  implementation(libs.kotlinx.coroutines.play.services)
-  implementation(libs.firebase.appcheck.playintegrity)
-  debugImplementation(libs.firebase.appcheck.debug)
+    // Firebase
+    val firebaseBom = platform(libs.firebase.bom)
+    implementation(firebaseBom)
+    androidTestImplementation(firebaseBom)
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    // Company photos (design photos, and karigar work photos and voice notes) live in Firebase
+    // Storage, readable by company members only - see storage.rules. They used to be in the
+    // owner's private Google Drive, which nobody else in the company could reach.
+    implementation(libs.firebase.storage)
+    // .await() on Play Services Tasks. Firebase pulls this in transitively, but relying on
+    // that means a Firebase bump could silently break the build - so declare it.
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
 }
-
-

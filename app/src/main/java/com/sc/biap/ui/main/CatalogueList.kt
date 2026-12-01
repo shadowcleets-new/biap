@@ -1,8 +1,24 @@
+/**
+ * @file CatalogueList.kt
+ * @description Everything around a catalogue row: the chrome, the list, and the empty states.
+ *
+ * [CatalogueRow] is the row itself and lives next door; this file is the frame it sits in -
+ * the title and its status line, the search field, the attention band, the filter chips, the
+ * scrolling list, and the three different kinds of nothing the screen can show.
+ *
+ * THE ONE SATURATED MOMENT:
+ *   Only the attention band uses a fully saturated role, and only when something is actually
+ *   wrong. When every size is stocked it drops to a tonal container and says so. That is the
+ *   whole discipline - if a red screen is normal, a red screen means nothing.
+ *
+ * FILLED, NEVER OUTLINED:
+ *   The chips and the search field are built by hand rather than taken from Material, because
+ *   the stock FilterChip and OutlinedTextField both draw borders. On a screen made entirely of
+ *   tonal containers a border reads as a different design language, and that single detail is
+ *   what made the first build of this screen look unlike the design it came from.
+ */
 package com.sc.biap.ui.main
 
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,7 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -31,10 +49,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Inventory
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Button
@@ -68,26 +87,6 @@ import com.sc.biap.ui.BiapMark
 import com.sc.biap.ui.DesignImageState
 import com.sc.biap.ui.rememberDesignImage
 
-/**
- * @file CatalogueList.kt
- * @description Everything around a catalogue row: the chrome, the list, and the empty states.
- *
- * [CatalogueRow] is the row itself and lives next door; this file is the frame it sits in -
- * the title and its status line, the search field, the attention band, the filter chips, the
- * scrolling list, and the three different kinds of nothing the screen can show.
- *
- * THE ONE SATURATED MOMENT:
- *   Only the attention band uses a fully saturated role, and only when something is actually
- *   wrong. When every size is stocked it drops to a tonal container and says so. That is the
- *   whole discipline - if a red screen is normal, a red screen means nothing.
- *
- * FILLED, NEVER OUTLINED:
- *   The chips and the search field are built by hand rather than taken from Material, because
- *   the stock FilterChip and OutlinedTextField both draw borders. On a screen made entirely of
- *   tonal containers a border reads as a different design language, and that single detail is
- *   what made the first build of this screen look unlike the design it came from.
- */
-
 private val BandRadius = 30.dp
 private val BadgeSize = 52.dp
 
@@ -113,32 +112,32 @@ fun CatalogueHeader(
     title: String,
     statusLine: String,
     modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLargeEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = (-1).sp,
+                letterSpacing = (-1).sp
             )
             Text(
                 text = statusLine,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.2.sp,
+                letterSpacing = 1.2.sp
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            content = actions,
+            content = actions
         )
     }
 }
@@ -148,7 +147,7 @@ fun CatalogueHeader(
 fun CircleAction(
     onClick: () -> Unit,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    content: @Composable () -> Unit,
+    content: @Composable () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -156,7 +155,7 @@ fun CircleAction(
             .clip(RoundedCornerShape(percent = 50))
             .background(container)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) { content() }
 }
 
@@ -173,7 +172,7 @@ fun CatalogueSearchField(
     /** When set, an empty field offers a QR scan in place of the clear button. */
     onScan: (() -> Unit)? = null,
     /** On the text field itself, e.g. to focus it from a Search shortcut. */
-    fieldModifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val hasText = state.text.isNotEmpty()
@@ -186,19 +185,19 @@ fun CatalogueSearchField(
             .background(scheme.surfaceContainerHigh)
             .padding(start = 20.dp, end = if (hasTrailing) 4.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             Icons.Default.Search,
             contentDescription = null,
-            tint = scheme.onSurfaceVariant,
+            tint = scheme.onSurfaceVariant
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (!hasText) {
                 Text(
                     "Name, fabric, colour, size",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant
                 )
             }
             BasicTextField(
@@ -206,7 +205,7 @@ fun CatalogueSearchField(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
                 cursorBrush = SolidColor(scheme.primary),
-                modifier = fieldModifier.fillMaxWidth(),
+                modifier = fieldModifier.fillMaxWidth()
             )
         }
         if (hasText) {
@@ -214,7 +213,7 @@ fun CatalogueSearchField(
                 Icon(
                     Icons.Default.Close,
                     contentDescription = "Clear search",
-                    tint = scheme.onSurfaceVariant,
+                    tint = scheme.onSurfaceVariant
                 )
             }
         }
@@ -223,7 +222,7 @@ fun CatalogueSearchField(
                 Icon(
                     Icons.Default.QrCodeScanner,
                     contentDescription = "Scan a label",
-                    tint = scheme.onSurfaceVariant,
+                    tint = scheme.onSurfaceVariant
                 )
             }
         }
@@ -237,7 +236,7 @@ fun CatalogueMatchCount(
     totalCount: Int,
     query: String,
     filters: CatalogueFilters,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
     val searching = query.isNotBlank()
@@ -246,10 +245,13 @@ fun CatalogueMatchCount(
     val label = when {
         searching && filters.isAny ->
             "$count ${if (count == 1) "match" else "matches"} found · filtered"
+
         searching ->
             "$count ${if (count == 1) "match" else "matches"} found"
+
         filters.showArchived ->
             "$count archived"
+
         else ->
             "Showing $count of $totalCount"
     }
@@ -258,7 +260,7 @@ fun CatalogueMatchCount(
         text = label,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 2.dp)
     )
 }
 
@@ -268,7 +270,7 @@ fun AttentionBand(
     summary: CatalogueSummary,
     isActive: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val clear = summary.isClear
@@ -284,19 +286,19 @@ fun AttentionBand(
             .then(if (clear) Modifier else Modifier.clickable(onClick = onClick))
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(BadgeSize)
                 .clip(MaterialShapes.Sunny.toShape())
                 .background(content.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (clear) "✓" else summary.designsNeedingAttention.toString(),
                 style = MaterialTheme.typography.titleLargeEmphasized,
-                color = content,
+                color = content
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -309,7 +311,7 @@ fun AttentionBand(
                         " attention"
                 },
                 style = MaterialTheme.typography.titleMediumEmphasized,
-                color = content,
+                color = content
             )
             Text(
                 // Reads in designs throughout, because the line above it counts designs.
@@ -325,7 +327,7 @@ fun AttentionBand(
                     }.joinToString(" · ")
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = content.copy(alpha = 0.85f),
+                color = content.copy(alpha = 0.85f)
             )
         }
     }
@@ -347,7 +349,7 @@ fun CatalogueFilterRow(
     onToggleAttention: () -> Unit,
     onToggleArchived: () -> Unit,
     onSelectCategory: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
     Row(
@@ -355,7 +357,7 @@ fun CatalogueFilterRow(
             .fillMaxWidth()
             .horizontalFadingEdges(scrollState)
             .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         CatalogueChip(
             label = "Needs attention",
@@ -364,20 +366,20 @@ fun CatalogueFilterRow(
             // State filters select in error; category filters in secondaryContainer. The
             // two kinds share a row, so the colour is what says which kind you just tapped.
             selectedContainer = MaterialTheme.colorScheme.error,
-            selectedContent = MaterialTheme.colorScheme.onError,
+            selectedContent = MaterialTheme.colorScheme.onError
         )
         categories.forEach { category ->
             CatalogueChip(
                 label = category,
                 selected = filters.category == category,
-                onClick = { onSelectCategory(category) },
+                onClick = { onSelectCategory(category) }
             )
         }
         if (archivedCount > 0) {
             CatalogueChip(
                 label = "Archived · $archivedCount",
                 selected = filters.showArchived,
-                onClick = onToggleArchived,
+                onClick = onToggleArchived
             )
         }
     }
@@ -400,7 +402,7 @@ private fun CatalogueChip(
     selected: Boolean,
     onClick: () -> Unit,
     selectedContainer: Color = MaterialTheme.colorScheme.secondaryContainer,
-    selectedContent: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    selectedContent: Color = MaterialTheme.colorScheme.onSecondaryContainer
 ) {
     val scheme = MaterialTheme.colorScheme
     val container = if (selected) selectedContainer else scheme.surfaceContainerHigh
@@ -413,13 +415,13 @@ private fun CatalogueChip(
             .background(container)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = content,
-            maxLines = 1,
+            maxLines = 1
         )
     }
 }
@@ -439,15 +441,18 @@ fun CatalogueList(
      */
     bottomClearance: Dp = 96.dp,
     listState: LazyListState = rememberLazyListState(),
-    header: @Composable () -> Unit = {},
+    header: @Composable () -> Unit = {}
 ) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomClearance,
+            start = 20.dp,
+            end = 20.dp,
+            top = 4.dp,
+            bottom = bottomClearance
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") { header() }
         // contentType tells LazyColumn every row is the same shape, so a row scrolling in
@@ -457,7 +462,7 @@ fun CatalogueList(
                 design = design,
                 onClick = { onOpenDesign(design) },
                 onSizeClick = { size -> onOpenSize(design, size) },
-                onSizeLongPress = { size -> onNudgeSize(design, size) },
+                onSizeLongPress = { size -> onNudgeSize(design, size) }
             ) { size -> DesignThumbnail(design, size) }
         }
     }
@@ -485,12 +490,12 @@ fun DesignThumbnail(design: Design, size: Dp) {
             model = imageState.model,
             contentDescription = design.name,
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Crop
         )
 
         DesignImageState.Loading -> CircularProgressIndicator(
             modifier = Modifier.size(size / 4),
-            strokeWidth = 2.dp,
+            strokeWidth = 2.dp
         )
 
         // A photo exists but this device could not fetch it. Deliberately distinct from
@@ -500,7 +505,7 @@ fun DesignThumbnail(design: Design, size: Dp) {
             Icons.Default.CloudOff,
             contentDescription = "Photo unavailable - open the design to retry",
             modifier = Modifier.size(size / 3),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         // Attached once, now on neither this phone nor Drive: needs re-adding, so say so.
@@ -508,14 +513,14 @@ fun DesignThumbnail(design: Design, size: Dp) {
             Icons.Default.BrokenImage,
             contentDescription = "Photo missing - add it again",
             modifier = Modifier.size(size / 3),
-            tint = MaterialTheme.colorScheme.error,
+            tint = MaterialTheme.colorScheme.error
         )
 
         DesignImageState.Absent -> Icon(
             Icons.Default.Inventory,
             contentDescription = "No photo",
             modifier = Modifier.size(size / 3),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -531,7 +536,7 @@ fun CatalogueEmptyState(
     onAddDesign: () -> Unit,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
-    onClearSearch: () -> Unit = {},
+    onClearSearch: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val searching = query.isNotBlank()
@@ -543,21 +548,21 @@ fun CatalogueEmptyState(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
                 .size(132.dp)
                 .clip(MaterialShapes.Cookie12Sided.toShape())
                 .background(scheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             if (searching) {
                 Icon(
                     Icons.Default.SearchOff,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
-                    tint = scheme.onSurfaceVariant,
+                    tint = scheme.onSurfaceVariant
                 )
             } else {
                 BiapMark(size = 56.dp, color = scheme.onSurfaceVariant, showNodes = false)
@@ -575,7 +580,7 @@ fun CatalogueEmptyState(
             },
             style = MaterialTheme.typography.headlineSmallEmphasized,
             color = scheme.onSurface,
-            letterSpacing = (-0.8).sp,
+            letterSpacing = (-0.8).sp
         )
 
         Spacer(Modifier.height(8.dp))
@@ -583,15 +588,19 @@ fun CatalogueEmptyState(
         Text(
             text = when {
                 searching -> "Nothing matches \"$query\". Try a name, category, size or karigar."
+
                 filters.showArchived -> "Designs you retire will be kept here."
+
                 filtered -> "No design fits the filters you have on."
-                else -> "The catalogue is empty. Add a design with its sizes, prices and " +
-                    "karigars to start tracking stock."
+
+                else ->
+                    "The catalogue is empty. Add a design with its sizes, prices and " +
+                        "karigars to start tracking stock."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(280.dp)
         )
 
         Spacer(Modifier.height(28.dp))
@@ -601,7 +610,7 @@ fun CatalogueEmptyState(
                 Button(
                     onClick = onClearSearch,
                     shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(percent = 50)),
-                    modifier = Modifier.height(56.dp),
+                    modifier = Modifier.height(56.dp)
                 ) { Text("Clear search") }
 
                 if (filtered) {
@@ -613,13 +622,13 @@ fun CatalogueEmptyState(
             filtered -> Button(
                 onClick = onClearFilters,
                 shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(percent = 50)),
-                modifier = Modifier.height(56.dp),
+                modifier = Modifier.height(56.dp)
             ) { Text("Clear filters") }
 
             else -> Button(
                 onClick = onAddDesign,
                 shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(percent = 50)),
-                modifier = Modifier.height(64.dp),
+                modifier = Modifier.height(64.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
@@ -640,7 +649,7 @@ fun StockNudgeDialog(
     size: String,
     stock: Int,
     onNudge: (delta: Int) -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -649,12 +658,12 @@ fun StockNudgeDialog(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 androidx.compose.material3.FilledTonalIconButton(
                     onClick = { onNudge(-1) },
                     enabled = stock > 0,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(56.dp)
                 ) { Icon(Icons.Default.Remove, contentDescription = "One less") }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stock.toString(), style = MaterialTheme.typography.displaySmall)
@@ -662,10 +671,10 @@ fun StockNudgeDialog(
                 }
                 androidx.compose.material3.FilledTonalIconButton(
                     onClick = { onNudge(+1) },
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(56.dp)
                 ) { Icon(Icons.Default.Add, contentDescription = "One more") }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

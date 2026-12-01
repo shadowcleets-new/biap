@@ -1,3 +1,24 @@
+/**
+ * @file AuthChoiceScreen.kt
+ * @description The way in — three routes, deliberately unequal.
+ *
+ * Redesigned from the Material 3 Expressive spec produced in Lovable.
+ *
+ * WHAT MAKES IT EXPRESSIVE, RATHER THAN JUST ROUNDER:
+ *   The previous version was three identical full-width buttons stacked in a column. Three
+ *   equal options give a person no help at all - they have to read every one before
+ *   choosing. Expressive says a screen should have ONE saturated moment surrounded by
+ *   tonal siblings, so email gets a filled primary panel and the other two share a bento
+ *   pair in container tones. The hierarchy does the deciding.
+ *
+ *   Colour comes entirely from Material roles, never fixed values, because the palette is
+ *   generated from the device wallpaper at runtime and any hex written here would be wrong
+ *   on every phone but one.
+ *
+ *   Shapes come from MaterialShapes rather than rounded rectangles - Sunny behind the
+ *   mark, Flower behind the phone glyph. That shape vocabulary is a large part of what
+ *   makes the language recognisable.
+ */
 package com.sc.biap.ui.auth
 
 import androidx.compose.foundation.background
@@ -7,7 +28,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,28 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sc.biap.ui.BiapMark
 
-/**
- * @file AuthChoiceScreen.kt
- * @description The way in — three routes, deliberately unequal.
- *
- * Redesigned from the Material 3 Expressive spec produced in Lovable.
- *
- * WHAT MAKES IT EXPRESSIVE, RATHER THAN JUST ROUNDER:
- *   The previous version was three identical full-width buttons stacked in a column. Three
- *   equal options give a person no help at all - they have to read every one before
- *   choosing. Expressive says a screen should have ONE saturated moment surrounded by
- *   tonal siblings, so email gets a filled primary panel and the other two share a bento
- *   pair in container tones. The hierarchy does the deciding.
- *
- *   Colour comes entirely from Material roles, never fixed values, because the palette is
- *   generated from the device wallpaper at runtime and any hex written here would be wrong
- *   on every phone but one.
- *
- *   Shapes come from MaterialShapes rather than rounded rectangles - Sunny behind the
- *   mark, Flower behind the phone glyph. That shape vocabulary is a large part of what
- *   makes the language recognisable.
- */
-
 // Spec geometry from the design. Intrinsic sizes, so they stay literal rather than being
 // forced onto the spacing scale.
 private val IdentityBadge = 88.dp
@@ -74,7 +72,7 @@ fun AuthChoiceScreen(
     onGoogleSelected: () -> Unit,
     modifier: Modifier = Modifier,
     /** Email and password exist only for the test emulator; real people never see them. */
-    showEmail: Boolean = false,
+    showEmail: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -86,12 +84,12 @@ fun AuthChoiceScreen(
                     .size(IdentityBadge)
                     .clip(MaterialShapes.Sunny.toShape())
                     .background(scheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) {
                 BiapMark(
                     size = MarkInBadge,
                     color = scheme.onPrimaryContainer,
-                    showNodes = false,
+                    showNodes = false
                 )
             }
 
@@ -102,12 +100,12 @@ fun AuthChoiceScreen(
                     text = "BIAP",
                     style = MaterialTheme.typography.displaySmallEmphasized,
                     color = scheme.onSurface,
-                    letterSpacing = (-1.5).sp,
+                    letterSpacing = (-1.5).sp
                 )
                 Text(
                     text = "Atelier operations",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant
                 )
             }
         }
@@ -117,7 +115,7 @@ fun AuthChoiceScreen(
         Text(
             text = "Sign in to\nthe workshop.",
             style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = scheme.onSurface,
+            color = scheme.onSurface
         )
 
         Spacer(Modifier.height(28.dp))
@@ -132,19 +130,19 @@ fun AuthChoiceScreen(
                 .clickable(onClick = onGoogleSelected)
                 .padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "RECOMMENDED",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onPrimary.copy(alpha = 0.8f),
-                    letterSpacing = 1.6.sp,
+                    letterSpacing = 1.6.sp
                 )
                 Text(
                     text = "Continue with Google",
                     style = MaterialTheme.typography.headlineSmallEmphasized,
-                    color = scheme.onPrimary,
+                    color = scheme.onPrimary
                 )
             }
             Box(
@@ -152,12 +150,12 @@ fun AuthChoiceScreen(
                     .size(HeroChevron)
                     .clip(CircleShape)
                     .background(scheme.onPrimary.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = scheme.onPrimary,
+                    tint = scheme.onPrimary
                 )
             }
         }
@@ -173,13 +171,13 @@ fun AuthChoiceScreen(
             glyphBackground = scheme.surfaceContainerLowest,
             glyphShape = MaterialShapes.Flower.toShape(),
             onClick = onPhoneSelected,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Icon(
                 Icons.Default.Phone,
                 contentDescription = null,
                 tint = scheme.onTertiaryContainer,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(24.dp)
             )
         }
 
@@ -187,7 +185,7 @@ fun AuthChoiceScreen(
         Text(
             text = "Use the Google account or phone number your invite was sent to. There is no password to remember.",
             style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
         if (showEmail) {
             androidx.compose.material3.TextButton(onClick = onEmailSelected) {
@@ -208,7 +206,7 @@ private fun ChoiceTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     glyphShape: androidx.compose.ui.graphics.Shape = CircleShape,
-    glyph: @Composable () -> Unit,
+    glyph: @Composable () -> Unit
 ) {
     Column(
         modifier = modifier
@@ -217,27 +215,27 @@ private fun ChoiceTile(
             .background(container)
             .clickable(onClick = onClick)
             .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
                 .size(TileGlyph)
                 .clip(glyphShape)
                 .background(glyphBackground),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) { glyph() }
 
         Column {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLargeEmphasized,
-                color = onContainer,
+                color = onContainer
             )
             Text(
                 text = supporting,
                 style = MaterialTheme.typography.bodySmall,
                 color = onContainer.copy(alpha = 0.8f),
-                textAlign = TextAlign.Start,
+                textAlign = TextAlign.Start
             )
         }
     }
@@ -255,6 +253,6 @@ private fun GoogleGlyph() {
     Text(
         text = "G",
         style = MaterialTheme.typography.titleLargeEmphasized,
-        color = Color(0xFF4285F4),
+        color = Color(0xFF4285F4)
     )
 }

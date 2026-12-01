@@ -49,13 +49,17 @@ fun CompanyGate(content: @Composable () -> Unit) {
     when (val s = state) {
         is MemberState.Member -> if (s.isActive) {
             androidx.compose.runtime.CompositionLocalProvider(com.sc.biap.ui.LocalRole provides s.role) { content() }
-        } else AccessPaused(s.status)
+        } else {
+            AccessPaused(s.status)
+        }
+
         is MemberState.Outsider -> when {
             s.companyExists == false -> SetUpCompany()
             s.invite != null -> JoinInvite(s.invite)
             s.companyExists == true -> AskForInvite()
             else -> CannotCheck()
         }
+
         MemberState.Unknown -> Checking()
     }
 }
@@ -87,13 +91,13 @@ private fun SetUpCompany() {
                     error = Membership.claimCompany(context, name.text.toString()).orEmpty()
                     busy = false
                 }
-            },
+            }
         )
     }) {
         Spacer(Modifier.height(28.dp))
         AuthTitle(
             title = "Set up your company",
-            supporting = "You are the first person here, so you become its Owner. Everyone else joins by your invitation.",
+            supporting = "You are the first person here, so you become its Owner. Everyone else joins by your invitation."
         )
         Spacer(Modifier.height(28.dp))
         AuthField(state = name, label = "Business name")
@@ -101,9 +105,12 @@ private fun SetUpCompany() {
         AuthInfoCard(
             title = "Your catalogue comes with you",
             body = "Every design, order, batch, karigar and photo on this phone becomes the company's, shared with the people you invite.",
-            highlighted = true,
+            highlighted = true
         )
-        if (error.isNotEmpty()) { Spacer(Modifier.height(12.dp)); AuthErrorLine(error) }
+        if (error.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            AuthErrorLine(error)
+        }
     }
 }
 
@@ -124,7 +131,7 @@ private fun JoinInvite(invite: com.sc.biap.data.company.Invite) {
                     error = Membership.acceptInvite(invite).orEmpty()
                     busy = false
                 }
-            },
+            }
         )
         SignOutLink()
     }) {
@@ -132,11 +139,14 @@ private fun JoinInvite(invite: com.sc.biap.data.company.Invite) {
         AuthTitle(
             title = "You're invited",
             supporting = (if (invite.invitedByName.isNotBlank()) "${invite.invitedByName} invited you" else "You've been invited") +
-                " to join as ${invite.role.label}.",
+                " to join as ${invite.role.label}."
         )
         Spacer(Modifier.height(20.dp))
         AuthInfoCard(title = invite.role.label, body = invite.role.description)
-        if (error.isNotEmpty()) { Spacer(Modifier.height(12.dp)); AuthErrorLine(error) }
+        if (error.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            AuthErrorLine(error)
+        }
     }
 }
 
@@ -145,8 +155,11 @@ private fun AskForInvite() {
     val who = FirebaseAuth.getInstance().currentUser.let { it?.phoneNumber ?: it?.email }.orEmpty()
     AuthScaffold(actions = {
         AuthPrimaryAction(
-            label = "Check again", loadingLabel = "Checking...", isLoading = false, enabled = true,
-            onClick = { Membership.refreshOutsider() },
+            label = "Check again",
+            loadingLabel = "Checking...",
+            isLoading = false,
+            enabled = true,
+            onClick = { Membership.refreshOutsider() }
         )
         SignOutLink()
     }) {
@@ -154,7 +167,7 @@ private fun AskForInvite() {
         AuthTitle(
             title = "Ask for an invite",
             supporting = "BIAP is invitation only. Ask your Owner or Admin to invite " +
-                (if (who.isNotBlank()) who else "this account") + ", then tap Check again.",
+                (if (who.isNotBlank()) who else "this account") + ", then tap Check again."
         )
     }
 }
@@ -165,8 +178,11 @@ private fun AccessPaused(status: String) {
         Spacer(Modifier.height(28.dp))
         AuthTitle(
             title = if (status == "suspended") "Your access is paused" else "You no longer have access",
-            supporting = if (status == "suspended") "Your Owner or Admin has paused your access. Ask them if you think this is a mistake."
-                else "This account has been removed from the company.",
+            supporting = if (status == "suspended") {
+                "Your Owner or Admin has paused your access. Ask them if you think this is a mistake."
+            } else {
+                "This account has been removed from the company."
+            }
         )
     }
 }
@@ -175,8 +191,11 @@ private fun AccessPaused(status: String) {
 private fun CannotCheck() {
     AuthScaffold(actions = {
         AuthPrimaryAction(
-            label = "Try again", loadingLabel = "Checking...", isLoading = false, enabled = true,
-            onClick = { Membership.refreshOutsider() },
+            label = "Try again",
+            loadingLabel = "Checking...",
+            isLoading = false,
+            enabled = true,
+            onClick = { Membership.refreshOutsider() }
         )
         SignOutLink()
     }) {
@@ -190,12 +209,12 @@ private fun SignOutLink() {
     val context = LocalContext.current
     TextButton(
         onClick = { DefaultDataRepository.getInstance(context).signOut {} },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             "Sign out",
             style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
     }
 }

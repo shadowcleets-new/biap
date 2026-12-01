@@ -43,3 +43,6 @@ firestore-tests/node_modules/
 docs/feature-map/graph.html
 docs/feature-map/explorer.html
 tools/__pycache__/
+
+# Native library the SQLite test driver unpacks during unit tests
+sqlitejdbc.dll

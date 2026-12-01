@@ -1,3 +1,13 @@
+/**
+ * @file DesignDao.kt
+ * @description Every database read and transactional write: designs, stock, batches, orders, karigars, work, history.
+ *
+ * [TABLE OF CONTENTS]
+ * Batches - the ledger beside the stock column
+ * Design history
+ * Business Hub - karigars and the activities they do
+ * Job work (v10): goods out with karigars
+ */
 package com.sc.biap.data.room
 
 import androidx.room.Dao
@@ -6,15 +16,12 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.sc.biap.data.BusinessIntelligenceData
-import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.OrderLine
-import com.sc.biap.data.Batch
 import com.sc.biap.data.allocateOldestFirst
 import com.sc.biap.data.nextBatchNumber
 import com.sc.biap.data.returnNewestFirst
 import com.sc.biap.data.stockDeltas
-import com.sc.biap.data.SizeInventory
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -196,7 +203,7 @@ interface DesignDao {
         field: String,
         fromValues: Set<String>,
         toValue: String,
-        now: Long,
+        now: Long
     ): Int {
         val target = toValue.trim()
         if (field.isBlank() || target.isEmpty() || fromValues.isEmpty()) return 0
@@ -329,8 +336,7 @@ interface DesignDao {
     }
 
     /** Suggests the next number for a size, so the UI and the DAO agree on one rule. */
-    suspend fun suggestBatchNumber(designId: String, size: String): Int =
-        nextBatchNumber(batchesFor(designId, size).map { it.toDomain() })
+    suspend fun suggestBatchNumber(designId: String, size: String): Int = nextBatchNumber(batchesFor(designId, size).map { it.toDomain() })
 
     /**
      * Reset one size to zero, keeping everything else about it.
@@ -765,5 +771,4 @@ interface DesignDao {
     @Query("SELECT * FROM job_work WHERE lotId = :lotId")
     suspend fun jobWorkForLot(lotId: String): List<JobWorkEntity>
     // #endregion
-
 }

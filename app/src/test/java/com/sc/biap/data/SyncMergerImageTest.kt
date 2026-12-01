@@ -17,14 +17,14 @@ class SyncMergerImageTest {
         name: String = "Anarkali",
         updatedAt: Long,
         imageRef: String?,
-        imageUpdatedAt: Long,
+        imageUpdatedAt: Long
     ) = Design(
         id = id,
         name = name,
         category = "Kurti",
         updatedAt = updatedAt,
         imageRef = imageRef,
-        imageUpdatedAt = imageUpdatedAt,
+        imageUpdatedAt = imageUpdatedAt
     )
 
     private fun bi(vararg designs: Design) = BusinessIntelligenceData(designs = designs.toList())

@@ -1,3 +1,7 @@
+/**
+ * @file AccessManagementViewModel.kt
+ * @description Lists the organisation and assigns levels, within what the actor may do.
+ */
 package com.sc.biap.ui.profile
 
 import androidx.lifecycle.ViewModel
@@ -12,10 +16,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * @file AccessManagementViewModel.kt
- * @description Lists the organisation and assigns levels, within what the actor may do.
- */
 data class AccessManagementUiState(
     val myLevel: AccessLevel = AccessLevel.DEFAULT,
     val members: List<OrgMember> = emptyList(),
@@ -34,7 +34,7 @@ data class AccessManagementUiState(
      */
     val smsToSend: PendingSms? = null,
     val error: String? = null,
-    val lastChange: String? = null,
+    val lastChange: String? = null
 )
 
 /** An invite ready to send: by SMS to a number, or shared (WhatsApp, email) for a Google account. */
@@ -101,7 +101,7 @@ class AccessManagementViewModel : ViewModel() {
                 it.copy(
                     members = members,
                     pendingUid = null,
-                    lastChange = "${member.displayName} is now ${newLevel.label}.",
+                    lastChange = "${member.displayName} is now ${newLevel.label}."
                 )
             }
         }
@@ -140,7 +140,7 @@ class AccessManagementViewModel : ViewModel() {
                     invites = invites,
                     isInviting = false,
                     smsToSend = PendingSms(stored.contact, InviteStore.messageFor(stored), stored.isEmail),
-                    lastChange = "Invited ${stored.contact} as ${level.label}.",
+                    lastChange = "Invited ${stored.contact} as ${level.label}."
                 )
             }
         }
@@ -157,19 +157,22 @@ class AccessManagementViewModel : ViewModel() {
                     members = members,
                     pendingUid = null,
                     error = error,
-                    lastChange = if (error == null) "${member.displayName} " + when (status) {
-                        "suspended" -> "is paused."
-                        "removed" -> "has been removed."
-                        else -> "has access again."
-                    } else null,
+                    lastChange = if (error == null) {
+                        "${member.displayName} " + when (status) {
+                            "suspended" -> "is paused."
+                            "removed" -> "has been removed."
+                            else -> "has access again."
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         }
     }
 
     /** May this actor change [member] at all (status, re-invite)? */
-    fun canManage(member: OrgMember): Boolean =
-        !member.isSelf && _uiState.value.myLevel.canAssign(member.level, member.level)
+    fun canManage(member: OrgMember): Boolean = !member.isSelf && _uiState.value.myLevel.canAssign(member.level, member.level)
 
     fun revokeInvite(invite: InviteStore.Invite) {
         viewModelScope.launch {
@@ -181,7 +184,7 @@ class AccessManagementViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     invites = it.invites.filterNot { existing -> existing.key == invite.key },
-                    lastChange = "Invite for ${invite.contact} withdrawn.",
+                    lastChange = "Invite for ${invite.contact} withdrawn."
                 )
             }
         }
@@ -196,9 +199,11 @@ class AccessManagementViewModel : ViewModel() {
     fun clearMessages() {
         val changed = _uiState.value.lastChange != null
         _uiState.update { it.copy(error = null, lastChange = null) }
-        if (changed && _uiState.value.myLevel.canManageAccess) viewModelScope.launch {
-            val activity = com.sc.biap.data.company.Audit.recent()
-            _uiState.update { it.copy(activity = activity) }
+        if (changed && _uiState.value.myLevel.canManageAccess) {
+            viewModelScope.launch {
+                val activity = com.sc.biap.data.company.Audit.recent()
+                _uiState.update { it.copy(activity = activity) }
+            }
         }
     }
 }

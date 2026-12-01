@@ -28,13 +28,12 @@ object BackupFile {
         val version: Int,
         val createdAt: Long,
         val wrappedKey: String,
-        val data: String,
+        val data: String
     )
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun fileName(now: java.util.Date = java.util.Date()): String =
-        "biap-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(now) + ".biap"
+    fun fileName(now: java.util.Date = java.util.Date()): String = "biap-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(now) + ".biap"
 
     /** The file's contents. */
     fun seal(payloadJson: String, passphrase: CharArray, now: Long = System.currentTimeMillis()): String {
@@ -46,7 +45,7 @@ object BackupFile {
                 version = 1,
                 createdAt = now,
                 wrappedKey = SyncPassphrase.wrap(key, passphrase),
-                data = EncryptionUtils.encryptWithKey(payloadJson, key),
+                data = EncryptionUtils.encryptWithKey(payloadJson, key)
             )
         )
     }

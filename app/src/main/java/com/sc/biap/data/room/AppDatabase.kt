@@ -1,3 +1,7 @@
+/**
+ * @file AppDatabase.kt
+ * @description The encrypted Room database and every schema migration from v3 to the current version.
+ */
 package com.sc.biap.data.room
 
 import androidx.room.Database
@@ -184,6 +188,7 @@ abstract class AppDatabase : RoomDatabase() {
          * building, and inventing consignments to explain stock that moved for other reasons
          * would put fiction in a ledger whose whole value is being believed.
          */
+
 /**
          * v11: job work grows from one kind to four.
          *

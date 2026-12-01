@@ -1,10 +1,3 @@
-package com.sc.biap.data
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
 /**
  * @file OrderMergeTest.kt
  * @description The two things about orders that are expensive to get wrong.
@@ -13,13 +6,20 @@ import org.junit.Test
  * order that reappears after being cancelled is not just a stale row - it is stock counted
  * twice, and nothing on screen would say so.
  */
+package com.sc.biap.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
 class OrderMergeTest {
 
     private fun order(id: String, at: Long, qty: Int = 1) = Order(
         id = id,
         createdAt = at,
         lines = listOf(OrderLine("design-1", "L", qty, unitPrice = 115_000L)),
-        updatedAt = at,
+        updatedAt = at
     )
 
     @Test
@@ -62,10 +62,10 @@ class OrderMergeTest {
         val design = Design(id = "d", name = "Green Gola", category = "Anarkali", updatedAt = 500L)
         val local = BusinessIntelligenceData(
             designs = listOf(design),
-            orders = listOf(order("a", 100)),
+            orders = listOf(order("a", 100))
         )
         val remote = BusinessIntelligenceData(
-            designs = listOf(design.copy(name = "Green Gola v2", updatedAt = 900L)),
+            designs = listOf(design.copy(name = "Green Gola v2", updatedAt = 900L))
         )
 
         val merged = SyncMerger.merge(local, remote)
@@ -81,8 +81,8 @@ class OrderMergeTest {
             createdAt = 1L,
             lines = listOf(
                 OrderLine("d1", "L", quantity = 2, unitPrice = 115_000L),
-                OrderLine("d2", "XL", quantity = 1, unitPrice = 90_000L),
-            ),
+                OrderLine("d2", "XL", quantity = 1, unitPrice = 90_000L)
+            )
         )
         assertEquals(320_000L, priced.total)
         assertEquals(3, priced.pieces)

@@ -19,14 +19,14 @@ class SyncMergerArchiveTest {
         id: String = "d1",
         updatedAt: Long,
         archivedAt: Long = 0L,
-        archiveUpdatedAt: Long = 0L,
+        archiveUpdatedAt: Long = 0L
     ) = Design(
         id = id,
         name = "Green Panel",
         category = "Salwar Kameez",
         updatedAt = updatedAt,
         archivedAt = archivedAt,
-        archiveUpdatedAt = archiveUpdatedAt,
+        archiveUpdatedAt = archiveUpdatedAt
     )
 
     private fun bi(vararg designs: Design) = BusinessIntelligenceData(designs = designs.toList())
@@ -74,7 +74,7 @@ class SyncMergerArchiveTest {
         // Deletion still wins over everything: the tombstone is newer than the record.
         val remote = BusinessIntelligenceData(
             designs = listOf(design(updatedAt = 100, archivedAt = 300, archiveUpdatedAt = 300)),
-            deletedDesigns = mapOf("d1" to 400L),
+            deletedDesigns = mapOf("d1" to 400L)
         )
         val merged = SyncMerger.merge(bi(), remote)
 

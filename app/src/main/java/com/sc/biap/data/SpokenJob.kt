@@ -1,7 +1,3 @@
-package com.sc.biap.data
-
-import java.text.Normalizer
-
 /**
  * @file VoiceCommand.kt
  * @description Understanding a spoken sentence well enough to fill in a send-out form.
@@ -22,6 +18,9 @@ import java.text.Normalizer
  * 2. NUMBER WORDS
  * 3. PARSING
  */
+package com.sc.biap.data
+
+import java.text.Normalizer
 
 // #region 1. Types
 
@@ -33,7 +32,7 @@ import java.text.Normalizer
 data class SpokenJob(
     val karigar: String? = null,
     val activity: String? = null,
-    val quantity: Int? = null,
+    val quantity: Int? = null
 ) {
     val isEmpty: Boolean get() = karigar == null && activity == null && quantity == null
 }
@@ -141,7 +140,7 @@ private const val MAX_QUANTITY = 100_000
 fun parseSpokenJob(
     spoken: String,
     karigars: List<String>,
-    activities: List<String>,
+    activities: List<String>
 ): SpokenJob {
     val said = matchKey(spoken)
     if (said.isEmpty()) return SpokenJob()
@@ -168,13 +167,12 @@ fun parseSpokenJob(
  * Split spoken text into lowercase NFC-normalized words while preserving Unicode combining
  * marks (`\p{M}`) so Devanagari and Gujarati matras (e.g. "डेढ़", "ढाई", "પોણા") stay intact.
  */
-private fun voiceWords(spoken: String): List<String> =
-    Normalizer.normalize(spoken, Normalizer.Form.NFC)
-        .trim()
-        .lowercase()
-        .replace(Regex("""(?<=\d),(?=\d)"""), "")
-        .split(Regex("""[^\p{L}\p{M}\p{N}]+"""))
-        .filter { it.isNotEmpty() }
+private fun voiceWords(spoken: String): List<String> = Normalizer.normalize(spoken, Normalizer.Form.NFC)
+    .trim()
+    .lowercase()
+    .replace(Regex("""(?<=\d),(?=\d)"""), "")
+    .split(Regex("""[^\p{L}\p{M}\p{N}]+"""))
+    .filter { it.isNotEmpty() }
 
 /** Read the quantity in a sentence: compounds first, then standalone digits, then single words. */
 private fun readQuantity(spoken: String): Int? {
@@ -201,13 +199,17 @@ private fun readQuantity(spoken: String): Int? {
     }
 
     words.indices.firstNotNullOfOrNull { idx ->
-        if (suppressed[idx]) null
-        else words[idx].toIntOrNull()?.takeIf { it in 1..MAX_QUANTITY }
+        if (suppressed[idx]) {
+            null
+        } else {
+            words[idx].toIntOrNull()?.takeIf { it in 1..MAX_QUANTITY }
+        }
     }?.let { return it }
 
     return words.indices.firstNotNullOfOrNull { idx ->
-        if (suppressed[idx]) null
-        else {
+        if (suppressed[idx]) {
+            null
+        } else {
             val word = words[idx]
             if (word in NOT_A_QUANTITY) null else WORD_NUMBERS[word] ?: SCALES[word]
         }
@@ -310,7 +312,7 @@ private fun parseScaleFrom(
     words: List<String>,
     count: Int,
     scaleIdx: Int,
-    startIdx: Int,
+    startIdx: Int
 ): Pair<Int?, Int> {
     val scale = SCALES.getValue(words[scaleIdx])
     if (scale == 12) {

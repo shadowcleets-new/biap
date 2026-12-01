@@ -13,7 +13,7 @@ class DesignVariantTest {
             sizeInventories = listOf(SizeInventory("L", 8, 115000), SizeInventory("XL", 6, 117500)),
             customFields = mapOf("Top - Fabric" to "Rayon"),
             karigars = listOf("Deen Mohd."),
-            archivedAt = 5L,
+            archivedAt = 5L
         )
         val copy = original.asVariant("b", now = 10L)
 

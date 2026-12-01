@@ -1,23 +1,3 @@
-package com.sc.biap.ui.main
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import com.sc.biap.security.SyncPassphrase
-import com.sc.biap.theme.AtelierShapes
-import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.titleLargeStrong
-
 /**
  * @file SyncPassphraseDialog.kt
  * @description Asks for the passphrase that unwraps the sync key.
@@ -26,11 +6,31 @@ import com.sc.biap.theme.titleLargeStrong
  * choosing a passphrase for the first time carries a warning that losing it is permanent,
  * while entering an existing one does not need to be lectured at.
  */
+package com.sc.biap.ui.main
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.sc.biap.security.SyncPassphrase
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.theme.titleLargeStrong
+
 @Composable
 fun SyncPassphraseDialog(
     isNewPassphrase: Boolean,
     onConfirm: (CharArray) -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val passphraseField = rememberTextFieldState()
     val confirmationField = rememberTextFieldState()
@@ -70,7 +70,9 @@ fun SyncPassphraseDialog(
                     isError = passphrase.isNotEmpty() && tooShort,
                     supportingText = if (passphrase.isNotEmpty() && tooShort) {
                         { Text("At least ${SyncPassphrase.MIN_LENGTH} characters") }
-                    } else null,
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -83,7 +85,9 @@ fun SyncPassphraseDialog(
                         isError = mismatch,
                         supportingText = if (mismatch) {
                             { Text("The two do not match") }
-                        } else null,
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
 

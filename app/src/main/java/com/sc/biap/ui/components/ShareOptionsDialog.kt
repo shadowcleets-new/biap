@@ -38,7 +38,10 @@ class ShareOptionsState internal constructor(private val prefs: SharedPreference
 
     /** Saves the choice for next time and returns it. */
     fun commit(): ShareOptions {
-        prefs.edit { putBoolean("prices", prices); putBoolean("stock", stockCounts) }
+        prefs.edit {
+            putBoolean("prices", prices)
+            putBoolean("stock", stockCounts)
+        }
         return ShareOptions(prices = prices, stockCounts = stockCounts)
     }
 }
@@ -62,7 +65,7 @@ fun ShareOptionSwitches(state: ShareOptionsState) {
 fun ShareOptionsDialog(
     title: String,
     onShare: (ShareOptions) -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val options = rememberShareOptionsState()
     AlertDialog(
@@ -74,7 +77,7 @@ fun ShareOptionsDialog(
         },
         dismissButton = {
             TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text("Cancel") }
-        },
+        }
     )
 }
 
@@ -85,7 +88,7 @@ private fun OptionRow(label: String, help: String, checked: Boolean, onChange: (
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

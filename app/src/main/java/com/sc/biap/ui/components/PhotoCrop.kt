@@ -39,8 +39,8 @@ fun rememberPhotoCropper(onCropped: (Uri) -> Unit): (Uri) -> Unit {
                     outputCompressFormat = Bitmap.CompressFormat.JPEG,
                     outputCompressQuality = 100,
                     imageSourceIncludeCamera = false,
-                    imageSourceIncludeGallery = false,
-                ),
+                    imageSourceIncludeGallery = false
+                )
             )
         )
     }

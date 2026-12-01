@@ -1,3 +1,7 @@
+/**
+ * @file MigrationChainTest.kt
+ * @description The oldest database still in the field (v3) upgraded through every migration to v12, on a real SQLCipher database,...
+ */
 package com.sc.biap.data.room
 
 import androidx.room.testing.MigrationTestHelper
@@ -22,17 +26,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MigrationChainTest {
 
-    init { System.loadLibrary("sqlcipher") }
+    init {
+        System.loadLibrary("sqlcipher")
+    }
 
     private val dbName = "migration-chain"
-    private fun key() = "chain-test-key".toByteArray()   // fresh each time: SQLCipher zeroes it
+    private fun key() = "chain-test-key".toByteArray() // fresh each time: SQLCipher zeroes it
 
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
         AppDatabase::class.java,
         emptyList(),
-        SupportOpenHelperFactory(key()),
+        SupportOpenHelperFactory(key())
     )
 
     private val v3 = listOf(
@@ -45,7 +51,7 @@ class MigrationChainTest {
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_size_inventories_designId_size` ON `size_inventories` (`designId`, `size`)",
         "CREATE TABLE IF NOT EXISTS `global_custom_fields` (`field` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`field`))",
         "CREATE TABLE IF NOT EXISTS `deleted_designs` (`designId` TEXT NOT NULL, `deletedAt` INTEGER NOT NULL, PRIMARY KEY(`designId`))",
-        "CREATE TABLE IF NOT EXISTS `deleted_custom_fields` (`field` TEXT NOT NULL, `deletedAt` INTEGER NOT NULL, PRIMARY KEY(`field`))",
+        "CREATE TABLE IF NOT EXISTS `deleted_custom_fields` (`field` TEXT NOT NULL, `deletedAt` INTEGER NOT NULL, PRIMARY KEY(`field`))"
     )
 
     @Test fun v3UpgradesToV12AndKeepsEverything() {
@@ -75,19 +81,25 @@ class MigrationChainTest {
                 assertEquals("Liril Yellow", c.getString(0))
                 assertEquals("/photos/a.jpg", c.getString(1))
                 assertEquals("{\"Top - Fabric\":\"Rayon\"}", c.getString(2))
-                assertEquals(0L, c.getLong(3))       // added in v4, defaulted
-                assertEquals(0L, c.getLong(4))       // added in v6: not archived
-                assertEquals("[]", c.getString(5))   // added in v8: no extra photos
+                assertEquals(0L, c.getLong(3)) // added in v4, defaulted
+                assertEquals(0L, c.getLong(4)) // added in v6: not archived
+                assertEquals("[]", c.getString(5)) // added in v8: no extra photos
             }
             db.query("SELECT stock, price FROM size_inventories WHERE designId = 'd1' AND size = 'L'").use { c ->
                 c.moveToFirst()
                 assertEquals(8, c.getInt(0))
                 assertEquals(115000L, c.getLong(1))
             }
-            db.query("SELECT COUNT(*) FROM global_custom_fields").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM global_custom_fields").use { c ->
+                c.moveToFirst()
+                assertEquals(1, c.getInt(0))
+            }
             // Tables added along the way exist and are empty.
             listOf("user_profile", "orders", "batches", "karigars", "job_work", "design_history").forEach { table ->
-                db.query("SELECT COUNT(*) FROM $table").use { c -> c.moveToFirst(); assertEquals(table, 0, c.getInt(0)) }
+                db.query("SELECT COUNT(*) FROM $table").use { c ->
+                    c.moveToFirst()
+                    assertEquals(table, 0, c.getInt(0))
+                }
             }
         }
     }

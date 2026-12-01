@@ -1,59 +1,3 @@
-package com.sc.biap.ui.design
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.minimumInteractiveComponentSize
-import com.sc.biap.data.GarmentPiece
-import com.sc.biap.data.GarmentPieces
-import com.sc.biap.theme.AtelierSpacing
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.style.TextOverflow
-
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
 /**
  * @file AddPieces.kt
  * @description The capture form's furniture: numbered sections, filled wells, tonal pills.
@@ -78,6 +22,60 @@ import androidx.compose.ui.unit.sp
  *   slot" or "out of stock". Using it for an ordinary text field would spend the one
  *   signal the catalogue relies on.
  */
+package com.sc.biap.ui.design
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sc.biap.data.GarmentPiece
+import com.sc.biap.data.GarmentPieces
+import com.sc.biap.theme.AtelierSpacing
 
 // #region 1. Local constants & config
 
@@ -103,7 +101,7 @@ fun StepRail(filled: Int, total: Int = 5, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(total) { index ->
             val done = index < filled
@@ -112,7 +110,7 @@ fun StepRail(filled: Int, total: Int = 5, modifier: Modifier = Modifier) {
                     .width(if (index == filled - 1) 22.dp else 10.dp)
                     .height(RailBar)
                     .clip(CircleShape)
-                    .background(if (done) scheme.primary else scheme.surfaceContainerHighest),
+                    .background(if (done) scheme.primary else scheme.surfaceContainerHighest)
             )
         }
     }
@@ -140,7 +138,7 @@ fun FormSection(
     required: Boolean = false,
     done: Boolean = false,
     active: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val badgeContainer = when {
@@ -163,7 +161,7 @@ fun FormSection(
             // reserves for empty and out-of-stock.
             .background(if (active) scheme.surfaceContainerHigh else scheme.surfaceContainer)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -171,20 +169,20 @@ fun FormSection(
                     .size(BadgeSize)
                     .clip(CircleShape)
                     .background(badgeContainer),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) {
                 if (done) {
                     Icon(
                         Icons.Default.Check,
                         contentDescription = null,
                         tint = badgeContent,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(16.dp)
                     )
                 } else {
                     Text(
                         number.toString(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = badgeContent,
+                        color = badgeContent
                     )
                 }
             }
@@ -193,13 +191,13 @@ fun FormSection(
                 text = title,
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 color = scheme.onSurface,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = status.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
         content()
@@ -223,7 +221,7 @@ fun FieldWell(
     label: String,
     modifier: Modifier = Modifier,
     focused: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val ring = scheme.primary
@@ -240,7 +238,7 @@ fun FieldWell(
                         drawRoundRect(
                             color = ring,
                             cornerRadius = CornerRadius(WellRadius.toPx()),
-                            style = Stroke(width = 2.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx())
                         )
                     }
                 } else {
@@ -248,13 +246,13 @@ fun FieldWell(
                 }
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = if (focused) scheme.primary else scheme.onSurfaceVariant,
-            letterSpacing = 1.1.sp,
+            letterSpacing = 1.1.sp
         )
         content()
     }
@@ -278,7 +276,7 @@ fun WellTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
     inputTransformation: InputTransformation? = null,
-    trailing: @Composable (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -294,7 +292,7 @@ fun WellTextField(
                         style = MaterialTheme.typography.titleMediumEmphasized,
                         color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 BasicTextField(
@@ -308,7 +306,7 @@ fun WellTextField(
                     inputTransformation = inputTransformation,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { focused = it.isFocused },
+                        .onFocusChanged { focused = it.isFocused }
                 )
             }
             trailing?.invoke()
@@ -328,7 +326,7 @@ fun TonalPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leading: @Composable (() -> Unit)? = null,
-    height: androidx.compose.ui.unit.Dp = PillHeight,
+    height: androidx.compose.ui.unit.Dp = PillHeight
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -339,14 +337,14 @@ fun TonalPill(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         leading?.invoke()
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 1
         )
     }
 }
@@ -376,38 +374,38 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
                         width = 1.5.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(
                             floatArrayOf(6.dp.toPx(), 4.dp.toPx())
-                        ),
-                    ),
+                        )
+                    )
                 )
             }
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .size(64.dp)
                 .clip(MaterialShapes.Flower.toShape())
                 .background(scheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 Icons.Default.Add,
                 contentDescription = null,
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(26.dp)
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
             "Add photos",
             style = MaterialTheme.typography.bodyMediumEmphasized,
-            color = scheme.onSurface,
+            color = scheme.onSurface
         )
         Text(
             "First photo becomes the cover",
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant
         )
     }
 }
@@ -421,17 +419,17 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 internal fun GarmentPiecesRow(
     fields: Map<String, String>,
-    onToggle: (GarmentPiece, Boolean) -> Unit,
+    onToggle: (GarmentPiece, Boolean) -> Unit
 ) {
     val present = GarmentPieces.present(fields)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Text(
             "Pieces",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         GarmentPiece.entries.forEach { piece ->
             val on = piece in present
@@ -440,7 +438,7 @@ internal fun GarmentPiecesRow(
                 onClick = { onToggle(piece, !on) },
                 enabled = !on || present.size > 1,
                 label = { Text(piece.label) },
-                modifier = Modifier.minimumInteractiveComponentSize(),
+                modifier = Modifier.minimumInteractiveComponentSize()
             )
         }
     }

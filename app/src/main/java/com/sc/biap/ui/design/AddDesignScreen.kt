@@ -1,5 +1,3 @@
-package com.sc.biap.ui.design
-
 /**
  * @file AddDesignScreen.kt
  * @description Capture form for a brand-new design: photo, details, size matrix,
@@ -25,49 +23,75 @@ package com.sc.biap.ui.design
  * 10. DIALOGS
  * 11. HELPER UTILITIES
  */
+package com.sc.biap.ui.design
 
 // #region 1. Imports & Dependencies
-import com.sc.biap.ui.components.rememberPhotoCropper
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
-import com.sc.biap.data.GarmentPiece
-import com.sc.biap.data.GarmentPieces
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.ui.focus.onFocusChanged
-import com.sc.biap.data.suggestValues
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -78,7 +102,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.DesignPhoto
+import com.sc.biap.data.GarmentPiece
+import com.sc.biap.data.GarmentPieces
 import com.sc.biap.data.SizeInventory
+import com.sc.biap.data.suggestValues
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
@@ -86,7 +113,7 @@ import com.sc.biap.theme.bodyMediumStrong
 import com.sc.biap.theme.horizontalFadingEdges
 import com.sc.biap.theme.labelLargeStrong
 import com.sc.biap.theme.titleLargeStrong
-import com.sc.biap.theme.titleMediumStrong
+import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.util.FileUtils
 import kotlinx.coroutines.launch
 // #endregion
@@ -168,8 +195,8 @@ fun AddDesignScreen(
     // Every new photo goes through crop / rotate before it is kept.
     val cropPhoto = rememberPhotoCropper { cropped ->
         scope.launch {
-                val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
-                viewModel.onImageSelected(localPath)
+            val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
+            viewModel.onImageSelected(localPath)
         }
     }
 
@@ -221,7 +248,7 @@ fun AddDesignScreen(
                     state.name.isNotBlank(),
                     state.sizes.isNotEmpty(),
                     state.karigars.isNotEmpty(),
-                    state.customFields.values.any { it.isNotBlank() },
+                    state.customFields.values.any { it.isNotBlank() }
                 ).count { it },
                 onBack = requestBack,
                 onSave = viewModel::saveDesign
@@ -248,7 +275,7 @@ fun AddDesignScreen(
                 title = "Photos",
                 status = "${state.photoPaths.size} of ${com.sc.biap.data.Design.MAX_PHOTOS}",
                 done = state.photoPaths.isNotEmpty(),
-                active = state.photoPaths.isEmpty() && !namedYet,
+                active = state.photoPaths.isEmpty() && !namedYet
             ) {
                 if (state.photoPaths.isEmpty()) {
                     EmptyPhotoSlot(onClick = { showSourceSelector = true })
@@ -257,7 +284,7 @@ fun AddDesignScreen(
                         photos = state.photoPaths.map { DesignPhoto(localPath = it) },
                         editable = true,
                         onAdd = { showSourceSelector = true },
-                        onRemove = { viewModel.onImageRemoved(it) },
+                        onRemove = { viewModel.onImageRemoved(it) }
                     )
                 }
             }
@@ -269,11 +296,11 @@ fun AddDesignScreen(
                 status = if (namedYet) state.category.ifBlank { "Named" } else "Required",
                 required = !namedYet,
                 done = namedYet,
-                active = !namedYet,
+                active = !namedYet
             ) {
                 BasicDetailsCard(
                     name = viewModel.nameField,
-                    category = viewModel.categoryField,
+                    category = viewModel.categoryField
                 )
             }
 
@@ -281,7 +308,7 @@ fun AddDesignScreen(
                 number = 3,
                 title = "Sizes, stock & prices",
                 status = if (state.sizes.isEmpty()) "None yet" else "${state.sizes.size} on",
-                done = state.sizes.isNotEmpty(),
+                done = state.sizes.isNotEmpty()
             ) {
                 SizeScaleAndPricingCard(
                     availableSizes = state.availableSizes,
@@ -291,24 +318,26 @@ fun AddDesignScreen(
                 )
             }
 
-            if (com.sc.biap.ui.seesWorkshop()) FormSection(
-                number = 4,
-                title = "Karigars",
-                status = if (state.karigars.isEmpty()) "None" else "${state.karigars.size} assigned",
-                done = state.karigars.isNotEmpty(),
-            ) {
-                KarigarAssignmentCard(
-                    karigars = state.karigars,
-                    onAddKarigar = viewModel::addKarigar,
-                    onRemoveKarigar = viewModel::removeKarigar
-                )
+            if (com.sc.biap.ui.seesWorkshop()) {
+                FormSection(
+                    number = 4,
+                    title = "Karigars",
+                    status = if (state.karigars.isEmpty()) "None" else "${state.karigars.size} assigned",
+                    done = state.karigars.isNotEmpty()
+                ) {
+                    KarigarAssignmentCard(
+                        karigars = state.karigars,
+                        onAddKarigar = viewModel::addKarigar,
+                        onRemoveKarigar = viewModel::removeKarigar
+                    )
+                }
             }
 
             FormSection(
                 number = 5,
                 title = "Attributes",
                 status = if (attributesFilled == 0) "Optional" else "$attributesFilled filled",
-                done = attributesFilled > 0,
+                done = attributesFilled > 0
             ) {
                 AttributesAndCustomFieldsCard(
                     customFields = state.customFields,
@@ -317,7 +346,7 @@ fun AddDesignScreen(
                     onValueChange = viewModel::updateCustomFieldValue,
                     onRemoveField = viewModel::removeCustomField,
                     onAddField = viewModel::addCustomField,
-                    onTogglePiece = viewModel::setPiece,
+                    onTogglePiece = viewModel::setPiece
                 )
             }
         }
@@ -380,7 +409,7 @@ private fun AddDesignTopBar(
                 "New design",
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
             )
             // Inert until a name exists: unoutlined and dimmed rather than greyed with a
             // border, because a stroke here would mean "empty slot" everywhere else.
@@ -393,9 +422,9 @@ private fun AddDesignTopBar(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     disabledContentColor =
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                 ),
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.height(44.dp)
             ) {
                 Text("Save", style = MaterialTheme.typography.titleSmallEmphasized)
             }
@@ -405,14 +434,14 @@ private fun AddDesignTopBar(
         Row(
             modifier = Modifier.padding(start = 12.dp, top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StepRail(filled = sectionsFilled)
             Text(
                 text = if (canSave) "$sectionsFilled OF 5 FILLED" else "NAME REQUIRED",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.1.sp
             )
         }
     }
@@ -433,23 +462,22 @@ private fun AddDesignTopBar(
 @Composable
 private fun BasicDetailsCard(
     name: TextFieldState,
-    category: TextFieldState,
+    category: TextFieldState
 ) {
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-
             WellTextField(
                 label = "Design name / code",
                 state = name,
                 inputTransformation = InputTransformation.maxLengthReject(MAX_NAME_LENGTH),
-                placeholder = "e.g. Green Panel - Style 2",
+                placeholder = "e.g. Green Panel - Style 2"
             )
 
             WellTextField(
                 label = "Category",
                 state = category,
                 inputTransformation = InputTransformation.maxLengthReject(MAX_CATEGORY_LENGTH),
-                placeholder = "e.g. Salwar Kameez",
+                placeholder = "e.g. Salwar Kameez"
             )
         }
     }
@@ -475,7 +503,6 @@ private fun SizeScaleAndPricingCard(
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-
             SizeScaleChipRow(
                 availableSizes = availableSizes,
                 sizes = sizes,
@@ -571,10 +598,12 @@ private fun SizeScaleChipRow(
                         Icon(
                             Icons.Default.Done,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                } else null,
+                } else {
+                    null
+                }
             )
         }
 
@@ -586,9 +615,9 @@ private fun SizeScaleChipRow(
                 Icon(
                     Icons.Default.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp)
                 )
-            },
+            }
         )
     }
 }
@@ -665,25 +694,27 @@ private fun SizeInventoryRow(
         )
 
         // Staff add designs without prices; the Owner or Accountant prices them.
-        if (com.sc.biap.ui.seesPrices()) OutlinedTextField(
-            value = priceText,
-            onValueChange = { newValue ->
-                val dotCount = newValue.count { it == '.' }
-                val sanitized = newValue.filter { it.isDigit() || it == '.' }
-                if (dotCount <= 1 && sanitized.length <= MAX_PRICE_CHARS) {
-                    val dotIndex = sanitized.indexOf('.')
-                    if (dotIndex == -1 || sanitized.length - dotIndex - 1 <= MAX_PRICE_DECIMALS) {
-                        priceText = sanitized
-                        onChange(stockText.toIntOrNull() ?: 0, FileUtils.parsePriceToCents(sanitized))
+        if (com.sc.biap.ui.seesPrices()) {
+            OutlinedTextField(
+                value = priceText,
+                onValueChange = { newValue ->
+                    val dotCount = newValue.count { it == '.' }
+                    val sanitized = newValue.filter { it.isDigit() || it == '.' }
+                    if (dotCount <= 1 && sanitized.length <= MAX_PRICE_CHARS) {
+                        val dotIndex = sanitized.indexOf('.')
+                        if (dotIndex == -1 || sanitized.length - dotIndex - 1 <= MAX_PRICE_DECIMALS) {
+                            priceText = sanitized
+                            onChange(stockText.toIntOrNull() ?: 0, FileUtils.parsePriceToCents(sanitized))
+                        }
                     }
-                }
-            },
-            label = { Text("Price") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.weight(1f),
-            shape = AtelierShapes.CornerSmall,
-            prefix = { Text("₹") }
-        )
+                },
+                label = { Text("Price") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f),
+                shape = AtelierShapes.CornerSmall,
+                prefix = { Text("₹") }
+            )
+        }
     }
 }
 // #endregion
@@ -709,7 +740,6 @@ private fun KarigarAssignmentCard(
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-
             WellTextField(
                 label = "Karigar name",
                 state = newKarigarName,
@@ -724,7 +754,7 @@ private fun KarigarAssignmentCard(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add Karigar")
                     }
-                },
+                }
             )
 
             if (karigars.isEmpty()) {
@@ -794,7 +824,7 @@ private fun AttributesAndCustomFieldsCard(
     onValueChange: (String, String) -> Unit,
     onRemoveField: (String) -> Unit,
     onAddField: (String, Boolean) -> Unit,
-    onTogglePiece: (GarmentPiece, Boolean) -> Unit,
+    onTogglePiece: (GarmentPiece, Boolean) -> Unit
 ) {
     // null is "General". Tabs exist only for the pieces this design has.
     val scopes = GarmentPiece.entries.filter { it in GarmentPieces.present(customFields) } + null
@@ -803,7 +833,6 @@ private fun AttributesAndCustomFieldsCard(
 
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-
             GarmentPiecesRow(fields = customFields, onToggle = onTogglePiece)
 
             AttributeScopeTabs(
@@ -938,12 +967,12 @@ private fun AttributeFieldRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro),
+                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
             ) {
                 suggestions.forEach { suggestion ->
                     SuggestionChip(
                         onClick = { onValueChange(suggestion) },
-                        label = { Text(suggestion) },
+                        label = { Text(suggestion) }
                     )
                 }
             }
@@ -1041,7 +1070,7 @@ private fun CustomFieldComposer(
 internal fun DiscardChangesDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,
-    title: String = "Discard design?",
+    title: String = "Discard design?"
 ) {
     AlertDialog(
         onDismissRequest = onKeepEditing,
@@ -1050,7 +1079,9 @@ internal fun DiscardChangesDialog(
             Text("You have unsaved changes that will be lost. Are you sure you want to discard them?")
         },
         confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDiscard,
+            TextButton(
+                shapes = ButtonDefaults.shapes(),
+                onClick = onDiscard,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.error
                 )
@@ -1082,7 +1113,8 @@ private fun PhotoSourceDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize(),
-                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)) {
+                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
+                ) {
                     Text("Choose from Gallery")
                 }
 
@@ -1091,13 +1123,16 @@ private fun PhotoSourceDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize(),
-                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)) {
+                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
+                ) {
                     Text("Take Photo with Camera")
                 }
             }
         },
         confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss,
+            TextButton(
+                shapes = ButtonDefaults.shapes(),
+                onClick = onDismiss,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("Cancel")
@@ -1120,7 +1155,9 @@ private fun RemoveSizeDialog(
             Text("This will clear the price and stock values configured for this size. Are you sure you want to remove it?")
         },
         confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onConfirm,
+            TextButton(
+                shapes = ButtonDefaults.shapes(),
+                onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.error
                 ),
@@ -1130,7 +1167,9 @@ private fun RemoveSizeDialog(
             }
         },
         dismissButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss,
+            TextButton(
+                shapes = ButtonDefaults.shapes(),
+                onClick = onDismiss,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text("Cancel")
@@ -1168,12 +1207,16 @@ private fun CustomSizeDialog(
                 isError = sizeExists,
                 supportingText = if (sizeExists) {
                     { Text("This size is already configured!", color = MaterialTheme.colorScheme.error) }
-                } else null,
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
-            Button(shapes = ButtonDefaults.shapes(), onClick = { if (canAdd) onAdd(normalizedInput) },
+            Button(
+                shapes = ButtonDefaults.shapes(),
+                onClick = { if (canAdd) onAdd(normalizedInput) },
                 enabled = canAdd
             ) {
                 Text("Add")

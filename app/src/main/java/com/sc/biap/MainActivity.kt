@@ -1,51 +1,74 @@
+/**
+ * @file MainActivity.kt
+ * @description The single activity: start-up, app lock, widget links, and the sign-in screens (Google, phone OTP).
+ */
 package com.sc.biap
 
-import android.util.Log
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.sc.biap.data.DefaultDataRepository
-import com.sc.biap.reminders.LaunchLink
-import com.sc.biap.reminders.WidgetSnapshots
-import com.sc.biap.reminders.WeeklyReminder
-import androidx.lifecycle.lifecycleScope
-import com.sc.biap.util.NoGoogleAccountException
-import kotlinx.coroutines.launch
 import android.app.Activity
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import com.sc.biap.ui.components.InputFilters
-import com.sc.biap.ui.components.filterInput
-import androidx.compose.material3.*
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.initialize
-import androidx.fragment.app.FragmentActivity
+import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.reminders.LaunchLink
+import com.sc.biap.reminders.WeeklyReminder
+import com.sc.biap.reminders.WidgetSnapshots
 import com.sc.biap.security.AccountLinker
+import com.sc.biap.security.AppLock
+import com.sc.biap.security.BiometricGate
+import com.sc.biap.theme.BiapTheme
+import com.sc.biap.theme.ThemePreference
 import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.auth.AuthChoiceScreen
 import com.sc.biap.ui.auth.AuthErrorLine
@@ -55,14 +78,12 @@ import com.sc.biap.ui.auth.AuthPrimaryAction
 import com.sc.biap.ui.auth.AuthScaffold
 import com.sc.biap.ui.auth.AuthTitle
 import com.sc.biap.ui.auth.OtpCell
-import com.sc.biap.ui.VerticalButtonGroup
-import com.sc.biap.ui.rememberVerticalButtonGroupShapes
-import com.sc.biap.security.AppLock
-import com.sc.biap.security.BiometricGate
-import com.sc.biap.theme.BiapTheme
-import com.sc.biap.theme.ThemePreference
-import kotlinx.coroutines.delay
+import com.sc.biap.ui.components.InputFilters
+import com.sc.biap.ui.components.filterInput
+import com.sc.biap.util.NoGoogleAccountException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * How long a sign-in request may sit with no answer before the UI takes the button back.
@@ -198,15 +219,18 @@ fun AuthNavigationScreen(
             auth = auth,
             onBack = { authMethod = null }
         )
+
         "phone" -> PhoneAuthScreen(
             auth = auth,
             activity = activity,
             onBack = { authMethod = null }
         )
+
         "google" -> GoogleSignInScreen(
             auth = auth,
             onBack = { authMethod = null }
         )
+
         else -> AuthChoiceScreen(
             showEmail = remember {
                 (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
@@ -440,10 +464,13 @@ fun PhoneAuthScreen(
                             errorMessage = when {
                                 e.message?.contains("reCAPTCHA") == true ->
                                     "reCAPTCHA verification failed. Check Firebase Console Phone Auth setup."
+
                                 e.message?.contains("quota") == true ->
                                     "Request quota exceeded. Try again later."
+
                                 e.message?.contains("appVerification") == true ->
                                     "App verification failed. Ensure App Check is configured in Firebase."
+
                                 else -> "Verification failed: ${e.message?.take(50) ?: "Unknown error"}"
                             }
                         }
@@ -517,7 +544,10 @@ fun PhoneAuthScreen(
                 horizontalArrangement = Arrangement.Center
             ) {
                 TextButton(
-                    onClick = { otpSent = false; errorMessage = "" },
+                    onClick = {
+                        otpSent = false
+                        errorMessage = ""
+                    },
                     enabled = !isLoading
                 ) {
                     Text("Use a different number")
@@ -528,7 +558,16 @@ fun PhoneAuthScreen(
         // Back steps out of the code screen first, not straight out of sign-in - a mistyped
         // number is the common case and re-sending an SMS to correct it is not free.
         AuthBackButton(
-            onBack = if (otpSent) ({ otpSent = false; errorMessage = "" }) else onBack
+            onBack = if (otpSent) {
+                (
+                    {
+                        otpSent = false
+                        errorMessage = ""
+                    }
+                    )
+            } else {
+                onBack
+            }
         )
 
         Spacer(modifier = Modifier.height(28.dp))

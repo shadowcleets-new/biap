@@ -1,9 +1,3 @@
-package com.sc.biap.data
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
 /**
  * @file OrderEditTest.kt
  * @description Editing an order: how much stock moves, and what the pieces are worth.
@@ -13,10 +7,15 @@ import org.junit.Test
  * stock that never left - and nothing on screen would say so. A slip in
  * [keepRecordedPrices] quietly revalues a sale that happened months ago.
  */
+package com.sc.biap.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
 class OrderEditTest {
 
-    private fun line(size: String, qty: Int, price: Long = 115_000L) =
-        OrderLine(designId = "green-gola", size = size, quantity = qty, unitPrice = price)
+    private fun line(size: String, qty: Int, price: Long = 115_000L) = OrderLine(designId = "green-gola", size = size, quantity = qty, unitPrice = price)
 
     // #region stock deltas
 
@@ -39,7 +38,7 @@ class OrderEditTest {
         // and putting it in the way of a genuine edit made elsewhere.
         val deltas = stockDeltas(
             listOf(line("L", 3), line("XL", 2)),
-            listOf(line("L", 3), line("XL", 4)),
+            listOf(line("L", 3), line("XL", 4))
         )
         assertEquals(mapOf(("green-gola" to "XL") to 2), deltas)
         assertTrue(("green-gola" to "L") !in deltas)
@@ -61,11 +60,11 @@ class OrderEditTest {
     fun `sizes moving in both directions at once are each handled`() {
         val deltas = stockDeltas(
             listOf(line("L", 5), line("XL", 1)),
-            listOf(line("L", 2), line("XL", 4)),
+            listOf(line("L", 2), line("XL", 4))
         )
         assertEquals(
             mapOf(("green-gola" to "L") to -3, ("green-gola" to "XL") to 3),
-            deltas,
+            deltas
         )
     }
 
@@ -73,7 +72,7 @@ class OrderEditTest {
     fun `the same size twice on one order is counted once`() {
         val deltas = stockDeltas(
             listOf(line("L", 2), line("L", 1)),
-            listOf(line("L", 5)),
+            listOf(line("L", 5))
         )
         assertEquals(mapOf(("green-gola" to "L") to 2), deltas)
     }
