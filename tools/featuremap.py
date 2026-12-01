@@ -157,6 +157,29 @@ def main(argv):
         print("docs/feature-map/map.yaml was NOT updated. Update the nodes above (links, names, new controls), then run check.")
         return 2 if "--strict" in argv else 0
 
+    if cmd == "hook":
+        # End-of-turn reminder for Claude Code (a Stop hook). Says nothing unless BIAP code
+        # has uncommitted changes and the map does not; then it asks Claude to keep going and
+        # update the map. Only once per stop, so it can never loop.
+        try:
+            payload = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            payload = {}
+        if payload.get("stop_hook_active"):
+            return 0
+        files = [f.replace("\\", "/") for f in changed_files()]
+        code = [f for f in files if f.startswith(("app/src/main", "firestore.rules", "storage.rules"))]
+        if not code or any(f.endswith("docs/feature-map/map.yaml") for f in files):
+            return 0
+        print(json.dumps({
+            "decision": "block",
+            "reason": "BIAP feature map reminder: these files changed but docs/feature-map/map.yaml did not: "
+                      + ", ".join(code[:12]) + ". Update the affected nodes and links (and add nodes for new "
+                      "screens, controls or values), run `python tools/featuremap.py check` in "
+                      "C:/Users/acer/projects/biap, then tell the owner what the change touched.",
+        }))
+        return 0
+
     if cmd == "json":
         print(json.dumps({"nodes": nodes, "edges": edges(nodes)}, ensure_ascii=False))
         return 0

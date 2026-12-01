@@ -24,6 +24,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fast, and first: a feature map that no longer matches the code fails the run before
+      # the long build. See docs/feature-map/map.yaml and tools/featuremap.py.
+      - name: Feature map matches the code
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 tools/featuremap.py check
+
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
