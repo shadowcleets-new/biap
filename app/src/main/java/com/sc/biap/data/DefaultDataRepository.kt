@@ -722,8 +722,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         val dao = awaitDao() ?: return
         if (dao.getAllDesignsOnce().isEmpty() && dao.getAllOrdersOnce().isEmpty()) return
         dao.importData(BusinessIntelligenceData())
-        java.io.File(context.filesDir, "company").listFiles()?.filter { it.name.startsWith(uid) }?.forEach { it.delete() }
-        listOf("cloud_images", "cloud_voice").forEach { java.io.File(context.filesDir, it).deleteRecursively() }
+        File(context.filesDir, "company").listFiles()?.filter { it.name.startsWith(uid) }?.forEach { it.delete() }
+        listOf("cloud_images", "cloud_voice").forEach { File(context.filesDir, it).deleteRecursively() }
         runCatching { com.sc.biap.reminders.WidgetSnapshots.refresh(context) }
         android.util.Log.i("DataRepository", "access ended: company data removed from this phone")
     }
@@ -733,7 +733,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     private fun followCompany() {
         repositoryScope.launch {
-            kotlinx.coroutines.flow.combine(
+            combine(
                 com.sc.biap.data.company.Membership.state,
                 _isDatabaseReady
             ) { m, ready -> m to ready }.collect { (m, ready) ->

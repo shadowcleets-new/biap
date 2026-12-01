@@ -87,9 +87,6 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.sc.biap.AccessManagement
 import com.sc.biap.AddDesign
 import com.sc.biap.BusinessHub
@@ -115,7 +112,6 @@ import com.sc.biap.ui.orders.OrdersList
 import com.sc.biap.ui.rememberPerformanceProfile
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
-import com.sc.biap.util.QrLabels
 import kotlinx.coroutines.launch
 
 /**
@@ -335,27 +331,8 @@ fun MainScreen(
         }
     }
 
-    // Google's scanner draws its own camera screen, so BIAP needs no camera permission here.
-    fun scanLabel() {
-        val scanner = GmsBarcodeScanning.getClient(
-            activityContext,
-            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        )
-        AppLock.beginTrustedFlow()
-        scanner.startScan()
-            .addOnCompleteListener { AppLock.endTrustedFlow() }
-            .addOnSuccessListener { code ->
-                val hit = QrLabels.parse(code.rawValue.orEmpty())
-                if (hit == null) {
-                    scope.launch { snackbarHostState.showSnackbar("That is not a BIAP label") }
-                } else {
-                    onItemClick(DesignDetail(hit.first, openSize = hit.second))
-                }
-            }
-            .addOnFailureListener {
-                scope.launch { snackbarHostState.showSnackbar("Scanner is not ready yet. Try again in a minute.") }
-            }
-    }
+    // Scanning is finding by photo now; that screen also reads printed QR labels.
+    fun scanLabel() = onItemClick(com.sc.biap.FindByPhoto)
 
     // The weekly stock reminder is on by default, so ask once for permission to show it.
     // Asked a single time ever: refusing is an answer, and Settings can switch it back on.

@@ -44,7 +44,7 @@ object DesignShare {
     fun sizesInStock(design: Design, withCounts: Boolean = true): String = design.sizeInventories
         .filter { it.stock > 0 }
         .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-        .joinToString(" · ") { if (withCounts) "${com.sc.biap.util.SizeUtils.label(it.size)} ${it.stock}" else com.sc.biap.util.SizeUtils.label(it.size) }
+        .joinToString(" · ") { if (withCounts) "${SizeUtils.label(it.size)} ${it.stock}" else SizeUtils.label(it.size) }
 
     /** "₹1,150" or "₹1,150 – ₹1,275", over sizes in stock; null when none is priced. */
     fun priceRange(design: Design): String? {

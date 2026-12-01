@@ -9,6 +9,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AddDesign : NavKey
 
+/** Find designs by photo: one or many garments per photo, archived designs included. */
+@Serializable data object FindByPhoto : NavKey
+
 /**
  * [focusSize] opens the design scrolled to and highlighting one size row.
  *

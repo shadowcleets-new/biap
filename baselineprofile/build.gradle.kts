@@ -38,8 +38,8 @@ android {
     compileOptions {
         // Matches :app exactly. Left at 11 it mismatched Kotlin's default of 21 and the
         // build refused to compile - the two toolchains have to agree.
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     targetProjectPath = ":app"
@@ -57,7 +57,7 @@ android {
 
 // Same toolchain as :app, so Java and Kotlin agree on a target.
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 baselineProfile {

@@ -98,8 +98,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures {
         compose = true
@@ -118,7 +118,7 @@ android {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 // Each database version's layout is saved under app/schemas and committed, so upgrade tests
@@ -175,6 +175,7 @@ dependencies {
     implementation(libs.credentials.play.services.auth)
     implementation(libs.googleid)
     implementation(libs.zxing.core)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.image.cropper)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.compose.material3.adaptive.navigation3)

@@ -102,7 +102,6 @@ private val KarigarAvatar = 30.dp
  * none. A manager learns that shape in the list, and it has to mean the same thing here or
  * it teaches them twice.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -148,7 +147,7 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
+            text = SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,
@@ -171,7 +170,6 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
  * Circular tonal buttons rather than bare icons, matching the catalogue header - the sync
  * and avatar controls there are the same 44dp circles, and this screen is one tap away.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReadingTopBar(
     archived: Boolean,
@@ -270,7 +268,6 @@ fun ReadingTopBar(
  * are in - so the signal is deliberately unmissable rather than tasteful. Back becomes
  * discard for the same reason: leaving is not saving.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -371,7 +368,6 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
  * An unpriced size outranks the stock warnings in the sub-line. A size nobody can quote is a
  * worse problem than a size running low, and it is the one the catalogue cannot show.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -435,7 +431,6 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
  * rendering a zero - a size added before its price was known is an ordinary state, and ₹0 is
  * a claim nobody made.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MatrixRow(
     inventory: SizeInventory,
@@ -598,7 +593,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = if (sizes.size == 1) {
-                    "Size ${com.sc.biap.util.SizeUtils.label(sizes.single())} has no price"
+                    "Size ${SizeUtils.label(sizes.single())} has no price"
                 } else {
                     "${sizes.size} sizes have no price"
                 },
@@ -609,7 +604,7 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
                 text = if (sizes.size == 1) {
                     "It cannot be sold or quoted until a price is set."
                 } else {
-                    "${sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) }} cannot be sold or quoted until priced."
+                    "${sizes.joinToString(", ") { SizeUtils.label(it) }} cannot be sold or quoted until priced."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onError.copy(alpha = 0.85f)

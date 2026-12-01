@@ -21,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +68,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.AttributeDrift
 // #endregion
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusinessHubScreen(
     /** Null when shown as the Workshop tab, which has the app's own header instead. */
@@ -185,7 +182,6 @@ fun BusinessHubScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AttributeTidyDialog(
     drifts: List<AttributeDrift>,

@@ -106,7 +106,6 @@ val HeaderActionSize = 48.dp
  * under the name, because that is the first question somebody opening a stock list has. A
  * centred app-bar title has nowhere to put it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CatalogueHeader(
     title: String,
@@ -340,7 +339,6 @@ fun AttentionBand(
  * and splitting them into "state filters" and "category filters" would imply they combine in
  * some more complicated way than they do.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CatalogueFilterRow(
     filters: CatalogueFilters,
@@ -675,6 +673,6 @@ fun StockNudgeDialog(
                 ) { Icon(Icons.Default.Add, contentDescription = "One more") }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

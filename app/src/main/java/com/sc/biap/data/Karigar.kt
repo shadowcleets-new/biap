@@ -239,8 +239,7 @@ fun workMatchesActivity(work: String, activity: String): Boolean {
     val w = work.trim().lowercase()
     if (w.isEmpty()) return false
     val tokens = activityTokens(activity)
-    if (tokens.isEmpty()) return false
-    return tokens.any { w.contains(it) }
+    return tokens.isNotEmpty() && tokens.any { w.contains(it) }
 }
 
 /**

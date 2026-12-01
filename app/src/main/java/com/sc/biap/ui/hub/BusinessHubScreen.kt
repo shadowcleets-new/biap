@@ -30,7 +30,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,8 +54,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +117,6 @@ fun defaultBusinessHubViewModel(): BusinessHubViewModel {
     return viewModel { BusinessHubViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KarigarActivitiesScreen(
     onBack: () -> Unit,
@@ -519,7 +515,6 @@ internal fun HubSectionHeading(title: String, hint: String? = null, onAdd: (() -
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KarigarPool(
     karigars: List<Karigar>,
@@ -568,7 +563,6 @@ private fun KarigarPool(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityDropZone(
     activity: String,
@@ -796,7 +790,6 @@ private fun AssignedChip(name: String, onRemove: () -> Unit) {
 
 // #region 4. Dialogs
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NameDialog(
     title: String,

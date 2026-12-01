@@ -466,7 +466,6 @@ private fun MemberRow(
  * Shown alongside the members so a manager can see the whole organisation - joined and
  * pending - in one place, rather than wondering whether an invite was ever sent.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InviteRow(invite: InviteStore.Invite, onRevoke: () -> Unit) {
     Card(
@@ -505,7 +504,6 @@ private fun InviteRow(invite: InviteStore.Invite, onRevoke: () -> Unit) {
  * The level list is only what this actor could assign directly, so an invite cannot be used
  * to hand out something they had no authority to give.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InviteDialog(
     levels: List<AccessLevel>,
@@ -587,7 +585,6 @@ private fun InviteDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NotPermitted(modifier: Modifier = Modifier) {
     Column(

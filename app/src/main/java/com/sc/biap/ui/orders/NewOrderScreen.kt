@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,7 +113,6 @@ fun defaultNewOrderViewModel(orderId: String?, repeatOf: String? = null): NewOrd
     return viewModel { NewOrderViewModel(DefaultDataRepository.getInstance(context), orderId, repeatOf) }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NewOrderScreen(
     orderId: String? = null,
@@ -261,7 +259,6 @@ fun NewOrderScreen(
  *   catalogue row, which is the point: the two lists show the same designs and should not
  *   look like two different apps.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DesignPicker(
     design: Design,
@@ -395,7 +392,6 @@ private fun DesignPicker(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizePickerRow(
     size: SizeInventory,
@@ -426,7 +422,7 @@ private fun SizePickerRow(
         // Read together they are one fact - "L, three left, ₹995" - and one line of it fits
         // four sizes in the space three used to take.
         Text(
-            text = com.sc.biap.util.SizeUtils.label(size.size),
+            text = SizeUtils.label(size.size),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = primaryText,
             modifier = Modifier.widthIn(min = 44.dp)
@@ -551,7 +547,6 @@ private fun StepperButton(
  * Always present rather than appearing once something is picked, so the button never arrives
  * under a finger that was reaching for a stepper.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OrderTotalBar(
     draft: OrderDraft,
@@ -626,7 +621,6 @@ private fun OrderTotalBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NothingToOrder(query: String, modifier: Modifier = Modifier) {
     Column(

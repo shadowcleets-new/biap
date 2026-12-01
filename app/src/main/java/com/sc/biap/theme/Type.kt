@@ -7,7 +7,6 @@
  */
 package com.sc.biap.theme
 
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -131,31 +130,24 @@ val Typography = Typography(
  * If the project later moves to material3 1.5.x, these become one-line aliases to the
  * real Expressive tokens and every call site is already correct.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.headlineSmallStrong: TextStyle
     get() = headlineSmallEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.titleLargeStrong: TextStyle
     get() = titleLargeEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.titleMediumStrong: TextStyle
     get() = titleMediumEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.titleSmallStrong: TextStyle
     get() = titleSmallEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.bodyMediumStrong: TextStyle
     get() = bodyMediumEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.bodySmallStrong: TextStyle
     get() = bodySmallEmphasized
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val Typography.labelLargeStrong: TextStyle
     get() = labelLargeEmphasized
 // #endregion

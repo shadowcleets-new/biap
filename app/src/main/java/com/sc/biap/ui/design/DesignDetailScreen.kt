@@ -746,7 +746,6 @@ fun DesignDetailScreen(
  * caller keeps ownership of the exact statement order - dismissing before launching is
  * load-bearing, and splitting it into "dismiss, then act" would change behaviour.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ImageSourceSelectorDialog(
     onDismiss: () -> Unit,
@@ -790,7 +789,6 @@ private fun ImageSourceSelectorDialog(
  * Owns its own tab selection and new-field inputs; only the field map crosses the
  * boundary, hoisted so the parent still drives the save.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SpecificationsCard(
     design: Design,
@@ -1029,7 +1027,6 @@ private fun SpecificationsCard(
  * per-row stock/price text buffers are all local. Only the resulting size list crosses the
  * boundary, so the parent still owns what gets saved.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeStockPriceEditorCard(
     editSizes: List<SizeInventory>,
@@ -1074,7 +1071,7 @@ private fun SizeStockPriceEditorCard(
                     availableSizes.forEach { size ->
                         val isEnabled = editSizes.any { it.size == size }
                         TonalPill(
-                            text = com.sc.biap.util.SizeUtils.label(size),
+                            text = SizeUtils.label(size),
                             selected = isEnabled,
                             onClick = {
                                 if (isEnabled) {
@@ -1257,7 +1254,7 @@ private fun SizeStockPriceEditorCard(
                             shapes = ButtonDefaults.shapes(),
                             onClick = {
                                 if (newSizeInput.isNotBlank() && !sizeExists) {
-                                    val norm = com.sc.biap.util.SizeUtils.stored(newSizeInput)
+                                    val norm = SizeUtils.stored(newSizeInput)
                                     if (!availableSizes.contains(norm)) {
                                         availableSizes.add(norm)
                                         val sorted = SizeUtils.sortSizes(availableSizes.toList())
@@ -1360,7 +1357,6 @@ private fun SizeStockPriceEditorCard(
  * The design keeps NAMES rather than ids, deliberately: a design is a historical record and
  * should still read correctly if somebody is later removed from the Hub.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun KarigarEditorDialog(
     design: Design,
@@ -1501,7 +1497,6 @@ private fun KarigarEditorDialog(
 /**
  * Shows the karigars assigned to this design, with an edit affordance.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AssignedKarigarsCard(
     design: Design,
@@ -1611,7 +1606,6 @@ private fun AssignedKarigarsCard(
 /**
  * Design name and category - an editable form in edit mode, a heading otherwise.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TitleCategoryCard(
     design: Design,
@@ -1702,7 +1696,6 @@ private fun TitleCategoryCard(
  * arrives as a DesignPhoto carrying a local path and no ref, so there is no longer a
  * special case for it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DesignImageCard(
     design: Design,
@@ -1757,7 +1750,6 @@ private fun DesignImageCard(
  * The overwrite action is passed in whole rather than reconstructed here, so the caller
  * keeps ownership of what "overwrite" means and in what order it happens.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SaveConflictDialog(
     onDismiss: () -> Unit,
@@ -1791,7 +1783,6 @@ private fun SaveConflictDialog(
  * an automatic dismiss would reorder the statements, and the order matters: deleteDesign()
  * flips uiState to NotFound on the next emission.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DeleteDesignDialog(
     onDismiss: () -> Unit,
@@ -1831,7 +1822,6 @@ private fun DeleteDesignDialog(
  * Carries its own @OptIn because TopAppBar is experimental and a top-level composable does
  * NOT inherit the file-level opt-in.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DetailStatusScaffold(
     title: String,
@@ -1932,7 +1922,7 @@ private fun LedgerSaysCard(insights: DesignInsights) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            com.sc.biap.util.SizeUtils.label(c.size),
+                            SizeUtils.label(c.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.width(52.dp)
@@ -1997,12 +1987,12 @@ private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    format.format(java.util.Date(change.at)) + (change.by?.let { " · $it" } ?: ""),
+                    format.format(Date(change.at)) + (change.by?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 change.summary.lines().forEach { line ->
-                    Text(com.sc.biap.util.SizeUtils.labels(line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(SizeUtils.labels(line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

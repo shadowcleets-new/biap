@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,7 +174,6 @@ fun DesignPhotoFrame(
  * No dots for a single photo: an indicator showing one position tells you nothing and only
  * suggests there is something to swipe to.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DesignPhotoPager(
     photos: List<DesignPhoto>,
@@ -276,7 +274,6 @@ private fun OverlayPill(text: String, modifier: Modifier = Modifier) {
  * that is present but rejects every tap is worse than one that is not there. The count beside
  * it says how much room is left, so the disappearance is never a surprise.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DesignPhotoStrip(
     photos: List<DesignPhoto>,
