@@ -392,9 +392,19 @@ nodes:
     links: {sits_on: [screen.catalogue], reads: [val.design.name, val.customFields, val.size, val.design.karigars]}
   ctl.scanLabel:
     kind: control
-    name: 'Scan a label (QR) -> opens design at that size'
+    name: 'Scan (main screen and widget) -> Find by photo'
     code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun scanLabel()"]
-    links: {sits_on: [screen.catalogue], reads: [out.qrLabels], opens: [screen.designDetail, screen.sizeSheet]}
+    links: {sits_on: [screen.catalogue], opens: [screen.findByPhoto]}
+  screen.findByPhoto:
+    kind: screen
+    name: 'Find by photo - every design in a photo (several packs at once), archived included; QR labels from the top bar'
+    code: ["app/src/main/java/com/sc/biap/ui/scan/FindByPhotoScreen.kt::fun FindByPhotoScreen"]
+    links: {reads: [val.design.photos, val.design.name, val.archived, store.scanPrints, out.qrLabels], writes: [store.scanPrints], opens: [screen.designDetail, screen.sizeSheet]}
+  store.scanPrints:
+    kind: store
+    name: 'Scan fingerprints on this phone (catalogue photos + confirmed scans), files/scan/prints-1.bin'
+    code: ["app/src/main/java/com/sc/biap/scan/ScanEngine.kt::class ScanEngine", "app/src/main/java/com/sc/biap/scan/Matching.kt::object Matching"]
+    links: {reads: [val.design.photos, store.photoCache]}
   ctl.attentionFilter:
     kind: control
     name: 'Needs attention filter / banner'

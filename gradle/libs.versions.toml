@@ -83,6 +83,8 @@ androidx-glance-material3 = { module = "androidx.glance:glance-material3", versi
 # Crop / rotate a design photo when it is added (the maintained CanHub cropper).
 image-cropper = { module = "com.vanniktech:android-image-cropper", version = "4.7.0" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
+# Visual scan: on-device image fingerprints (MobileNet-V3 embedder, model in assets/scan).
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version = "1.2.3" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version = "1.2.1" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version = "22.0.0" }

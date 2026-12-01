@@ -221,6 +221,13 @@ fun MainNavigation() {
                         modifier = Modifier.safeDrawingPadding()
                     )
                 }
+                entry<FindByPhoto> {
+                    com.sc.biap.ui.scan.FindByPhotoScreen(
+                        onBack = { backStack.removeLastOrNull() },
+                        onOpenDesign = { id, size -> backStack.add(DesignDetail(id, openSize = size)) },
+                        modifier = Modifier.safeDrawingPadding()
+                    )
+                }
                 entry<ArchivedDesigns> {
                     com.sc.biap.ui.settings.ArchivedDesignsScreen(
                         onBack = { backStack.removeLastOrNull() },

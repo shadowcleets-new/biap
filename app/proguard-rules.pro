@@ -20,3 +20,9 @@
 -keep class com.google.android.gms.auth.** { *; }
 
 # Room 2.8.4, Coil 3, WorkManager and play-services ship consumer rules; no extra rules here.
+
+# --- MediaPipe (visual scan) ---
+# The native graph looks up its Java classes and protobuf messages by name.
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.mediapipe.**
