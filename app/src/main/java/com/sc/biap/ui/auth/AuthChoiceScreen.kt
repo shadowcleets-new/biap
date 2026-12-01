@@ -240,19 +240,3 @@ private fun ChoiceTile(
         }
     }
 }
-
-/**
- * Google's "G" in its own brand colours.
- *
- * Drawn rather than imported so it needs no asset, and left uncoloured by the theme on
- * purpose: Google's brand guidelines require the mark keep its own palette, and it is the
- * single element on this screen exempt from the runtime colour scheme.
- */
-@Composable
-private fun GoogleGlyph() {
-    Text(
-        text = "G",
-        style = MaterialTheme.typography.titleLargeEmphasized,
-        color = Color(0xFF4285F4)
-    )
-}

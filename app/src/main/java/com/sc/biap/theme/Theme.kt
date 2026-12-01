@@ -35,41 +35,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-private val DarkColorScheme = darkColorScheme(
-    primary = HeritageDarkPrimary,
-    onPrimary = HeritageDarkOnPrimary,
-    primaryContainer = HeritageDarkPrimaryContainer,
-    onPrimaryContainer = HeritageDarkOnPrimaryContainer,
-    secondary = HeritageDarkSecondary,
-    onSecondary = HeritageDarkOnSecondary,
-    tertiary = HeritageDarkTertiary,
-    onTertiary = HeritageDarkOnTertiary,
-    background = HeritageDarkBackground,
-    onBackground = HeritageDarkOnBackground,
-    surface = HeritageDarkSurface,
-    onSurface = HeritageDarkOnSurface,
-    surfaceVariant = HeritageDarkSurfaceVariant,
-    onSurfaceVariant = HeritageDarkOnSurfaceVariant,
-    outline = HeritageDarkOutline
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = HeritageLightPrimary,
-    onPrimary = HeritageLightOnPrimary,
-    primaryContainer = HeritageLightPrimaryContainer,
-    onPrimaryContainer = HeritageLightOnPrimaryContainer,
-    secondary = HeritageLightSecondary,
-    onSecondary = HeritageLightOnSecondary,
-    tertiary = HeritageLightTertiary,
-    onTertiary = HeritageLightOnTertiary,
-    background = HeritageLightBackground,
-    onBackground = HeritageLightOnBackground,
-    surface = HeritageLightSurface,
-    onSurface = HeritageLightOnSurface,
-    surfaceVariant = HeritageLightSurfaceVariant,
-    onSurfaceVariant = HeritageLightOnSurfaceVariant,
-    outline = HeritageLightOutline
-)
 
 // BUG-20 fix: derive the warning color from the APPLIED scheme, not the system setting.
 val ColorScheme.warning: Color

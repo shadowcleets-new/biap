@@ -107,8 +107,8 @@ unit test.
 
 ## 7. Dead code [checked]
 
-- Delete what nothing uses. `python tools/deadcode.py` lists top-level declarations that nothing
-  references. It has to report 0 before a commit.
+- Delete what nothing uses. `python tools/deadcode.py` lists top-level declarations nothing
+  references, and private members never used in their own file. It must report 0 before a commit.
 - Anything kept on purpose goes in `KEEP` in `tools/deadcode.py`, with a reason.
 - Compiler warnings count as bugs waiting to happen: keep the build at 0 new warnings. The two
   known exceptions are the deprecated crop contract in `PhotoCrop.kt`, which the library has not

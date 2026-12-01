@@ -87,7 +87,7 @@ def main(argv):
             if dead and fix:
                 for line in dead:
                     src = src.replace(line + "\n", "", 1)
-                f.write_text(src, encoding="utf-8")
+                f.write_text(src, encoding="utf-8", newline=chr(10))
             elif dead:
                 problems += [f"{rel}: unused-import {line.split()[1]}" for line in dead]
             if src.count("\n") > 100 and "@file" not in src[:600]:

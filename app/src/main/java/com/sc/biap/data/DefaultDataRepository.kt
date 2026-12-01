@@ -16,7 +16,6 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -38,11 +37,8 @@ import com.sc.biap.data.room.toEntity
 import com.sc.biap.security.DatabaseKey
 import com.sc.biap.security.LegacyDatabaseMigrator
 import com.sc.biap.security.PassphraseStore
-import com.sc.biap.security.SyncPassphrase
 import com.sc.biap.util.AuthManager
 import com.sc.biap.util.DriveImageStore
-import com.sc.biap.util.DriveSyncWorker
-import com.sc.biap.util.EncryptionUtils
 import com.sc.biap.util.FileUtils
 import com.sc.biap.util.GoogleDriveSyncManager
 import com.sc.biap.util.ImageUploadWorker
@@ -87,8 +83,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
         // Drive filenames for the sync key (the legacy one held it in plain text), where the last
         // sync time is kept, and the one-off karigar-link marker.
-        private const val KEY_FILE_WRAPPED = "sync_key.enc"
-        private const val KEY_FILE_LEGACY = "sync_key.txt"
+        internal const val KEY_FILE_WRAPPED = "sync_key.enc"
+        internal const val KEY_FILE_LEGACY = "sync_key.txt"
         private const val SYNC_PREFS = "biap_sync"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_KARIGARS_LINKED = "karigars_linked"
@@ -124,6 +120,15 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     // Also used by DriveImageStore: photos travel over the same transport as the data.
     val driveSyncManager = GoogleDriveSyncManager()
 
+    private val drivePassphrase = DrivePassphrase(
+        context = context,
+        authManager = authManager,
+        drive = driveSyncManager,
+        json = json,
+        catalogue = { _biData.value },
+        onReset = { recordSyncCompleted() }
+    )
+
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _isSyncing = MutableStateFlow(false)
     override val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -147,7 +152,6 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override val lastSyncAt: StateFlow<Long> = _lastSyncAt.asStateFlow()
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     override val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
-    private var driveFileId: String? = null
 
     private var currentDb: AppDatabase? = null
     private val currentDaoFlow = MutableStateFlow<DesignDao?>(null)
@@ -175,11 +179,6 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     }
     private var dbCollectionJob: Job? = null
 
-    // Exactly one live WorkInfo observer. Previously every syncWithGoogleDrive() call
-    // launched a collector that never completed, so N taps left N collectors racing to
-    // write _syncStatus - and a cancelled one could overwrite a newer one's Success.
-    private var syncObserverJob: Job? = null
-
     init {
         followCompany()
         repositoryScope.launch {
@@ -193,7 +192,6 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     currentDb?.close()
                     currentDb = null
                     currentDaoFlow.value = null
-                    driveFileId = null
 
                     val suffix = getDatabaseSuffix(userKey)
                     // First: a database written under the old MD5 name is carried over, with
@@ -679,118 +677,13 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    /**
-     * Change the passphrase while keeping the backup readable.
-     *
-     * The sync KEY is never regenerated - only the envelope around it. That is the whole
-     * point: the catalogue in Drive stays encrypted under the same key, so it remains
-     * decryptable and no other device is orphaned. Only sync_key.enc is rewritten, and it is
-     * rewritten IN PLACE using its existing file id, so Drive gains no second copy.
-     */
-    override suspend fun changeSyncPassphrase(
-        current: CharArray,
-        new: CharArray
-    ): String? = withContext(Dispatchers.IO) {
-        if (new.size < SyncPassphrase.MIN_LENGTH) {
-            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
-        }
-        val token = authManager.getAccessToken()
-            ?: return@withContext "Could not reach Google Drive. Check your connection."
+    override suspend fun changeSyncPassphrase(current: CharArray, new: CharArray): String? = drivePassphrase.change(current, new)
 
-        val keyFileId = driveSyncManager.searchFile(token, KEY_FILE_WRAPPED)
-            ?: return@withContext "No backup found on Drive yet. Sync once first."
-
-        val envelope = driveSyncManager.downloadFile(token, keyFileId)?.trim()
-            ?: return@withContext "Could not read the backup key from Drive."
-
-        val syncKey = SyncPassphrase.unwrap(envelope, current)
-        if (syncKey == null || !EncryptionUtils.isValidKey(syncKey)) {
-            return@withContext "That is not your current passphrase."
-        }
-
-        val rewrapped = SyncPassphrase.wrap(syncKey, new)
-        // Existing id passed deliberately: this REPLACES the envelope rather than adding one.
-        if (driveSyncManager.uploadFile(token, rewrapped, keyFileId, KEY_FILE_WRAPPED) == null) {
-            return@withContext "Could not save the new passphrase to Drive."
-        }
-
-        PassphraseStore.save(context, new)
-        return@withContext null
-    }
-
-    /**
-     * Start the backup over under a new passphrase, for a passphrase that is simply gone.
-     *
-     * WHY THIS CANNOT "RECOVER" ANYTHING:
-     *   The old envelope can only be opened by the old passphrase. Without it the existing
-     *   ciphertext is unreadable by anyone, including us. So there is nothing to recover -
-     *   only a choice between leaving dead ciphertext in Drive forever, or replacing it.
-     *
-     * WHY IT DOES NOT ACCUMULATE:
-     *   Both files are overwritten at their EXISTING file ids. However many times somebody
-     *   forgets, the Drive folder still holds exactly one sync_key.enc and one
-     *   bi_data.json.enc. The bytes being replaced were permanently undecryptable, so
-     *   nothing of value is destroyed.
-     *
-     * WHY IT REFUSES ON AN EMPTY DEVICE:
-     *   With no local designs there is nothing to re-upload, so this would trade an
-     *   unreadable backup for an empty one - and if another device still holds the old
-     *   passphrase, that device could have restored it. Guarded by the caller via
-     *   [localDesignCount].
-     */
-    override suspend fun resetSyncPassphrase(new: CharArray): String? = withContext(Dispatchers.IO) {
-        if (new.size < SyncPassphrase.MIN_LENGTH) {
-            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
-        }
-        if (_biData.value.designs.isEmpty()) {
-            return@withContext "There are no designs on this phone to back up."
-        }
-        val token = authManager.getAccessToken()
-            ?: return@withContext "Could not reach Google Drive. Check your connection."
-
-        // A brand-new key. The old one is unreachable, so it cannot be carried forward.
-        val freshKey = EncryptionUtils.generateRandomKey()
-
-        val keyFileId = driveSyncManager.searchFile(token, KEY_FILE_WRAPPED)
-        if (driveSyncManager.uploadFile(
-                token,
-                SyncPassphrase.wrap(freshKey, new),
-                keyFileId,
-                KEY_FILE_WRAPPED
-            ) == null
-        ) {
-            return@withContext "Could not save the new key to Drive."
-        }
-
-        // Re-encrypt this device's catalogue under the new key and overwrite the data file
-        // too - otherwise the new key would point at ciphertext it cannot open.
-        val payload = json.encodeToString(_biData.value)
-        val encrypted = runCatching { EncryptionUtils.encryptWithKey(payload, freshKey) }
-            .getOrNull()
-            ?: return@withContext "Could not encrypt the catalogue."
-
-        val dataFileId = driveSyncManager.searchFile(token)
-        if (driveSyncManager.uploadFile(token, encrypted, dataFileId, "bi_data.json.enc") == null) {
-            return@withContext "Could not upload the new backup."
-        }
-
-        // Any plaintext key left by an ancient build would now unlock nothing, but leaving
-        // it implies otherwise.
-        driveSyncManager.searchFile(token, KEY_FILE_LEGACY)?.let {
-            driveSyncManager.deleteFile(token, it)
-        }
-
-        PassphraseStore.save(context, new)
-        recordSyncCompleted()
-        return@withContext null
-    }
+    override suspend fun resetSyncPassphrase(new: CharArray): String? = drivePassphrase.reset(new)
 
     override fun resetSyncStatus() {
         _syncStatus.value = SyncStatus.Idle
     }
-
-    // True while the current sync is an automatic one, whose outcome is not announced.
-    @Volatile private var quietSync = false
 
     // The catalogue now lives with the company (CompanySync), which follows changes live.
     // These two only nudge it: on opening and leaving the app, and from pull-to-refresh.
@@ -856,247 +749,6 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
     // #endregion
-
-    private fun startSync(quiet: Boolean) {
-        // Debounce: ignore taps while a sync is already in flight rather than enqueueing
-        // another one. REPLACE would cancel the running job and restart it, which is both
-        // wasteful and the reason rapid taps used to end with no status at all.
-        if (_isSyncing.value) return
-        quietSync = quiet
-
-        if (authManager.currentUser.value == null) {
-            _syncStatus.value = SyncStatus.Error("No Google account signed in.")
-            return
-        }
-
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val syncRequest = OneTimeWorkRequestBuilder<DriveSyncWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                WorkRequest.MIN_BACKOFF_MILLIS,
-                TimeUnit.MILLISECONDS
-            )
-            .build()
-
-        val wm = WorkManager.getInstance(context)
-        wm.enqueueUniqueWork(
-            "GoogleDriveSync",
-            ExistingWorkPolicy.REPLACE,
-            syncRequest
-        )
-
-        // Only ever one observer alive; the previous one cannot outlive its request and
-        // clobber this one's result.
-        syncObserverJob?.cancel()
-        syncObserverJob = repositoryScope.launch {
-            wm.getWorkInfoByIdFlow(syncRequest.id).collect { workInfo ->
-                if (workInfo != null) {
-                    when (workInfo.state) {
-                        androidx.work.WorkInfo.State.ENQUEUED -> {
-                            // Still pending - either the first run or, after a retry, waiting
-                            // out the backoff. Treating this as Idle is what made a retrying
-                            // sync go completely silent: the spinner stopped and no message
-                            // was ever shown. It is still working, so say so.
-                            _isSyncing.value = true
-                            _syncStatus.value = SyncStatus.Syncing
-                        }
-
-                        androidx.work.WorkInfo.State.RUNNING -> {
-                            _isSyncing.value = true
-                            _syncStatus.value = SyncStatus.Syncing
-                        }
-
-                        androidx.work.WorkInfo.State.SUCCEEDED -> {
-                            _isSyncing.value = false
-                            recordSyncCompleted()
-                            // An automatic sync only moves the header's "synced at" time.
-                            _syncStatus.value = if (quietSync) {
-                                SyncStatus.Idle
-                            } else {
-                                SyncStatus.Success("Sync completed successfully.")
-                            }
-                            quietSync = false
-                            return@collect // terminal: stop observing
-                        }
-
-                        androidx.work.WorkInfo.State.FAILED -> {
-                            _isSyncing.value = false
-                            // Quiet failures are not announced either; the header's ageing
-                            // "synced" time is the signal, and the next open tries again.
-                            _syncStatus.value = if (quietSync) {
-                                SyncStatus.Idle
-                            } else {
-                                SyncStatus.Error("Sync failed in background execution.")
-                            }
-                            quietSync = false
-                            return@collect // terminal: stop observing
-                        }
-
-                        androidx.work.WorkInfo.State.CANCELLED -> {
-                            _isSyncing.value = false
-                            _syncStatus.value = SyncStatus.Idle
-                        }
-
-                        else -> {}
-                    }
-                }
-            }
-        }
-    }
-
-    suspend fun performSyncInternal(token: String, googleEmail: String): ListenableWorker.Result = withContext(Dispatchers.IO) {
-        try {
-            val dao = awaitDao(timeoutMs = 10_000) ?: return@withContext ListenableWorker.Result.failure()
-
-            // Guard: the open database must belong to the account this sync was requested for.
-            if (authManager.currentUser.value?.email != googleEmail) {
-                return@withContext ListenableWorker.Result.failure()
-            }
-
-            // --- Key management ---
-            //
-            // The sync key used to be uploaded as sync_key.txt in PLAIN TEXT, into the same
-            // Drive folder as the data it decrypts. Ciphertext and key side by side, which
-            // made the encryption close to decorative: anyone reaching the folder - or
-            // Google - held both halves.
-            //
-            // It is now wrapped with a passphrase that never leaves the device, so the
-            // folder holds two ciphertexts and no key. The cost is that a sync cannot
-            // proceed without the passphrase, and that is the point.
-            val localKey = EncryptionUtils.getOrGenerateLocalSyncKey(context)
-            val passphrase = PassphraseStore.get(context)
-
-            val wrappedFileId = driveSyncManager.searchFile(token, KEY_FILE_WRAPPED)
-            val legacyFileId = driveSyncManager.searchFile(token, KEY_FILE_LEGACY)
-
-            if (passphrase == null) {
-                // Distinguishes "choose one" from "enter the existing one", so the UI can
-                // ask the right question instead of a generic prompt.
-                val isFirstEver = wrappedFileId == null && legacyFileId == null
-                _syncStatus.value = SyncStatus.PassphraseRequired(isNewPassphrase = isFirstEver)
-                return@withContext ListenableWorker.Result.failure()
-            }
-
-            var candidateKey = localKey
-
-            when {
-                wrappedFileId != null -> {
-                    val envelope = driveSyncManager.downloadFile(token, wrappedFileId)?.trim()
-                    val unwrapped = envelope?.let { SyncPassphrase.unwrap(it, passphrase) }
-                    if (unwrapped == null || !EncryptionUtils.isValidKey(unwrapped)) {
-                        // Refuse rather than fall back to the local key: continuing would
-                        // re-encrypt the catalogue under a different key and orphan every
-                        // other device permanently.
-                        _syncStatus.value = SyncStatus.PassphraseRequired(isNewPassphrase = false)
-                        return@withContext ListenableWorker.Result.failure()
-                    }
-                    candidateKey = unwrapped
-                }
-
-                legacyFileId != null -> {
-                    // Migrate a plaintext key left by an older build: adopt it, re-upload it
-                    // wrapped, then delete the plaintext copy so it stops sitting there.
-                    val plain = driveSyncManager.downloadFile(token, legacyFileId)?.trim()
-                    if (!plain.isNullOrBlank() && EncryptionUtils.isValidKey(plain)) {
-                        candidateKey = plain
-                    }
-                    val wrapped = SyncPassphrase.wrap(candidateKey, passphrase)
-                    if (driveSyncManager.uploadFile(token, wrapped, null, KEY_FILE_WRAPPED) != null) {
-                        driveSyncManager.deleteFile(token, legacyFileId)
-                    }
-                }
-
-                else -> {
-                    // First sync for this Drive: publish the key wrapped from the outset.
-                    driveSyncManager.uploadFile(
-                        token,
-                        SyncPassphrase.wrap(candidateKey, passphrase),
-                        null,
-                        KEY_FILE_WRAPPED
-                    )
-                }
-            }
-
-            val fileId = driveSyncManager.searchFile(token, "bi_data.json.enc")
-            driveFileId = fileId
-            val localData = snapshotFromDao(dao)
-
-            if (fileId == null) {
-                // First upload for this Drive.
-                val encrypted = EncryptionUtils.encryptWithKey(json.encodeToString(localData), candidateKey)
-                driveFileId = driveSyncManager.uploadFile(token, encrypted, null, "bi_data.json.enc")
-                EncryptionUtils.saveLocalSyncKey(context, candidateKey)
-                triggerLocalBackup()
-                return@withContext ListenableWorker.Result.success()
-            }
-
-            val encryptedContent = driveSyncManager.downloadFile(token, fileId)
-            if (encryptedContent.isNullOrBlank()) {
-                // Self-heal a zero-byte artifact left by an interrupted upload (BUG-06).
-                val encrypted = EncryptionUtils.encryptWithKey(json.encodeToString(localData), candidateKey)
-                driveSyncManager.uploadFile(token, encrypted, fileId, "bi_data.json.enc")
-                EncryptionUtils.saveLocalSyncKey(context, candidateKey)
-                triggerLocalBackup()
-                return@withContext ListenableWorker.Result.success()
-            }
-
-            // Decrypt: candidate (remote) key first, then the local key (BUG-05).
-            var usedKey = candidateKey
-            var decryptedJson = try {
-                EncryptionUtils.decryptWithKey(encryptedContent, candidateKey)
-            } catch (e: Exception) {
-                null
-            }
-            if (decryptedJson == null && candidateKey != localKey) {
-                decryptedJson = try {
-                    EncryptionUtils.decryptWithKey(encryptedContent, localKey)
-                } catch (e: Exception) {
-                    null
-                }
-                if (decryptedJson != null) {
-                    usedKey = localKey
-                    // The escrowed key did not match the real payload; repair it - wrapped,
-                    // never in plain text, which is what this whole change is about.
-                    if (wrappedFileId != null) {
-                        driveSyncManager.uploadFile(
-                            token,
-                            SyncPassphrase.wrap(localKey, passphrase),
-                            wrappedFileId,
-                            KEY_FILE_WRAPPED
-                        )
-                    }
-                }
-            }
-
-            val remoteData = if (decryptedJson != null) LegacyBackupDecoder.decode(decryptedJson) else null
-
-            if (remoteData == null) {
-                // Unreadable payload (legacy key scheme or corruption): quarantine it,
-                // then start fresh from the local snapshot (BUG-03 terminal case).
-                driveSyncManager.renameFile(token, fileId, "bi_data.json.enc.unreadable_${System.currentTimeMillis()}")
-                val encrypted = EncryptionUtils.encryptWithKey(json.encodeToString(localData), usedKey)
-                driveFileId = driveSyncManager.uploadFile(token, encrypted, null, "bi_data.json.enc")
-                EncryptionUtils.saveLocalSyncKey(context, usedKey)
-                triggerLocalBackup()
-                return@withContext ListenableWorker.Result.success()
-            }
-
-            val mergedData = SyncMerger.merge(localData, remoteData)
-            dao.importData(mergedData)
-            val reEncrypted = EncryptionUtils.encryptWithKey(json.encodeToString(mergedData), usedKey)
-            driveSyncManager.uploadFile(token, reEncrypted, fileId, "bi_data.json.enc")
-            EncryptionUtils.saveLocalSyncKey(context, usedKey)
-            triggerLocalBackup()
-            ListenableWorker.Result.success()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            ListenableWorker.Result.retry()
-        }
-    }
 
     override fun signOut(onComplete: () -> Unit) {
         // Signing out of the app clears the identity as well as the Drive grant,

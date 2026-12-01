@@ -50,6 +50,26 @@ def dead():
     return out
 
 
+PRIVATE = re.compile(
+    r"^\s*(?:@\w+\s+)*private\s+(?:(?:suspend|inline|const|lateinit)\s+)*(fun|val|var)\s+(?:<[^>]+>\s*)?"
+    r"(?:[\w.]+\.)?(\w+)",
+    re.M,
+)
+
+
+def dead_private():
+    """Private members whose name appears only once in their own file - the declaration."""
+    out = []
+    for f in files():
+        if "/test/" in f.as_posix() or "/androidTest/" in f.as_posix():
+            continue
+        s = without_comments(f.read_text(encoding="utf-8"))
+        for m in PRIVATE.finditer(s):
+            if len(re.findall(r"\b" + re.escape(m.group(2)) + r"\b", s)) == 1:
+                out.append((f, "private " + m.group(1), m.group(2)))
+    return out
+
+
 def remove(f, kind, name):
     lines = f.read_text(encoding="utf-8").split("\n")
     pat = re.compile(r"^(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:\w+\s+)*" + kind + r"\s+(?:<[^>]+>\s+)?(?:[\w.<>?, ]+\.)?" + re.escape(name) + r"\b")
@@ -91,7 +111,7 @@ def remove(f, kind, name):
     del lines[top:end + 1]
     while top < len(lines) and top > 0 and lines[top].strip() == "" and lines[top - 1].strip() == "":
         del lines[top]
-    f.write_text("\n".join(lines), encoding="utf-8")
+    f.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
@@ -101,6 +121,7 @@ if __name__ == "__main__":
             remove(f, kind, name)
             print("removed", f.relative_to(ROOT).as_posix(), kind, name)
         found = dead()
+    found += dead_private()  # listed, never auto-removed: a private member can be a deliberate stub
     for f, kind, name in found:
         print("dead", f.relative_to(ROOT).as_posix(), kind, name)
     print(f"deadcode: {len(found)} left")

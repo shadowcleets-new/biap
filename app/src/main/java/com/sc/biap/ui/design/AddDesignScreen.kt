@@ -120,11 +120,6 @@ import kotlinx.coroutines.launch
 
 // #region 2. Local Constants & Geometry
 
-// Artwork and control geometry: intentionally not on the AtelierSpacing scale, which
-// governs layout rhythm rather than the intrinsic size of images, icons and chips.
-private val ImagePickerHeight = 200.dp
-private val OverlayIconSize = 20.dp
-private val EmptyStateIconSize = 40.dp
 private val SizeTokenWidth = 56.dp
 private val RemoveIconSize = 18.dp
 private val TabVerticalPadding = 6.dp

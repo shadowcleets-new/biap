@@ -43,15 +43,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,8 +62,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -119,7 +114,6 @@ import com.sc.biap.theme.labelLargeStrong
 import com.sc.biap.theme.success
 import com.sc.biap.theme.titleLargeStrong
 import com.sc.biap.theme.titleMediumStrong
-import com.sc.biap.theme.warning
 import com.sc.biap.ui.components.InputFilters
 import com.sc.biap.ui.components.ShareOptionsDialog
 import com.sc.biap.ui.components.filterInput
@@ -142,14 +136,6 @@ fun defaultDesignDetailViewModel(designId: String): DesignDetailViewModel {
 }
 
 // Stock at or below this count reads as low rather than healthy.
-
-// Artwork and control geometry: intrinsic sizes, deliberately off the AtelierSpacing
-// scale, which governs layout rhythm rather than how big an image or glyph is.
-private val HeroImageHeight = 280.dp
-private val SizeTokenWidth = 56.dp
-private val EmptyStateIconSize = 40.dp
-private val OverlayIconSize = 20.dp
-private val RemoveIconSize = 18.dp
 
 /** The rupee column keeps one edge while typing, so the prices still read down. */
 private val PriceWellWidth = 110.dp
@@ -1352,157 +1338,6 @@ private fun SizeStockPriceEditorCard(
  */
 
 /**
- * Says plainly that this design is out of the working catalogue, and why that is reversible.
- *
- * Tonal rather than an error colour: archiving is a normal, intended act, not a fault.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ArchivedNotice() {
-    Card(
-        shape = AtelierShapes.CornerLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AtelierSpacing.Base),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-        ) {
-            Icon(
-                Icons.Default.Archive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column {
-                Text("Archived", style = MaterialTheme.typography.titleMediumStrong)
-                Text(
-                    "Hidden from the catalogue. Its stock and prices are kept, and it can be " +
-                        "restored at any time.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun InventoryPricingCard(design: Design, focusSize: String? = null) {
-    Card(
-        shape = AtelierShapes.CornerLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AtelierSpacing.Base),
-            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
-        ) {
-            Text("Inventory & Pricing", style = MaterialTheme.typography.titleMediumStrong)
-
-            if (design.sizeInventories.isEmpty()) {
-                Text(
-                    "No size options configured for this design.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                val sortedInventories = design.sizeInventories.sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-                // Keyed on the design ID (not the object) so a background sync
-                // refresh does not reset the user's selection; clamped as a
-                // value instead of writing state during composition (BUG-16).
-                var selectedSizeIndexRaw by remember(design.id) {
-                    // Start on the size the catalogue was asking about, if it was asking.
-                    // coerceAtLeast(0) covers a size that has since been renamed or removed -
-                    // arriving at the first size is better than arriving at nothing.
-                    mutableStateOf(
-                        sortedInventories
-                            .indexOfFirst { it.size.equals(focusSize, ignoreCase = true) }
-                            .coerceAtLeast(0)
-                    )
-                }
-                val selectedSizeIndex = selectedSizeIndexRaw.coerceIn(0, (sortedInventories.size - 1).coerceAtLeast(0))
-
-                val activeInventory = sortedInventories.getOrNull(selectedSizeIndex)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = AtelierSpacing.Micro),
-                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-                ) {
-                    sortedInventories.forEachIndexed { index, inv ->
-                        val isSelected = selectedSizeIndex == index
-                        InputChip(
-                            selected = isSelected,
-                            onClick = { selectedSizeIndexRaw = index },
-                            label = { Text(com.sc.biap.util.SizeUtils.label(inv.size), style = MaterialTheme.typography.labelLargeStrong) },
-                            colors = InputChipDefaults.inputChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(AtelierSpacing.Compact))
-
-                if (activeInventory != null) {
-                    val stockColor = when {
-                        activeInventory.stock == 0 -> MaterialTheme.colorScheme.error
-
-                        activeInventory.stock <= com.sc.biap.data.StockLevel.low ->
-                            MaterialTheme.colorScheme.warning
-
-                        else -> MaterialTheme.colorScheme.success
-                    }
-
-                    Card(
-                        shape = AtelierShapes.CornerMedium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(AtelierSpacing.Base),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Price", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = "₹${FileUtils.formatPrice(activeInventory.price)}",
-                                    style = MaterialTheme.typography.titleMediumStrong,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Availability", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = if (activeInventory.stock == 0) "Out of Stock" else "${activeInventory.stock} items",
-                                    style = MaterialTheme.typography.titleMediumStrong,
-                                    color = stockColor
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Add and remove karigars for this design.
  *
  * Its working copy and the new-name input are local; only the confirmed list crosses
@@ -1912,53 +1747,6 @@ private fun DesignImageCard(
                 selected = page,
                 onSelect = onPageChange
             )
-        }
-    }
-}
-
-/**
- * Shown when a design HAS a photo that this device could not fetch.
- *
- * Deliberately worded as a temporary problem rather than a missing one: the bytes are in
- * Storage, so telling someone their photo is gone would send them off to re-shoot a design
- * that never needed it. The retry is here because the earlier behaviour - resolve once, then
- * stay blank forever - turned a moment without signal into a permanently empty frame.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PhotoUnavailable(onRetry: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-    ) {
-        Icon(
-            Icons.Default.CloudOff,
-            contentDescription = null,
-            modifier = Modifier.size(EmptyStateIconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "Photo could not be loaded",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "It is saved in the cloud - check your connection.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        TextButton(
-            shapes = ButtonDefaults.shapes(),
-            onClick = onRetry,
-            modifier = Modifier.minimumInteractiveComponentSize()
-        ) {
-            Icon(
-                Icons.Default.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.IconSize)
-            )
-            Spacer(Modifier.width(AtelierSpacing.Micro))
-            Text("Try again")
         }
     }
 }
