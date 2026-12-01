@@ -120,7 +120,6 @@ fun defaultBusinessHubViewModel(): BusinessHubViewModel {
     return viewModel { BusinessHubViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KarigarActivitiesScreen(
     onBack: () -> Unit,
@@ -519,7 +518,6 @@ internal fun HubSectionHeading(title: String, hint: String? = null, onAdd: (() -
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KarigarPool(
     karigars: List<Karigar>,
@@ -568,7 +566,6 @@ private fun KarigarPool(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityDropZone(
     activity: String,
@@ -796,7 +793,6 @@ private fun AssignedChip(name: String, onRemove: () -> Unit) {
 
 // #region 4. Dialogs
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NameDialog(
     title: String,

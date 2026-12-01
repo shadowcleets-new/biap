@@ -78,7 +78,6 @@ fun defaultWorkManagementViewModel(): WorkManagementViewModel {
     return viewModel { WorkManagementViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkManagementScreen(
     onBack: () -> Unit,

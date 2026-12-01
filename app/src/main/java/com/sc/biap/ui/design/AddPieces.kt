@@ -128,7 +128,6 @@ fun StepRail(filled: Int, total: Int = 5, modifier: Modifier = Modifier) {
  * the same thing in words - "0 of 5", "Required", "3 on" - so the section can be read
  * without opening it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FormSection(
     number: Int,
@@ -215,7 +214,6 @@ fun FormSection(
  * the usual habit - makes the field jump the moment somebody types, and this form has five
  * of them stacked.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FieldWell(
     label: String,
@@ -266,7 +264,6 @@ fun FieldWell(
  * sizes the value at bodyLarge, which is smaller and lighter than the value wants to be
  * here. The label sits above the value permanently instead, so nothing moves when you type.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WellTextField(
     label: String,

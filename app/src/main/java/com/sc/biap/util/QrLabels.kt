@@ -61,7 +61,7 @@ object QrLabels {
         val rest = text.removePrefix(prefix)
         val id = URLDecoder.decode(rest.substringBefore('?'), "UTF-8").takeIf { it.isNotBlank() } ?: return null
         val size = rest.substringAfter("?size=", "").takeIf { it.isNotBlank() }?.let { URLDecoder.decode(it, "UTF-8") }
-            ?.let { com.sc.biap.util.SizeUtils.stored(it) }
+            ?.let { SizeUtils.stored(it) }
         return id to size
     }
     // #endregion
@@ -111,7 +111,7 @@ object QrLabels {
             typeface = Typeface.DEFAULT_BOLD
         }
         val small = Paint(ink).apply { textSize = 8f }
-        c.drawText(DesignShare.ellipsize(size?.let { com.sc.biap.util.SizeUtils.label(it) } ?: "ALL", big, textWidth), textLeft, box.top + pad + 22f, big)
+        c.drawText(DesignShare.ellipsize(size?.let { SizeUtils.label(it) } ?: "ALL", big, textWidth), textLeft, box.top + pad + 22f, big)
         // The name over two lines at most; enough to tell labels apart on a rack.
         val words = design.name.split(' ')
         var line = ""

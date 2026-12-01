@@ -77,8 +77,7 @@ object FileUtils {
         val fileB = File(b)
         val absA = fileA.isAbsolute || a.startsWith("/")
         val absB = fileB.isAbsolute || b.startsWith("/")
-        if (absA && absB) return false
-        return fileA.name == fileB.name
+        return !(absA && absB) && fileA.name == fileB.name
     }
 
     /**

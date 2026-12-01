@@ -58,7 +58,6 @@ private const val MAX_LABEL = 8
 // #endregion
 
 // #region 3. Main export
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current

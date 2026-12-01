@@ -132,7 +132,6 @@ fun AuthBackButton(onBack: () -> Unit) {
 }
 
 /** The big screen title. displayLarge is the point - type is the hero in this language. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AuthTitle(title: String, supporting: String) {
     Column {
@@ -168,7 +167,6 @@ fun AuthTitle(title: String, supporting: String) {
  *   and centres the pair in the pill. The value keeps a heading-weight style so the number
  *   stays the thing the eye lands on.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AuthField(
     state: TextFieldState,
@@ -309,7 +307,6 @@ fun AuthPrimaryAction(
  * [highlighted] lifts one row into tertiaryContainer - the consequential grant deserves
  * to look different from the reassuring ones.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AuthInfoCard(
     title: String,
@@ -338,7 +335,6 @@ fun AuthInfoCard(
 }
 
 /** One OTP digit cell. Filled when it holds a digit, outlined-empty when it does not. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OtpCell(digit: Char?, isNext: Boolean, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

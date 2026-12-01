@@ -68,7 +68,6 @@ private val MenuWidth = 268.dp
 private val ItemHeight = 56.dp
 private val ItemGap = 2.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AccountMenu(
     expanded: Boolean,

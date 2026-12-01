@@ -76,7 +76,6 @@ private val CellWidth = 52.dp
 private val CellGap = 6.dp
 private val RowRadius = 28.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CatalogueRow(
     design: Design,
@@ -246,7 +245,6 @@ private fun SizeMatrix(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeCell(
     inventory: SizeInventory,
@@ -328,7 +326,7 @@ private fun SizeCell(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = com.sc.biap.util.SizeUtils.label(inventory.size.uppercase()),
+            text = SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
             color = content.copy(alpha = 0.75f),
             maxLines = 1,

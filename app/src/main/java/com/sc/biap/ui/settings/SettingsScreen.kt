@@ -85,7 +85,6 @@ private val GroupRadiusLarge = 28.dp
 private val GroupRadiusTight = 6.dp
 private val RowMinHeight = 76.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -469,7 +468,6 @@ fun SettingsScreen(
  * of explanation, and "switches to AMOLED black while battery saver is on" does not fit in
  * a segment. Shapes run leading-to-trailing so the group reads as one block.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -530,7 +528,6 @@ private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
  * them side by side, with reset in a quieter treatment, is what stops the destructive one
  * being tapped by reflex.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PassphraseRow(onChange: () -> Unit, onReset: () -> Unit) {
     ActionPair(
@@ -615,7 +612,6 @@ private fun SectionLabel(text: String) {
  * The whole row is the target, not just the switch. A 52dp switch is a small thing to hit
  * accurately, and there is nothing else the row could mean.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsSwitchRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,

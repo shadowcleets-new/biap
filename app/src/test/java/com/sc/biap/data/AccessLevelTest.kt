@@ -117,16 +117,16 @@ class AccessLevelTest {
 }
 
 class AccessLevelPermissionsTest {
-    @org.junit.Test fun permissionsMatchTheAgreedTable() {
+    @Test fun permissionsMatchTheAgreedTable() {
         val prices = AccessLevel.entries.filter { it.canSeePrices }.toSet()
         val workshop = AccessLevel.entries.filter { it.canSeeWorkshop }.toSet()
         val share = AccessLevel.entries.filter { it.canShare }.toSet()
         val edit = AccessLevel.entries.filter { it.canEditCatalogue }.toSet()
-        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.ACCOUNTANT), prices)
-        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), workshop)
-        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), share)
-        org.junit.Assert.assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.STAFF), edit)
-        org.junit.Assert.assertEquals(AccessLevel.OWNER, AccessLevel.fromName("SUPER_ADMIN"))
-        org.junit.Assert.assertEquals(AccessLevel.VIEWER, AccessLevel.fromName(null))
+        assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.ACCOUNTANT), prices)
+        assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), workshop)
+        assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER), share)
+        assertEquals(setOf(AccessLevel.OWNER, AccessLevel.ADMIN, AccessLevel.MANAGER, AccessLevel.STAFF), edit)
+        assertEquals(AccessLevel.OWNER, AccessLevel.fromName("SUPER_ADMIN"))
+        assertEquals(AccessLevel.VIEWER, AccessLevel.fromName(null))
     }
 }

@@ -60,7 +60,6 @@ fun ShareOptionSwitches(state: ShareOptionsState) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShareOptionsDialog(
     title: String,

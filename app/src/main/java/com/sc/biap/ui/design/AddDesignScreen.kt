@@ -165,7 +165,6 @@ private fun defaultAddDesignViewModel(): AddDesignViewModel {
     return viewModel { AddDesignViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AddDesignScreen(
     onBack: () -> Unit,
@@ -387,7 +386,6 @@ fun AddDesignScreen(
 
 // #region 4. Top Bar
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AddDesignTopBar(
     canSave: Boolean,
@@ -453,7 +451,6 @@ private fun AddDesignTopBar(
 
 // #region 6. Basic Details
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BasicDetailsCard(
     name: TextFieldState,
@@ -485,7 +482,6 @@ private fun BasicDetailsCard(
  * The size matrix. Turning a size on reveals its own stock and price row, because
  * an atelier prices per size - an XXL is not the same money as an S.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeScaleAndPricingCard(
     availableSizes: List<String>,
@@ -562,7 +558,6 @@ private fun SizeScaleAndPricingCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeScaleChipRow(
     availableSizes: List<String>,
@@ -626,7 +621,6 @@ private fun SizeScaleChipRow(
  * typed while only well-formed values are pushed upward, so a half-typed price can
  * never be read back as a different amount.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeInventoryRow(
     size: String,
@@ -716,7 +710,6 @@ private fun SizeInventoryRow(
 
 // #region 8. Karigars
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun KarigarAssignmentCard(
     karigars: List<String>,
@@ -809,7 +802,6 @@ private fun KarigarAssignmentCard(
 
 // #region 9. Attributes & Custom Fields
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AttributesAndCustomFieldsCard(
     customFields: Map<String, String>,
@@ -870,7 +862,6 @@ private fun AttributesAndCustomFieldsCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AttributeScopeTabs(
     titles: List<String>,
@@ -915,7 +906,6 @@ private fun AttributeScopeTabs(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AttributeFieldRow(
     label: String,
@@ -976,7 +966,6 @@ private fun AttributeFieldRow(
 }
 
 /** Composes a new attribute: name, which garment it belongs to, and whether it is global. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CustomFieldComposer(
     onAddField: (String, Boolean) -> Unit
@@ -1060,7 +1049,6 @@ private fun CustomFieldComposer(
 
 // #region 10. Dialogs
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DiscardChangesDialog(
     onDiscard: () -> Unit,
@@ -1091,7 +1079,6 @@ internal fun DiscardChangesDialog(
 }
 
 /** Gallery or camera. Kept as a dialog so the choice is explicit rather than a guess. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PhotoSourceDialog(
     onDismiss: () -> Unit,
@@ -1136,7 +1123,6 @@ private fun PhotoSourceDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RemoveSizeDialog(
     size: String,
@@ -1173,7 +1159,6 @@ private fun RemoveSizeDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CustomSizeDialog(
     availableSizes: List<String>,
@@ -1227,7 +1212,6 @@ private fun CustomSizeDialog(
 // #region 11. Helper Utilities
 
 /** Every card on this form shares one silhouette; defined once so they cannot drift apart. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SectionCard(content: @Composable () -> Unit) {
     // Was a Card. FormSection is the container now, so a second one here would be a card

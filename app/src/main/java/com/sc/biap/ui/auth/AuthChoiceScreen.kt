@@ -195,7 +195,6 @@ fun AuthChoiceScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChoiceTile(
     title: String,

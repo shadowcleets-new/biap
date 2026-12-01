@@ -38,15 +38,12 @@ object LegacyDatabaseMigrator {
     private val SQLITE_MAGIC = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
     /** True if [file] is an UNENCRYPTED SQLite database. */
-    fun isPlaintextDatabase(file: File): Boolean {
-        if (!file.exists() || file.length() < SQLITE_MAGIC.size) return false
-        return try {
-            val head = ByteArray(SQLITE_MAGIC.size)
-            file.inputStream().use { it.read(head) }
-            head.contentEquals(SQLITE_MAGIC)
-        } catch (e: Exception) {
-            false
-        }
+    fun isPlaintextDatabase(file: File): Boolean = !(!file.exists() || file.length() < SQLITE_MAGIC.size) && try {
+        val head = ByteArray(SQLITE_MAGIC.size)
+        file.inputStream().use { it.read(head) }
+        head.contentEquals(SQLITE_MAGIC)
+    } catch (e: Exception) {
+        false
     }
 
     /**

@@ -396,7 +396,6 @@ private fun Label(text: String) {
 
 // #region 3. Adding a batch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddBatchDialog(
     size: String,

@@ -360,7 +360,6 @@ private fun OrderCard(
  * background from white marble to dark studio, and white text alone survives about half of
  * them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
     val grouped = remember(order) { order.linesByDesign().entries.toList() }
@@ -438,7 +437,6 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
 
 // #region 4. Cancelling
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(

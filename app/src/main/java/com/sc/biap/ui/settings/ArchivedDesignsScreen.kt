@@ -65,7 +65,6 @@ import kotlinx.coroutines.launch
 // #endregion
 
 // #region 2. Main export
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchivedDesignsScreen(
     onBack: () -> Unit,
@@ -130,7 +129,6 @@ fun ArchivedDesignsScreen(
 // #endregion
 
 // #region 3. Pieces
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArchivedRow(design: Design, canRestore: Boolean, onOpen: () -> Unit, onRestore: () -> Unit) {
     val scheme = MaterialTheme.colorScheme

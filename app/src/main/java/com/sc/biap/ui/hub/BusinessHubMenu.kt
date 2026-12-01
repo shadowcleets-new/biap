@@ -70,7 +70,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.AttributeDrift
 // #endregion
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusinessHubScreen(
     /** Null when shown as the Workshop tab, which has the app's own header instead. */
@@ -185,7 +184,6 @@ fun BusinessHubScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AttributeTidyDialog(
     drifts: List<AttributeDrift>,

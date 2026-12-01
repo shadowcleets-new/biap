@@ -44,7 +44,6 @@ val ColorScheme.warning: Color
 val ColorScheme.success: Color
     get() = if (background.luminance() < 0.5f) HeritageDarkSuccess else HeritageLightSuccess
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BiapTheme(
     /**

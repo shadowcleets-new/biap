@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sc.biap.security.SyncPassphrase
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChangePassphraseDialog(
     onDismiss: () -> Unit,
@@ -104,7 +103,6 @@ fun ChangePassphraseDialog(
  * because "12 designs will become your new backup" is concrete in a way that "your data is
  * safe" is not.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ResetPassphraseDialog(
     designCount: Int,
@@ -206,7 +204,6 @@ private fun PassphraseField(state: TextFieldState, label: String) {
  * Passphrase for a backup FILE. Saving asks twice (a typo would lock the file forever);
  * restoring asks once. May differ from the Drive passphrase - the file stands on its own.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackupFilePassphraseDialog(
     saving: Boolean,

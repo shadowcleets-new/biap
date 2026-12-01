@@ -127,7 +127,7 @@ class MainActivity : FragmentActivity() {
         if (!debuggable || !java.io.File(filesDir, "use_emulators").exists()) return
         runCatching {
             com.google.firebase.firestore.FirebaseFirestore.getInstance().useEmulator("10.0.2.2", 8080)
-            com.google.firebase.auth.FirebaseAuth.getInstance().useEmulator("10.0.2.2", 9099)
+            FirebaseAuth.getInstance().useEmulator("10.0.2.2", 9099)
             com.google.firebase.storage.FirebaseStorage.getInstance().useEmulator("10.0.2.2", 9199)
         }
     }
@@ -243,7 +243,6 @@ fun AuthNavigationScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmailAuthScreen(
     auth: FirebaseAuth,
@@ -361,7 +360,6 @@ fun EmailAuthScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PhoneAuthScreen(
     auth: FirebaseAuth,
