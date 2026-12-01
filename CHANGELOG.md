@@ -111,7 +111,7 @@ the commit record; they were not written at the time.
 
 ### 2. Surgical Technical Modifications
 - **Modified Files:**
-  - `security/LegacyDatabaseMigrator.kt`: a raw NUL byte in `SQLITE_MAGIC` became ` `. The bytes are identical at runtime, and git now treats the file as text.
+  - `security/LegacyDatabaseMigrator.kt`: a raw NUL byte in `SQLITE_MAGIC` became `\u0000`. The bytes are identical at runtime, and git now treats the file as text.
   - `.gitattributes` (new): `* text=auto eol=lf`.
   - `build.gradle.kts`: Spotless `lineEndings = UNIX`.
 - **Irreversible Actions:** Pushed 23 commits to `origin/main`. Installed the build on the owner's phone (backup `biap-device-backup-20261201-1518-cleanup.tar`).
