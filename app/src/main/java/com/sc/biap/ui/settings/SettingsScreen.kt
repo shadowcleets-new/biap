@@ -1,6 +1,9 @@
 package com.sc.biap.ui.settings
 
 import com.sc.biap.data.StockLevel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Remove
@@ -90,6 +93,7 @@ private val RowMinHeight = 76.dp
 fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onArchived: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -309,6 +313,32 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
+        // Archived designs, with a way back. Opens the list; restoring happens there.
+        val archivedCount = repository.biData.collectAsStateWithLifecycle().value.designs.count { it.isArchived }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(GroupRadiusLarge))
+                .background(scheme.surfaceContainerHigh)
+                .clickable(onClick = onArchived)
+                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Default.Archive, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(24.dp))
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Archived designs", style = MaterialTheme.typography.titleMediumEmphasized, color = scheme.onSurface)
+                Text(
+                    if (archivedCount == 0) "None" else "$archivedCount archived · see and restore them",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant)
+        }
+
+        Spacer(Modifier.height(10.dp))
+
         // What "running low" means everywhere: the banner, the size colours, the filter, the
         // widget and the Monday reminder.
         val lowAt = StockLevel.low
@@ -332,12 +362,12 @@ fun SettingsScreen(
             }
             IconButton(
                 onClick = { StockLevel.set(context, lowAt - 1) },
-                enabled = lowAt > StockLevel.RANGE.first,
+                enabled = lowAt > StockLevel.RANGE.first && com.sc.biap.ui.managesBusiness(),
             ) { Icon(Icons.Default.Remove, contentDescription = "Fewer") }
             Text(lowAt.toString(), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
             IconButton(
                 onClick = { StockLevel.set(context, lowAt + 1) },
-                enabled = lowAt < StockLevel.RANGE.last,
+                enabled = lowAt < StockLevel.RANGE.last && com.sc.biap.ui.managesBusiness(),
             ) { Icon(Icons.Default.Add, contentDescription = "More") }
         }
 

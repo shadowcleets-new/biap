@@ -35,6 +35,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Profile : NavKey
 @Serializable data object AccessManagement : NavKey
 @Serializable data object Settings : NavKey
+/** Settings › Archived designs. */
+@Serializable data object ArchivedDesigns : NavKey
 /** Business Hub › Settings: the sizes the business makes. */
 @Serializable data object HubSettings : NavKey
 

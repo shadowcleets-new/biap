@@ -207,6 +207,14 @@ fun MainNavigation() {
         entry<Settings> {
           SettingsScreen(
             onBack = { backStack.removeLastOrNull() },
+            onArchived = { backStack.add(ArchivedDesigns) },
+            modifier = Modifier.safeDrawingPadding()
+          )
+        }
+        entry<ArchivedDesigns> {
+          com.sc.biap.ui.settings.ArchivedDesignsScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onOpenDesign = { backStack.add(DesignDetail(it)) },
             modifier = Modifier.safeDrawingPadding()
           )
         }
