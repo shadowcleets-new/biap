@@ -227,7 +227,7 @@ nodes:
   job.wipeOnRemoval:
     kind: job
     name: 'Paused/removed -> phone deletes company data, cached photos, widget summary'
-    code: ["app/src/main/java/com/sc/biap/data/DataRepository.kt::private suspend fun wipeCompanyData"]
+    code: ["app/src/main/java/com/sc/biap/data/DefaultDataRepository.kt::private suspend fun wipeCompanyData"]
     links: {reads: [sync.membership], writes: [store.room, sync.base, store.photoCache, out.widgetStock]}
 
   # ---------------------------------------------------------------- phone storage
@@ -425,7 +425,7 @@ nodes:
   ctl.archive:
     kind: control
     name: 'Archive / Restore a design'
-    code: ["app/src/main/java/com/sc/biap/data/DataRepository.kt::override fun setDesignArchived"]
+    code: ["app/src/main/java/com/sc/biap/data/DefaultDataRepository.kt::override fun setDesignArchived"]
     links: {sits_on: [screen.designDetail, screen.archived], writes: [val.archived, val.history], gated_by: [perm.editsCatalogue]}
   ctl.resetStock:
     kind: control
