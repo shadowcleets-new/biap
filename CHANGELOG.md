@@ -13,6 +13,34 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-01 10:45:00] - Session company-stage1
+### 1. Intent, Roles, & Context
+- **The Problem:** Access was cosmetic. Each person's catalogue lived in their own Google Drive, so employees saw nothing, roles enforced nothing, anyone could sign up, and there was no removal or audit.
+- **Specialist Personas Invoked:** Security architect, distributed-systems engineer, Android engineer.
+- **The Strategy:** One shared company dataset in Firestore, with sensitive parts (prices, karigars) in separate records only permitted roles can read. The phone keeps Room as an offline mirror, reconciled by a three-way merge (stock adds up across phones). Invite-only joining by verified phone or Google email. Photos move to members-only Firebase Storage.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `firestore.rules`, `storage.rules` (rewritten); `firestore-tests/` (48 emulator tests); `firebase.json` (emulators).
+  - `data/company/ThreeWay.kt`, `CompanyDocs.kt`, `CompanySync.kt`, `Membership.kt` (new); tests `ThreeWayTest`, `CompanyDocsTest`.
+  - `ui/auth/CompanyGate.kt` (new): set up / join / ask for invite / paused.
+  - `data/UserProfile.kt`: roles OWNER/ADMIN/MANAGER/ACCOUNTANT/STAFF/VIEWER with permission helpers.
+  - `data/DataRepository.kt`: sync hooks; Drive sync replaced by CompanySync.
+  - `util/DriveImageStore.kt`: Firebase Storage, with Drive fallback and copy-across.
+  - `MainActivity.kt`: company gate; debug-only emulator switch. `src/debug/res/xml/network_security_config.xml`.
+- **Irreversible Actions:** None yet. Nothing has been deployed to the live Firebase project.
+- **Payload/Schema Changes:** New Firestore collections (company, members, invites, designs, designPrices, designWorkshop, batches, batchCosts, orders, orderPrices, karigars, jobWork, workshop, catalogue, settings, history, audit). Storage `media/`.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `npm test` in firestore-tests (48/48); `gradlew testDebugUnitTest assembleDebug` passed. End to end on the Android emulator against local emulators:
+  - claim the company;
+  - Owner adds a design with a photo, which uploads to Storage;
+  - Staff joins by invite and sees the photo and stock, with no prices;
+  - Accountant sees prices but no karigars;
+  - an offline Staff sale plus a concurrent Owner sale add up (731250 → 731247).
+- **Resulting App State:** Ready for stage 2. Not deployed.
+- **Next Sprint Phase:** Stage 2: rebuild Manage access on members/invites, hide prices/workshop/sharing per role, Google/phone sign-in only plus account linking. Then go-live: deploy rules, install, claim on the owner's phone.
+
 ## [2026-11-30 11:00:00] - Session size-2xl
 ### 1. Intent, Roles, & Context
 - **The Problem:** The owner calls the size 2XL; the app showed XXL everywhere, including the widgets. Found while testing: a widget already on screen kept showing the summary from when its Glance session opened (stale sync time, old labels).
