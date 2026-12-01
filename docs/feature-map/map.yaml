@@ -14,6 +14,7 @@
 #
 # LINKS (all point FROM this node TO others)
 #   opens    navigates to        writes   creates or changes      reads   uses or displays
+#   sits_on  the screen a control sits on
 #   gated_by permission check    syncs_to company record it travels in   feeds  produces
 #
 # code: "path::text"  - the file must contain the text. Paths are from the repo root.
@@ -383,22 +384,22 @@ nodes:
     kind: control
     name: 'Long-press a size -> One less / One more'
     code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun nudgeStock"]
-    links: {writes: [val.stock, val.batch, val.history], gated_by: [perm.editsCatalogue]}
+    links: {sits_on: [screen.catalogue], writes: [val.stock, val.batch, val.history], gated_by: [perm.editsCatalogue]}
   ctl.search:
     kind: control
     name: 'Search (name, fabric, colour, size; "2XL" matches XXL)'
     code: ["app/src/main/java/com/sc/biap/ui/main/CatalogueList.kt::Name, fabric, colour, size"]
-    links: {reads: [val.design.name, val.customFields, val.size, val.design.karigars]}
+    links: {sits_on: [screen.catalogue], reads: [val.design.name, val.customFields, val.size, val.design.karigars]}
   ctl.scanLabel:
     kind: control
     name: 'Scan a label (QR) -> opens design at that size'
     code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun scanLabel()"]
-    links: {reads: [out.qrLabels], opens: [screen.designDetail, screen.sizeSheet]}
+    links: {sits_on: [screen.catalogue], reads: [out.qrLabels], opens: [screen.designDetail, screen.sizeSheet]}
   ctl.attentionFilter:
     kind: control
     name: 'Needs attention filter / banner'
     code: ["app/src/main/java/com/sc/biap/ui/main/MainScreenViewModel.kt::fun showAttention"]
-    links: {reads: [val.stock, setting.lowAt]}
+    links: {sits_on: [screen.catalogue], reads: [val.stock, setting.lowAt]}
   screen.addDesign:
     kind: screen
     name: 'New design - photos, name, category, sizes/stock/price, karigars, attributes'
@@ -420,17 +421,17 @@ nodes:
     kind: control
     name: 'Duplicate as a new colour'
     code: ["app/src/main/java/com/sc/biap/ui/design/DetailPieces.kt::Duplicate as a new colour"]
-    links: {writes: [val.design.name, val.size, val.price, val.customFields], gated_by: [perm.editsCatalogue]}
+    links: {sits_on: [screen.designDetail], writes: [val.design.name, val.size, val.price, val.customFields], gated_by: [perm.editsCatalogue]}
   ctl.archive:
     kind: control
     name: 'Archive / Restore a design'
     code: ["app/src/main/java/com/sc/biap/data/DataRepository.kt::override fun setDesignArchived"]
-    links: {writes: [val.archived, val.history], gated_by: [perm.editsCatalogue]}
+    links: {sits_on: [screen.designDetail, screen.archived], writes: [val.archived, val.history], gated_by: [perm.editsCatalogue]}
   ctl.resetStock:
     kind: control
     name: 'Reset size / all stock to 0 (keeps batches'' history, empties remaining)'
     code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun resetDesignStock"]
-    links: {writes: [val.stock, val.batch], gated_by: [perm.editsCatalogue]}
+    links: {sits_on: [screen.designDetail, screen.sizeSheet], writes: [val.stock, val.batch], gated_by: [perm.editsCatalogue]}
   screen.sizeSheet:
     kind: screen
     name: 'Size sheet - batches, add batch, make more, send out, edit sizes, reset size'
@@ -443,7 +444,7 @@ nodes:
     kind: control
     name: 'Bol kar bhariye - speak a send-out'
     code: ["app/src/main/java/com/sc/biap/data/VoiceCommand.kt::fun parseSpokenJob("]
-    links: {writes: [val.jobWork]}
+    links: {sits_on: [screen.sizeSheet], writes: [val.jobWork]}
   screen.orders:
     kind: screen
     name: 'Orders tab - list, edit, order again, cancel'
@@ -541,3 +542,130 @@ nodes:
     name: 'Design insights - selling pace, suggested cut per size'
     code: ["app/src/main/java/com/sc/biap/data/Demand.kt::fun designPace", "app/src/main/java/com/sc/biap/data/Demand.kt::fun suggestCut"]
     links: {reads: [val.order, val.batch, val.stock]}
+
+  # ---------------------------------------------------------------- dialog-level controls
+  ctl.addBatch:
+    kind: control
+    name: 'Add batch (size sheet) - batch no., pieces, price per piece, note'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Add batch for size $size"]
+    links: {sits_on: [screen.sizeSheet], writes: [val.batch, val.batch.cost, val.stock], gated_by: [perm.editsCatalogue, perm.seesPrices]}
+  ctl.makeMore:
+    kind: control
+    name: 'Make more (size sheet) - commission a karigar for more pieces'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Make more of size $size"]
+    links: {sits_on: [screen.sizeSheet], writes: [val.jobWork], reads: [val.karigar], gated_by: [perm.seesWorkshop]}
+  ctl.sendOut:
+    kind: control
+    name: 'Send these pieces for work - karigar, activity, how many, note (or speak it)'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Send size $size out"]
+    links: {sits_on: [screen.sizeSheet], writes: [val.jobWork, val.stock], reads: [val.karigar, cloud.activities], opens: [ctl.voiceEntry], gated_by: [perm.editsCatalogue, perm.seesWorkshop]}
+  ctl.receiveWork:
+    kind: control
+    name: 'Received / Put back in stock - pieces back from a karigar'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Put back in stock"]
+    links: {sits_on: [screen.sizeSheet, screen.workManagement], writes: [val.jobWork, val.stock, val.batch], gated_by: [perm.seesWorkshop]}
+  ctl.finishJob:
+    kind: control
+    name: 'Finish job - close work that will not come back in full'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Finish job"]
+    links: {sits_on: [screen.sizeSheet, screen.workManagement], writes: [val.jobWork], gated_by: [perm.seesWorkshop]}
+  ctl.sampleDecision:
+    kind: control
+    name: 'Sample - Approve / Not this one (Work management)'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/WorkManagementScreen.kt::Not this one"]
+    links: {sits_on: [screen.workManagement], writes: [val.jobWork, val.design.photos], gated_by: [perm.seesWorkshop]}
+  ctl.addWork:
+    kind: control
+    name: 'Add work - production of a new design, alteration, make more (Work management)'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/WorkDialogs.kt::What is wrong with them?"]
+    links: {sits_on: [screen.workManagement], writes: [val.jobWork, val.design.name], gated_by: [perm.seesWorkshop]}
+  ctl.karigarEdit:
+    kind: control
+    name: 'Karigar - add, rename, merge into another, remove'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubScreen.kt::Rename karigar"]
+    links: {sits_on: [screen.karigars], writes: [val.karigar, val.design.karigars, val.jobWork], gated_by: [perm.seesWorkshop]}
+  ctl.activityEdit:
+    kind: control
+    name: 'Activities - add, remove, assign karigars to an activity (drag)'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubScreen.kt::Add activity"]
+    links: {sits_on: [screen.karigars], writes: [cloud.activities, val.karigar], gated_by: [perm.seesWorkshop]}
+  ctl.tidySpellings:
+    kind: control
+    name: 'Attribute spellings - unify the same fabric/work/colour written differently'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubMenu.kt::Attribute spellings"]
+    links: {sits_on: [screen.workshop], writes: [val.customFields], gated_by: [perm.seesWorkshop]}
+  ctl.customSize:
+    kind: control
+    name: 'Custom size (Add design / edit) - a size not in the list; 2XL typed means XXL'
+    code: ["app/src/main/java/com/sc/biap/ui/design/AddDesignScreen.kt::fun CustomSizeDialog"]
+    links: {sits_on: [screen.addDesign, screen.designDetail], writes: [val.size], reads: [setting.houseSizes], gated_by: [perm.editsCatalogue]}
+  ctl.customField:
+    kind: control
+    name: 'Add a custom field - optionally "Use on every design"'
+    code: ["app/src/main/java/com/sc/biap/ui/design/AddDesignScreen.kt::Use on every design"]
+    links: {sits_on: [screen.addDesign, screen.designDetail], writes: [val.customFields, cloud.fields], gated_by: [perm.editsCatalogue]}
+  ctl.addPhoto:
+    kind: control
+    name: 'Add photos - camera or gallery, then crop/rotate (up to 5)'
+    code: ["app/src/main/java/com/sc/biap/ui/components/PhotoCrop.kt::fun rememberPhotoCropper"]
+    links: {sits_on: [screen.addDesign, screen.designDetail], writes: [val.design.photos], gated_by: [perm.editsCatalogue]}
+  ctl.takeAll:
+    kind: control
+    name: 'Take all N pieces / Put all back (New order)'
+    code: ["app/src/main/java/com/sc/biap/ui/orders/NewOrderScreen.kt::Put all $everything back"]
+    links: {sits_on: [screen.newOrder], writes: [val.order], reads: [val.stock]}
+  ctl.orderAgain:
+    kind: control
+    name: 'Order again - new order filled from an old one'
+    code: ["app/src/main/java/com/sc/biap/ui/orders/OrdersList.kt::Order again"]
+    links: {sits_on: [screen.orders], opens: [screen.newOrder], reads: [val.order, val.stock], gated_by: [perm.editsCatalogue]}
+  ctl.editOrder:
+    kind: control
+    name: 'Edit order / Cancel order - moves only the difference in stock'
+    code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun editOrder", "app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun cancelOrder"]
+    links: {sits_on: [screen.orders], writes: [val.order, val.stock, val.batch], gated_by: [perm.editsCatalogue]}
+  ctl.invite:
+    kind: control
+    name: 'Invite (Team Access) - phone or Google email, role, 7 days; message ready to send'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementViewModel.kt::fun invite(raw: String"]
+    links: {sits_on: [screen.teamAccess], writes: [cloud.invites, cloud.audit], gated_by: [perm.canAssign]}
+  ctl.changeRole:
+    kind: control
+    name: 'Change someone''s role (Team Access) - Owner changes move the Owners list too'
+    code: ["app/src/main/java/com/sc/biap/data/AccessLevelStore.kt::suspend fun assignRole"]
+    links: {sits_on: [screen.teamAccess], writes: [cloud.members, cloud.company, cloud.audit], gated_by: [perm.canAssign]}
+  ctl.pauseRemove:
+    kind: control
+    name: 'Pause access / Give access again / Remove from company'
+    code: ["app/src/main/java/com/sc/biap/data/AccessLevelStore.kt::suspend fun setStatus"]
+    links: {sits_on: [screen.teamAccess], writes: [cloud.members, cloud.company, cloud.audit], feeds: [job.wipeOnRemoval], gated_by: [perm.canAssign]}
+  ctl.reinvite:
+    kind: control
+    name: 'Re-invite (new number or account) - same person, same role; old login retired'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Re-invite (new number or account)"]
+    links: {sits_on: [screen.teamAccess], writes: [cloud.invites, cloud.members, cloud.audit], gated_by: [perm.canAssign]}
+  ctl.linkSignIn:
+    kind: control
+    name: 'Add a Google account / Add a phone number (Profile) - second way in'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/ProfileScreen.kt::Add a phone number"]
+    links: {sits_on: [screen.profile], opens: [screen.signIn]}
+  ctl.setUpCompany:
+    kind: control
+    name: 'Set up and become Owner (company gate) - once ever; first sync uploads everything'
+    code: ["app/src/main/java/com/sc/biap/ui/auth/CompanyGate.kt::Set up and become Owner"]
+    links: {sits_on: [screen.gate], writes: [cloud.company, cloud.members, cloud.audit], feeds: [sync.engine]}
+  ctl.joinInvite:
+    kind: control
+    name: 'Join as <role> (company gate) - uses the invite for this verified phone/email'
+    code: ["app/src/main/java/com/sc/biap/data/company/Membership.kt::suspend fun acceptInvite"]
+    links: {sits_on: [screen.gate], writes: [cloud.members, cloud.invites, cloud.company, cloud.audit]}
+  ctl.syncNow:
+    kind: control
+    name: 'Sync now (header button, pull to refresh, account menu)'
+    code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::suspend fun syncNow"]
+    links: {sits_on: [screen.catalogue, screen.accountMenu], feeds: [sync.engine]}
+  ctl.backupFile:
+    kind: control
+    name: 'Backup file - export / restore an encrypted .biap (passphrase)'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::SectionLabel(\"Backup file\")"]
+    links: {sits_on: [screen.settings], writes: [store.backupFile, store.room]}

@@ -6,7 +6,8 @@ BIAP feature map tool. Reads docs/feature-map/map.yaml.
   python tools/featuremap.py impact <query>   what a node touches and what touches it (query: id or words)
   python tools/featuremap.py changed          nodes whose code changed since the last commit, and whether
                                               the map was updated too (used by the end-of-turn reminder)
-  python tools/featuremap.py json             the map as JSON, for the visual page
+  python tools/featuremap.py json             the map as JSON
+  python tools/featuremap.py html             rebuild docs/feature-map/explorer.html (the visual page)
 
 Exit code is non-zero when `check` finds problems, or `changed --strict` finds code changes
 with no map change.
@@ -22,7 +23,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 MAP = ROOT / "docs" / "feature-map" / "map.yaml"
 KINDS = {"screen", "control", "value", "store", "cloud", "rule", "role", "output", "job", "setting"}
-LINKS = {"opens", "writes", "reads", "gated_by", "syncs_to", "feeds"}
+LINKS = {"opens", "writes", "reads", "gated_by", "syncs_to", "feeds", "sits_on"}
 
 
 def load():
@@ -178,6 +179,17 @@ def main(argv):
                       "screens, controls or values), run `python tools/featuremap.py check` in "
                       "C:/Users/acer/projects/biap, then tell the owner what the change touched.",
         }))
+        return 0
+
+    if cmd == "html":
+        # The visual page: docs/feature-map/explorer.html, built from the map. Republish it
+        # after every map change so the page and the map never disagree.
+        import datetime
+        tpl = (MAP.parent / "explorer.template.html").read_text(encoding="utf-8")
+        data = json.dumps({"nodes": nodes, "edges": edges(nodes)}, ensure_ascii=False).replace("</", "<" + chr(92) + "/")
+        page = tpl.replace("/*MAP_JSON*/", data).replace("/*GENERATED*/", datetime.date.today().isoformat())
+        (MAP.parent / "explorer.html").write_text(page, encoding="utf-8")
+        print(f"Wrote docs/feature-map/explorer.html ({len(nodes)} nodes).")
         return 0
 
     if cmd == "json":
