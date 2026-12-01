@@ -84,6 +84,8 @@ fun AccountMenu(
     onSettings: () -> Unit,
     onSignOut: () -> Unit,
     onCataloguePdf: () -> Unit = {},
+    canSeeWorkshop: Boolean = true,
+    canShare: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -125,7 +127,7 @@ fun AccountMenu(
                 add(
                     MenuEntry(
                         icon = Icons.Default.Sync,
-                        label = if (isSyncing) "Syncing…" else "Sync with Drive",
+                        label = if (isSyncing) "Syncing…" else "Sync now",
                         enabled = !isSyncing,
                         // The spinner replaces the icon rather than sitting beside it, so
                         // the row never changes width while a sync runs.
@@ -134,8 +136,8 @@ fun AccountMenu(
                     )
                 )
                 add(MenuEntry(Icons.Default.Person, "Profile", onClick = onProfile))
-                add(MenuEntry(Icons.Default.Handyman, "Business Hub", onClick = onBusinessHub))
-                add(MenuEntry(Icons.Default.PictureAsPdf, "Catalogue PDF", onClick = onCataloguePdf))
+                if (canSeeWorkshop) add(MenuEntry(Icons.Default.Handyman, "Business Hub", onClick = onBusinessHub))
+                if (canShare) add(MenuEntry(Icons.Default.PictureAsPdf, "Catalogue PDF", onClick = onCataloguePdf))
                 if (canManageAccess) {
                     add(MenuEntry(Icons.Default.Groups, "Team Access", onClick = onTeamAccess))
                 }

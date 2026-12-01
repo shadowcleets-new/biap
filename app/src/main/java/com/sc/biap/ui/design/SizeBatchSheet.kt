@@ -169,7 +169,7 @@ fun SizeBatchSheet(
                         )
                     }
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                if (com.sc.biap.ui.seesPrices()) Column(horizontalAlignment = Alignment.End) {
                     Label("PRICE")
                     Text(
                         if (inventory.price > 0L) rupees(inventory.price) else "Not set",
@@ -189,7 +189,10 @@ fun SizeBatchSheet(
 
             BatchHistory(batches = batches, stock = inventory.stock)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Accountant and Viewer look only. Staff add stock but have no karigars to send to.
+            val edits = com.sc.biap.ui.editsCatalogue()
+            val workshop = com.sc.biap.ui.seesWorkshop()
+            if (edits) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { adding = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.width(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -201,7 +204,7 @@ fun SizeBatchSheet(
                 // given an instruction, not goods - so an empty size is exactly the one that
                 // should be orderable. The old single "Send out" button got this backwards
                 // and went grey precisely when it was most needed.
-                OutlinedButton(
+                if (workshop) OutlinedButton(
                     onClick = { makingMore = true },
                     modifier = Modifier.weight(1f),
                 ) {
@@ -210,13 +213,13 @@ fun SizeBatchSheet(
             }
 
             // Handing real pieces over, which does need them to exist.
-            TextButton(onClick = { sending = true }, enabled = inventory.stock > 0) {
+            if (edits && workshop) TextButton(onClick = { sending = true }, enabled = inventory.stock > 0) {
                 Text("Send these pieces for work")
             }
 
-            TextButton(onClick = onEditSizes) { Text("Edit sizes") }
+            if (edits) TextButton(onClick = onEditSizes) { Text("Edit sizes") }
 
-            TextButton(
+            if (edits) TextButton(
                 onClick = { confirmingReset = true },
                 enabled = inventory.stock > 0 || batches.any { it.remaining > 0 },
             ) {
@@ -351,7 +354,7 @@ private fun BatchHistory(batches: List<Batch>, stock: Int) {
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                if (batch.price > 0L) {
+                if (com.sc.biap.ui.seesPrices() && batch.price > 0L) {
                     Text(
                         rupees(batch.price),
                         style = MaterialTheme.typography.titleSmall,
@@ -425,7 +428,8 @@ private fun AddBatchDialog(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                OutlinedTextField(
+                // Staff add batches without a cost; the Owner or Accountant fills it in.
+                if (com.sc.biap.ui.seesPrices()) OutlinedTextField(
                     value = price,
                     onValueChange = { price = it },
                     label = { Text("Price per piece") },

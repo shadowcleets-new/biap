@@ -291,7 +291,7 @@ fun AddDesignScreen(
                 )
             }
 
-            FormSection(
+            if (com.sc.biap.ui.seesWorkshop()) FormSection(
                 number = 4,
                 title = "Karigars",
                 status = if (state.karigars.isEmpty()) "None" else "${state.karigars.size} assigned",
@@ -664,7 +664,8 @@ private fun SizeInventoryRow(
             shape = AtelierShapes.CornerSmall
         )
 
-        OutlinedTextField(
+        // Staff add designs without prices; the Owner or Accountant prices them.
+        if (com.sc.biap.ui.seesPrices()) OutlinedTextField(
             value = priceText,
             onValueChange = { newValue ->
                 val dotCount = newValue.count { it == '.' }

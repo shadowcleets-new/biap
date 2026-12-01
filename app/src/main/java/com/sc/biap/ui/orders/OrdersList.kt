@@ -216,7 +216,7 @@ private fun OrderCard(
                 )
             }
 
-            Column(horizontalAlignment = Alignment.End) {
+            if (com.sc.biap.ui.seesPrices()) Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = rupees(order.total),
                     style = MaterialTheme.typography.titleMediumEmphasized,
@@ -271,7 +271,7 @@ private fun OrderCard(
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    Text(
+                    if (com.sc.biap.ui.seesPrices()) Text(
                         text = if (line.unitPrice > 0L) rupees(line.quantity * line.unitPrice) else "No price",
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (line.unitPrice > 0L) scheme.onSurface else scheme.onSurfaceVariant,
@@ -284,7 +284,8 @@ private fun OrderCard(
             // Edit and Cancel together: they are the two things that can happen to an order,
             // and both move stock. Edit leads, in the ordinary content colour, because it is
             // the recoverable one - Cancel keeps the error colour it has always had.
-            Row(
+            // Orders move stock, so only those who change the catalogue act on them.
+            if (com.sc.biap.ui.editsCatalogue()) Row(
                 modifier = Modifier.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

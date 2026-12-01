@@ -140,6 +140,8 @@ fun DesignDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(startEditing) }
+    // An Accountant edits prices only; everything else on the design stays as it is.
+    val canEditDetails = com.sc.biap.ui.editsCatalogue()
     var sharing by remember { mutableStateOf(false) }
 
     // Edit states
@@ -467,6 +469,8 @@ fun DesignDetailScreen(
                         )
                     } else {
                         ReadingTopBar(
+                            canEditDetails = canEditDetails,
+                            canEditPrices = com.sc.biap.ui.seesPrices(),
                             archived = design.isArchived,
                             onBack = onBack,
                             onEdit = { isEditing = true },
@@ -499,7 +503,7 @@ fun DesignDetailScreen(
                 ) {
                     DesignImageCard(
                         design = design,
-                        isEditing = isEditing,
+                        isEditing = isEditing && canEditDetails,
                         editPhotos = editPhotos,
                         page = photoPage,
                         onPageChange = { photoPage = it },
@@ -512,7 +516,7 @@ fun DesignDetailScreen(
 
                     TitleCategoryCard(
                         design = design,
-                        isEditing = isEditing,
+                        isEditing = isEditing && canEditDetails,
                         editName = editName,
                         editCategory = editCategory,
                         onShare = { sharing = true },
@@ -556,7 +560,7 @@ fun DesignDetailScreen(
                         // size at a time behind chips, which made it thinner than the
                         // catalogue row it was opened from.
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SectionHeading("Inventory & pricing")
+                            SectionHeading(if (com.sc.biap.ui.seesPrices()) "Inventory & pricing" else "Inventory")
                             MatrixHeader(design)
                             SizeMatrix(
                                 design = design,
@@ -568,7 +572,7 @@ fun DesignDetailScreen(
                                     if (!design.isArchived) sheetSize = inventory
                                 },
                             )
-                            UnpricedBanner(
+                            if (com.sc.biap.ui.seesPrices()) UnpricedBanner(
                                 sizes = design.sizeInventories
                                     .filter { it.price <= 0L }
                                     .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
@@ -577,7 +581,9 @@ fun DesignDetailScreen(
                         }
                     }
 
-                    if (isEditing) {
+                    if (!com.sc.biap.ui.seesWorkshop()) {
+                        // Karigars are not this role's to see.
+                    } else if (isEditing && canEditDetails) {
                         AssignedKarigarsCard(
                             design = design,
                             hubKarigars = hubKarigars,
@@ -625,7 +631,7 @@ fun DesignDetailScreen(
                         )
                     }
 
-                    if (isEditing) {
+                    if (isEditing && canEditDetails) {
                         SpecificationsCard(
                             design = design,
                             isEditing = true,
@@ -988,7 +994,7 @@ private fun SizeStockPriceEditorCard(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-            SectionHeading("Sizes, stock & prices")
+            SectionHeading(if (com.sc.biap.ui.seesPrices()) "Sizes, stock & prices" else "Sizes & stock")
 
             var showCustomSizeDialog by remember { mutableStateOf(false) }
             var newSizeInput by remember { mutableStateOf("") }
@@ -1012,7 +1018,8 @@ private fun SizeStockPriceEditorCard(
             }
 
             val editSizesScrollState = rememberScrollState()
-            Row(
+            // Adding or removing sizes is a catalogue change, not the Accountant's.
+            if (com.sc.biap.ui.editsCatalogue()) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalFadingEdges(editSizesScrollState)
@@ -1139,7 +1146,11 @@ private fun SizeStockPriceEditorCard(
                         // looks like, or the shape stops being a reliable signal.
                         DetailSizeCell(inv)
 
-                        WellTextField(
+                        if (!com.sc.biap.ui.editsCatalogue()) Text(
+                            "${inv.stock} in stock",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        ) else WellTextField(
                             label = "Stock",
                             state = stockField,
                             placeholder = "0",
@@ -1148,7 +1159,7 @@ private fun SizeStockPriceEditorCard(
                             modifier = Modifier.weight(1f),
                         )
 
-                        WellTextField(
+                        if (com.sc.biap.ui.seesPrices()) WellTextField(
                             label = "Price",
                             state = priceField,
                             // Never "0". An unpriced size is a size nobody has decided on,
@@ -1719,7 +1730,7 @@ if (isEditing) {
             // a worse problem than a size running low, and it is the one the catalogue row
             // has no room to say.
             when {
-                stats.unpricedSizes > 0 -> StatePill(
+                stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() -> StatePill(
                     "${stats.unpricedSizes} size${if (stats.unpricedSizes == 1) "" else "s"} unpriced"
                 )
                 stats.outSizes > 0 -> StatePill(
@@ -1729,7 +1740,8 @@ if (isEditing) {
         }
         // Things that send this design out of the app, kept apart from the top bar's record
         // actions (edit, archive) so the two kinds never sit side by side.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Sharing is for Owner, Admin and Manager.
+        if (com.sc.biap.ui.canShare()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onShare, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

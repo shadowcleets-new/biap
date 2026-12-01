@@ -176,6 +176,10 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
 @Composable
 fun ReadingTopBar(
     archived: Boolean,
+    /** Owner, Admin, Manager, Staff: everything below. */
+    canEditDetails: Boolean = true,
+    /** The Accountant: Edit opens prices only. */
+    canEditPrices: Boolean = true,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
@@ -199,7 +203,10 @@ fun ReadingTopBar(
             color = if (archived) scheme.onSurfaceVariant else scheme.onSurface,
             modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        if (archived) {
+        if (!canEditDetails) {
+            // Accountant: prices only. Viewer: nothing to change.
+            if (canEditPrices && !archived) CircleButton(Icons.Default.Edit, "Edit prices", onEdit)
+        } else if (archived) {
             // Restore reads as a label rather than an icon: it is the way back out of a state
             // somebody may not have meant to enter, and an unlabelled glyph would not say so.
             Row(
@@ -382,7 +389,7 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(
+            if (com.sc.biap.ui.seesPrices()) Text(
                 text = when {
                     stats.minPrice == null -> "—"
                     stats.minPrice == stats.maxPrice -> rupees(stats.minPrice!!)
@@ -393,7 +400,7 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
             )
             Text(
                 text = when {
-                    stats.unpricedSizes > 0 ->
+                    stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() ->
                         "${stats.unpricedSizes} SIZE${if (stats.unpricedSizes == 1) "" else "S"} UNPRICED"
                     stats.outSizes > 0 -> "${stats.outSizes} OUT · ${stats.lowSizes} LOW"
                     stats.lowSizes > 0 -> "${stats.lowSizes} LOW"
@@ -459,7 +466,9 @@ fun MatrixRow(
             )
         }
 
-        if (inventory.price > 0L) {
+        if (!com.sc.biap.ui.seesPrices()) {
+            // No price shown to a role that may not see it - not even "no price".
+        } else if (inventory.price > 0L) {
             Text(
                 text = rupees(inventory.price),
                 style = MaterialTheme.typography.titleMediumEmphasized,

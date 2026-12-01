@@ -168,12 +168,12 @@ fun CatalogueRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PriceRange(
+                    if (com.sc.biap.ui.seesPrices()) PriceRange(
                         min = stats.minPrice,
                         max = stats.maxPrice,
                         unpriced = stats.unpricedSizes,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) else Spacer(Modifier.weight(1f))
                     if (design.isArchived) ArchivedTag() else AttentionTag(stats.outSizes, stats.lowSizes)
                 }
             }
@@ -316,7 +316,7 @@ private fun SizeCell(
                 interactionSource = interaction,
                 indication = null,
                 onLongClickLabel = "Change stock",
-                onLongClick = onLongClick,
+                onLongClick = if (com.sc.biap.ui.editsCatalogue()) onLongClick else ({}),
                 onClick = onClick,
             ),
         verticalArrangement = Arrangement.Center,

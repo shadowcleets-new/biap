@@ -47,7 +47,9 @@ import kotlinx.coroutines.launch
 fun CompanyGate(content: @Composable () -> Unit) {
     val state by Membership.state.collectAsStateWithLifecycle()
     when (val s = state) {
-        is MemberState.Member -> if (s.isActive) content() else AccessPaused(s.status)
+        is MemberState.Member -> if (s.isActive) {
+            androidx.compose.runtime.CompositionLocalProvider(com.sc.biap.ui.LocalRole provides s.role) { content() }
+        } else AccessPaused(s.status)
         is MemberState.Outsider -> when {
             s.companyExists == false -> SetUpCompany()
             s.invite != null -> JoinInvite(s.invite)

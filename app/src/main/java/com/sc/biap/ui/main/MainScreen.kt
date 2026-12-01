@@ -143,7 +143,8 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
         )
         // The karigars and the work out with them, a tab rather than a menu item: hidden in
         // the account menu it went unused (no batch or work item had ever been recorded).
-        NavigationBarItem(
+        // Only for roles that may see karigars.
+        if (com.sc.biap.ui.seesWorkshop()) NavigationBarItem(
             selected = selected == MainTab.WORKSHOP,
             onClick = { onSelect(MainTab.WORKSHOP) },
             icon = {
@@ -633,14 +634,16 @@ fun MainScreen(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 ),
                 actions = {
-                    if (currentUser != null) {
+                    // The company, not a Google Drive grant, holds the catalogue now, so the
+                    // sync button and account menu are there for everyone signed in.
+                    run {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
                         ) {
                             // Sharing the catalogue is something you do FROM the catalogue, so it
                             // sits on it rather than in the account menu.
-                            if (tab == MainTab.INVENTORY) {
+                            if (tab == MainTab.INVENTORY && com.sc.biap.ui.canShare()) {
                                 CircleAction(onClick = { exportingCatalogue = true }) {
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = "Share catalogue PDF")
                                 }
@@ -696,6 +699,8 @@ fun MainScreen(
                                         ?: "Signed in",
                                     isSyncing = isSyncing,
                                     canManageAccess = myAccessLevel.canManageAccess,
+                                    canSeeWorkshop = myAccessLevel.canSeeWorkshop,
+                                    canShare = myAccessLevel.canShare,
                                     onSync = {
                                         showMenu = false
                                         viewModel.syncWithGoogleDrive()
@@ -727,91 +732,14 @@ fun MainScreen(
                                 )
                             }
                         }
-                    } else {
-                        // Drive is not connected. That says nothing about whether the user is
-                        // signed IN - a phone or email identity is perfectly valid here - so the
-                        // account menu (and Sign Out with it) has to be reachable in this branch
-                        // too, not only once a Google account exists.
-                        Button(
-                            shapes = ButtonDefaults.shapes(shape = CircleShape),
-                            onClick = { connectDrive() },
-
-                            contentPadding = PaddingValues(horizontal = AtelierSpacing.Cozy, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Cloud,
-                                contentDescription = "Connect Drive",
-                                modifier = Modifier.size(AtelierSpacing.Base)
-                            )
-                            Spacer(Modifier.width(AtelierSpacing.Micro))
-                            Text("Connect Drive", style = MaterialTheme.typography.bodySmallStrong)
-                        }
-                        Box {
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(
-                                    Icons.Default.AccountCircle,
-                                    contentDescription = "Account",
-                                    modifier = Modifier.size(AtelierSpacing.Double)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Signed in as:\n${appIdentityLabel ?: "Unknown"}") },
-                                    onClick = {},
-                                    enabled = false
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Profile") },
-                                    onClick = {
-                                        showMenu = false
-                                        onItemClick(Profile)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Business Hub") },
-                                    onClick = {
-                                        showMenu = false
-                                        onItemClick(BusinessHub)
-                                    }
-                                )
-                                if (myAccessLevel.canManageAccess) {
-                                    DropdownMenuItem(
-                                        text = { Text("Team Access") },
-                                        onClick = {
-                                            showMenu = false
-                                            onItemClick(AccessManagement)
-                                        }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text("Settings") },
-                                    onClick = {
-                                        showMenu = false
-                                        onItemClick(Settings)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Sign out") },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.signOut {}
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
             )
         },
         floatingActionButton = {
             if (tab == MainTab.WORKSHOP) return@Scaffold
+            // Accountant and Viewer look; only those who change the catalogue add to it.
+            if (!myAccessLevel.canEditCatalogue) return@Scaffold
             // Extended and labelled, in the saturated primary role. A bare "+" is a guess;
             // each tab has one obvious thing to add and can afford to say which.
             // Shrinks to a round "+" once the catalogue is scrolled, so it stops sitting over

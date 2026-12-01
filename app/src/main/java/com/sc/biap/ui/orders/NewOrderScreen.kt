@@ -340,7 +340,7 @@ private fun DesignPicker(
 
                 Spacer(Modifier.height(8.dp))
 
-                Text(
+                if (com.sc.biap.ui.seesPrices()) Text(
                     // Same rule as everywhere else: an unpriced size never sets the floor,
                     // and a design with no priced size at all says so rather than reading ₹0.
                     text = when {
@@ -434,8 +434,11 @@ private fun SizePickerRow(
         Text(
             // "No price" rather than a confident ₹0. A size added before its price was
             // known is a real and ordinary state, and rendering it as free is a lie.
-            text = "${size.stock} left · " +
-                (if (size.price > 0L) rupees(size.price) else "No price"),
+            text = "${size.stock} left" + when {
+                !com.sc.biap.ui.seesPrices() -> ""
+                size.price > 0L -> " · " + rupees(size.price)
+                else -> " · No price"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = secondaryText,
             maxLines = 1,
@@ -574,12 +577,13 @@ private fun OrderTotalBar(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
-            Text(
+            // Staff place orders without seeing amounts; the Owner's side prices them.
+            if (com.sc.biap.ui.seesPrices()) Text(
                 text = rupees(draft.total),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
                 color = scheme.onSurface,
             )
-            if (draft.hasUnpriced) {
+            if (com.sc.biap.ui.seesPrices() && draft.hasUnpriced) {
                 Text(
                     "Some picked sizes have no price set",
                     style = MaterialTheme.typography.labelSmall,
