@@ -492,10 +492,14 @@ fun MainScreen(
                 "search" -> {
                     tab = MainTab.INVENTORY
                     // The field is composed with the tab, and the window only takes the
-                    // keyboard once the app is fully in front, so ask after a beat.
-                    kotlinx.coroutines.delay(600)
-                    runCatching { searchFocus.requestFocus() }
-                    keyboard?.show()
+                    // keyboard once the app is fully in front, so ask after a beat. In its
+                    // own coroutine: clearing the link above restarts this effect, which
+                    // would cancel a wait made here before it finished.
+                    scope.launch {
+                        kotlinx.coroutines.delay(600)
+                        runCatching { searchFocus.requestFocus() }
+                        keyboard?.show()
+                    }
                 }
             }
         }

@@ -369,10 +369,10 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
         val (designId, lines) = grouped[index]
         val design = designs[designId]
         val label = remember(lines, design) {
-            orderedSizeLabel(
+            com.sc.biap.util.SizeUtils.labels(orderedSizeLabel(
                 orderedSizes = lines.map { it.size },
                 designSizes = design?.sizeInventories?.map { it.size }.orEmpty(),
-            )
+            ))
         }
 
         Box(
