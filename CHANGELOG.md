@@ -13,6 +13,27 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-01 11:25:00] - Session company-go-live
+### 1. Intent, Roles, & Context
+- **The Problem:** Switch the live business from the per-person Drive catalogue to the shared company.
+- **Specialist Personas Invoked:** Release engineer, data-integrity reviewer.
+- **The Strategy:** Back up, publish rules, install, owner claims the company, then verify the counts and photos.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:** None (deployment only).
+- **Irreversible Actions:**
+  - Published firestore.rules and storage.rules to biap-67a71; the old users/ collection is no longer readable.
+  - Granted roles/firebaserules.firestoreServiceAgent to the Firebase Storage service agent (cross-service rules need it; the CLI deploy does not grant it). Run by the owner.
+- **Payload/Schema Changes:** Company records created by the first sync (247 records).
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:**
+  - Backup biap-device-backup-20261201-golive.tar (186 MB).
+  - Live counts: 23 active designs (matches the phone), 21 archived, 6 deleted, 10 orders, 14 karigars, 3 batches, 54 history entries.
+  - Photos: 42/42 in Storage after the IAM grant. The first copy passes were refused before the grant propagated; they were re-run.
+- **Resulting App State:** Live. The owner's phone is the first Owner.
+- **Next Sprint Phase:** Invite the second Owner (dad), Staff and Accountant. Optionally disable the Email/Password provider in the Firebase console.
+
 ## [2026-12-01 11:10:00] - Session company-stage2-3
 ### 1. Intent, Roles, & Context
 - **The Problem:** Stage 2 and 3 of the access overhaul: managing people on the new model, screens that follow the role, password-free sign-in with recovery, removal that takes effect on the phone, and an activity log.
