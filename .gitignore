@@ -46,3 +46,6 @@ tools/__pycache__/
 
 # Native library the SQLite test driver unpacks during unit tests
 sqlitejdbc.dll
+
+# JVM heap dumps written when a build runs out of memory
+*.hprof
