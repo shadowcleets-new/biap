@@ -1,0 +1,543 @@
+# BIAP feature map - how every screen, button, value and record is tied together.
+#
+# HOW TO USE
+#   Before a change:  python tools/featuremap.py impact <id or words>   -> what else it touches
+#   After a change:   update the nodes below, then python tools/featuremap.py check
+#   The check fails when an id is unknown or a "code" anchor no longer exists in the code.
+#
+# NODE KINDS
+#   screen   a screen or sheet            control  a button, field, switch or gesture
+#   value    a piece of data people enter or see   store  a table/file on the phone
+#   cloud    a company record (Firestore/Storage)   rule   a server rule
+#   role     who may do something          output   widget, PDF, card, label, notification
+#   job      background work               setting  a preference
+#
+# LINKS (all point FROM this node TO others)
+#   opens    navigates to        writes   creates or changes      reads   uses or displays
+#   gated_by permission check    syncs_to company record it travels in   feeds  produces
+#
+# code: "path::text"  - the file must contain the text. Paths are from the repo root.
+
+nodes:
+
+  # ---------------------------------------------------------------- roles
+  role.owner:
+    kind: role
+    name: 'Owner - everything; appoints Owners and Admins; last Owner cannot be removed'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::OWNER(\"Owner\""]
+  role.admin:
+    kind: role
+    name: 'Admin - everything except touching Owners/Admins'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::ADMIN(\"Admin\""]
+  role.manager:
+    kind: role
+    name: 'Manager - catalogue, stock, orders, prices, workshop'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::MANAGER(\"Manager\""]
+  role.accountant:
+    kind: role
+    name: 'Accountant - looks at catalogue; sees and edits prices; no karigars, no sharing'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::ACCOUNTANT(\"Accountant\""]
+  role.staff:
+    kind: role
+    name: 'Staff - catalogue, stock, orders; no prices, no karigars, no sharing'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::STAFF(\"Staff\""]
+  role.viewer:
+    kind: role
+    name: 'Viewer - looks only; no prices, no karigars'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::VIEWER(\"Viewer\""]
+
+  perm.seesPrices:
+    kind: rule
+    name: 'May see prices (Owner, Admin, Manager, Accountant)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/UserProfile.kt::val canSeePrices"
+      - "app/src/main/java/com/sc/biap/ui/Permissions.kt::fun seesPrices()"
+      - "firestore.rules::function seesPrices()"
+    links: {reads: [role.owner, role.admin, role.manager, role.accountant]}
+  perm.seesWorkshop:
+    kind: rule
+    name: 'May see karigars and their work (Owner, Admin, Manager)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/UserProfile.kt::val canSeeWorkshop"
+      - "app/src/main/java/com/sc/biap/ui/Permissions.kt::fun seesWorkshop()"
+      - "firestore.rules::function seesWorkshop()"
+      - "storage.rules::function isWorkshopMedia"
+    links: {reads: [role.owner, role.admin, role.manager]}
+  perm.editsCatalogue:
+    kind: rule
+    name: 'May change designs, stock, batches, orders (Owner, Admin, Manager, Staff)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/UserProfile.kt::val canEditCatalogue"
+      - "firestore.rules::function editsCatalogue()"
+    links: {reads: [role.owner, role.admin, role.manager, role.staff]}
+  perm.canShare:
+    kind: rule
+    name: 'May share (WhatsApp card, catalogue PDF, QR labels) - app-side only (Owner, Admin, Manager)'
+    code: ["app/src/main/java/com/sc/biap/data/UserProfile.kt::val canShare"]
+    links: {reads: [role.owner, role.admin, role.manager]}
+  perm.managesPeople:
+    kind: rule
+    name: 'May manage people and business settings (Owner, Admin)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/UserProfile.kt::val canManageAccess"
+      - "firestore.rules::function managesPeople()"
+    links: {reads: [role.owner, role.admin]}
+  perm.canAssign:
+    kind: rule
+    name: 'Who may give which role (Owner anything; Admin only below Admin; nobody self)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/UserProfile.kt::fun canAssign"
+      - "firestore.rules::function canAssign"
+  rule.firestore:
+    kind: rule
+    name: 'Firestore rules - the real enforcement for every company record'
+    code: ["firestore.rules::service cloud.firestore"]
+    links: {reads: [perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople, perm.canAssign]}
+  rule.storage:
+    kind: rule
+    name: 'Storage rules - photos (members), workshop media (workshop roles); needs IAM role firebaserules.firestoreServiceAgent'
+    code: ["storage.rules::match /media/{key}"]
+    links: {reads: [cloud.members]}
+  test.rules:
+    kind: job
+    name: 'Rule tests (48) - every role against every record'
+    code: ["firestore-tests/rules.test.js::describe('catalogue, prices and workshop'", "firestore-tests/storage.test.js::karigar work photos"]
+    links: {reads: [rule.firestore, rule.storage]}
+
+  # ---------------------------------------------------------------- company records (cloud)
+  cloud.company:
+    kind: cloud
+    name: 'company/main - Owners list (never empty), name'
+    code: ["firestore.rules::match /company/main"]
+    links: {gated_by: [perm.managesPeople]}
+  cloud.members:
+    kind: cloud
+    name: 'members/{uid} - role, status (active/suspended/removed/replaced), name, contact'
+    code: ["firestore.rules::match /members/{uid}", "app/src/main/java/com/sc/biap/data/company/Membership.kt::db.document(\"members/${user.uid}\")"]
+    links: {gated_by: [perm.canAssign, perm.managesPeople], writes: [cloud.company]}
+  cloud.invites:
+    kind: cloud
+    name: 'invites/phone:+91.. or email:.. - role, 7-day expiry, replaces (re-invite)'
+    code: ["firestore.rules::match /invites/{key}", "app/src/main/java/com/sc/biap/data/InviteStore.kt::DAYS_VALID"]
+    links: {gated_by: [perm.canAssign]}
+  cloud.audit:
+    kind: cloud
+    name: 'audit - access changes; Owner/Admin read; nobody edits'
+    code: ["firestore.rules::match /audit/{id}", "app/src/main/java/com/sc/biap/data/company/Audit.kt::object Audit"]
+    links: {gated_by: [perm.managesPeople]}
+  cloud.designs:
+    kind: cloud
+    name: 'designs/{id} - name, category, photos, sizes, STOCK (counter), details, archive, deletedAt'
+    code: ["firestore.rules::match /designs/{id}", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::out[\"designs/${d.id}\"]"]
+    links: {gated_by: [perm.editsCatalogue]}
+  cloud.designPrices:
+    kind: cloud
+    name: 'designPrices/{id} - price per size'
+    code: ["firestore.rules::match /designPrices/{id}", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::out[\"designPrices/${d.id}\"]"]
+    links: {gated_by: [perm.seesPrices]}
+  cloud.designWorkshop:
+    kind: cloud
+    name: 'designWorkshop/{id} - karigars on a design'
+    code: ["firestore.rules::match /designWorkshop/{id}"]
+    links: {gated_by: [perm.seesWorkshop]}
+  cloud.batches:
+    kind: cloud
+    name: 'batches/{id} - production run, pieces left (counter)'
+    code: ["firestore.rules::match /batches/{id}"]
+    links: {gated_by: [perm.editsCatalogue]}
+  cloud.batchCosts:
+    kind: cloud
+    name: 'batchCosts/{id} - what a run cost'
+    code: ["firestore.rules::match /batchCosts/{id}"]
+    links: {gated_by: [perm.seesPrices]}
+  cloud.orders:
+    kind: cloud
+    name: 'orders/{id} - pieces only'
+    code: ["firestore.rules::match /orders/{id}"]
+    links: {gated_by: [perm.editsCatalogue]}
+  cloud.orderPrices:
+    kind: cloud
+    name: 'orderPrices/{id} - amounts per line (only when some line is priced)'
+    code: ["firestore.rules::match /orderPrices/{id}"]
+    links: {gated_by: [perm.seesPrices]}
+  cloud.karigars:
+    kind: cloud
+    name: 'karigars/{id}'
+    code: ["firestore.rules::match /karigars/{id}"]
+    links: {gated_by: [perm.seesWorkshop]}
+  cloud.jobWork:
+    kind: cloud
+    name: 'jobWork/{id} - pieces out with karigars, samples, alterations'
+    code: ["firestore.rules::match /jobWork/{id}"]
+    links: {gated_by: [perm.seesWorkshop]}
+  cloud.activities:
+    kind: cloud
+    name: 'workshop/activities - activity names (embroidery, dyeing ...)'
+    code: ["firestore.rules::match /workshop/{doc}"]
+    links: {gated_by: [perm.seesWorkshop]}
+  cloud.fields:
+    kind: cloud
+    name: 'catalogue/fields - custom detail names used on every design'
+    code: ["firestore.rules::match /catalogue/{doc}"]
+    links: {gated_by: [perm.editsCatalogue]}
+  cloud.settings:
+    kind: cloud
+    name: 'settings/sizes and settings/stock - business settings'
+    code: ["firestore.rules::match /settings/{doc}"]
+    links: {gated_by: [perm.managesPeople]}
+  cloud.history:
+    kind: cloud
+    name: 'history/{change}-{kind} - per-design change log split into stock/price/workshop'
+    code: ["firestore.rules::match /history/{id}", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::object HistoryKind"]
+    links: {gated_by: [perm.seesPrices, perm.seesWorkshop]}
+  cloud.media:
+    kind: cloud
+    name: 'Storage media/{key} - design photos; job photos and voice notes'
+    code: ["storage.rules::match /media/{key}", "app/src/main/java/com/sc/biap/util/DriveImageStore.kt::child(\"media/$key\")"]
+    links: {gated_by: [rule.storage]}
+
+  # ---------------------------------------------------------------- sync engine
+  sync.engine:
+    kind: job
+    name: 'CompanySync - live two-way sync; three-way merge; stock adds up; settles only on server confirm'
+    code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::object CompanySync"]
+    links:
+      reads: [store.room, sync.base, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.batches, cloud.batchCosts, cloud.orders, cloud.orderPrices, cloud.karigars, cloud.jobWork, cloud.activities, cloud.fields, cloud.settings, cloud.history]
+      writes: [store.room, sync.base, setting.houseSizes, setting.lowAt]
+      feeds: [sync.mapping, sync.merge]
+  sync.mapping:
+    kind: job
+    name: 'CompanyDocs - phone data <-> company records; decides what each role holds'
+    code: ["app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::object CompanyDocs"]
+    links: {reads: [perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople]}
+  sync.merge:
+    kind: job
+    name: 'ThreeWay - take theirs / send ours / merge; COUNTERS stock.* and remaining add up'
+    code: ["app/src/main/java/com/sc/biap/data/company/ThreeWay.kt::object ThreeWay", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::val COUNTERS"]
+  sync.base:
+    kind: store
+    name: 'files/company/<uid>.base.json - last agreed version of every record'
+    code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::.base.json"]
+  sync.membership:
+    kind: job
+    name: 'Membership - live role/status of the signed-in person; claim company; accept invite'
+    code: ["app/src/main/java/com/sc/biap/data/company/Membership.kt::object Membership"]
+    links: {reads: [cloud.members, cloud.invites, cloud.company], writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], feeds: [screen.gate]}
+  job.wipeOnRemoval:
+    kind: job
+    name: 'Paused/removed -> phone deletes company data, cached photos, widget summary'
+    code: ["app/src/main/java/com/sc/biap/data/DataRepository.kt::private suspend fun wipeCompanyData"]
+    links: {reads: [sync.membership], writes: [store.room, sync.base, store.photoCache, out.widgetStock]}
+
+  # ---------------------------------------------------------------- phone storage
+  store.room:
+    kind: store
+    name: 'Room database (SQLCipher) - offline mirror of the catalogue, per signed-in account'
+    code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun importData"]
+  store.photoCache:
+    kind: store
+    name: 'files/cloud_images, cloud_voice - fetched photos and voice notes'
+    code: ["app/src/main/java/com/sc/biap/util/DriveImageStore.kt::CACHE_DIR = \"cloud_images\""]
+  store.backupFile:
+    kind: output
+    name: 'Encrypted .biap backup file (Settings > Backup file)'
+    code: ["app/src/main/java/com/sc/biap/data/BackupFile.kt::object BackupFile"]
+    links: {reads: [store.room]}
+
+  # ---------------------------------------------------------------- values
+  val.design.name:
+    kind: value
+    name: 'Design name / code'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val name: String"]
+    links: {syncs_to: [cloud.designs]}
+  val.design.category:
+    kind: value
+    name: 'Category'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val category: String"]
+    links: {syncs_to: [cloud.designs]}
+  val.design.photos:
+    kind: value
+    name: 'Photos (cover + up to 4 more), write-once keys'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val imageRef", "app/src/main/java/com/sc/biap/util/ImageUploadWorker.kt::class ImageUploadWorker"]
+    links: {syncs_to: [cloud.designs, cloud.media]}
+  val.size:
+    kind: value
+    name: 'Size label (stored XXL, shown 2XL)'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val size: String", "app/src/main/java/com/sc/biap/util/SizeUtils.kt::fun label("]
+    links: {reads: [setting.houseSizes]}
+  val.stock:
+    kind: value
+    name: 'Stock per size (counter - adds up across phones)'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val stock: Int"]
+    links: {syncs_to: [cloud.designs], reads: [setting.lowAt]}
+  val.price:
+    kind: value
+    name: 'Price per size (paise)'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val price: Long"]
+    links: {syncs_to: [cloud.designPrices], gated_by: [perm.seesPrices]}
+  val.customFields:
+    kind: value
+    name: 'Details / attributes (Fabric, Work, Colour ...)'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val customFields"]
+    links: {syncs_to: [cloud.designs, cloud.fields]}
+  val.design.karigars:
+    kind: value
+    name: 'Karigars on a design'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val karigars: List<String>"]
+    links: {syncs_to: [cloud.designWorkshop], gated_by: [perm.seesWorkshop]}
+  val.archived:
+    kind: value
+    name: 'Archived (archivedAt, own clock archiveUpdatedAt)'
+    code: ["app/src/main/java/com/sc/biap/data/Design.kt::val archiveUpdatedAt"]
+    links: {syncs_to: [cloud.designs]}
+  val.batch:
+    kind: value
+    name: 'Batch - number, pieces, remaining (counter), note'
+    code: ["app/src/main/java/com/sc/biap/data/Batch.kt::data class Batch("]
+    links: {syncs_to: [cloud.batches], writes: [val.stock]}
+  val.batch.cost:
+    kind: value
+    name: 'Batch price per piece'
+    code: ["app/src/main/java/com/sc/biap/data/Batch.kt::val price: Long"]
+    links: {syncs_to: [cloud.batchCosts], gated_by: [perm.seesPrices]}
+  val.order:
+    kind: value
+    name: 'Order - lines of design/size/quantity'
+    code: ["app/src/main/java/com/sc/biap/data/Order.kt::data class Order("]
+    links: {syncs_to: [cloud.orders], writes: [val.stock, val.batch]}
+  val.order.amounts:
+    kind: value
+    name: 'Order line prices and total (price at the moment ordered)'
+    code: ["app/src/main/java/com/sc/biap/data/Order.kt::val unitPrice: Long"]
+    links: {syncs_to: [cloud.orderPrices], reads: [val.price], gated_by: [perm.seesPrices]}
+  val.karigar:
+    kind: value
+    name: 'Karigar (name, activities)'
+    code: ["app/src/main/java/com/sc/biap/data/Karigar.kt::data class Karigar("]
+    links: {syncs_to: [cloud.karigars], gated_by: [perm.seesWorkshop]}
+  val.jobWork:
+    kind: value
+    name: 'Work out with a karigar (send, receive, sample, alteration, make more)'
+    code: ["app/src/main/java/com/sc/biap/data/JobWork.kt::data class JobWork("]
+    links: {syncs_to: [cloud.jobWork, cloud.media], writes: [val.stock], gated_by: [perm.seesWorkshop]}
+  val.history:
+    kind: value
+    name: 'Design change history (who, when, what)'
+    code: ["app/src/main/java/com/sc/biap/data/DesignHistory.kt::fun describe"]
+    links: {syncs_to: [cloud.history], reads: [val.design.name, val.stock, val.price, val.design.karigars, val.customFields, val.archived]}
+
+  # ---------------------------------------------------------------- settings
+  setting.houseSizes:
+    kind: setting
+    name: 'Sizes you make (Business Hub > Settings)'
+    code: ["app/src/main/java/com/sc/biap/data/HouseSizes.kt::object HouseSizes"]
+    links: {syncs_to: [cloud.settings], gated_by: [perm.managesPeople]}
+  setting.lowAt:
+    kind: setting
+    name: 'Running low at N pieces (Settings > Stock)'
+    code: ["app/src/main/java/com/sc/biap/data/DesignStats.kt::object StockLevel"]
+    links: {syncs_to: [cloud.settings], gated_by: [perm.managesPeople]}
+  setting.widgetNames:
+    kind: setting
+    name: 'Show design names on widgets (per phone, off by default)'
+    code: ["app/src/main/java/com/sc/biap/reminders/WidgetSnapshot.kt::KEY_NAMES"]
+    links: {feeds: [out.widgetStock]}
+  setting.weeklyReminder:
+    kind: setting
+    name: 'Weekly stock check (Mondays 10 am)'
+    code: ["app/src/main/java/com/sc/biap/reminders/WeeklyReminder.kt::object WeeklyReminder"]
+    links: {feeds: [out.weeklyNotification]}
+  setting.appLock:
+    kind: setting
+    name: 'Require unlock (fingerprint) - app lock'
+    code: ["app/src/main/java/com/sc/biap/security/AppLock.kt::object AppLock"]
+  setting.theme:
+    kind: setting
+    name: 'Appearance (light/dark/system)'
+    code: ["app/src/main/java/com/sc/biap/theme/ThemePreference.kt::object ThemePreference"]
+  setting.shareOptions:
+    kind: setting
+    name: 'Share options - include prices, include stock counts'
+    code: ["app/src/main/java/com/sc/biap/ui/components/ShareOptionsDialog.kt::ShareOptionSwitches"]
+    links: {feeds: [out.shareCard, out.cataloguePdf]}
+
+  # ---------------------------------------------------------------- screens
+  screen.signIn:
+    kind: screen
+    name: 'Sign in - Google or phone OTP (email only for emulator test accounts)'
+    code: ["app/src/main/java/com/sc/biap/ui/auth/AuthChoiceScreen.kt::Continue with Google"]
+    links: {opens: [screen.gate]}
+  screen.gate:
+    kind: screen
+    name: 'Company gate - set up / join invite / ask for invite / access paused'
+    code: ["app/src/main/java/com/sc/biap/ui/auth/CompanyGate.kt::fun CompanyGate"]
+    links: {reads: [sync.membership], writes: [cloud.company, cloud.members, cloud.invites], opens: [screen.catalogue]}
+  screen.catalogue:
+    kind: screen
+    name: 'Portfolio (catalogue) - search, filters, attention banner, size cells'
+    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun MainScreen", "app/src/main/java/com/sc/biap/ui/main/CatalogueRow.kt::onLongClickLabel = \"Change stock\""]
+    links:
+      reads: [val.design.name, val.design.photos, val.stock, val.price, val.archived, setting.lowAt]
+      opens: [screen.designDetail, screen.addDesign, screen.sizeSheet, screen.cataloguePdf, screen.accountMenu, screen.orders, screen.workshop]
+  ctl.stockNudge:
+    kind: control
+    name: 'Long-press a size -> One less / One more'
+    code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun nudgeStock"]
+    links: {writes: [val.stock, val.batch, val.history], gated_by: [perm.editsCatalogue]}
+  ctl.search:
+    kind: control
+    name: 'Search (name, fabric, colour, size; "2XL" matches XXL)'
+    code: ["app/src/main/java/com/sc/biap/ui/main/CatalogueList.kt::Name, fabric, colour, size"]
+    links: {reads: [val.design.name, val.customFields, val.size, val.design.karigars]}
+  ctl.scanLabel:
+    kind: control
+    name: 'Scan a label (QR) -> opens design at that size'
+    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun scanLabel()"]
+    links: {reads: [out.qrLabels], opens: [screen.designDetail, screen.sizeSheet]}
+  ctl.attentionFilter:
+    kind: control
+    name: 'Needs attention filter / banner'
+    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreenViewModel.kt::fun showAttention"]
+    links: {reads: [val.stock, setting.lowAt]}
+  screen.addDesign:
+    kind: screen
+    name: 'New design - photos, name, category, sizes/stock/price, karigars, attributes'
+    code: ["app/src/main/java/com/sc/biap/ui/design/AddDesignScreen.kt::fun AddDesignScreen"]
+    links:
+      writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.history]
+      reads: [setting.houseSizes]
+      gated_by: [perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]
+  screen.designDetail:
+    kind: screen
+    name: 'Design page - matrix, edit (Accountant: prices only), archive, duplicate, delete, share, QR, history, insights'
+    code: ["app/src/main/java/com/sc/biap/ui/design/DesignDetailScreen.kt::fun DesignDetailScreen", "app/src/main/java/com/sc/biap/ui/design/DetailPieces.kt::fun ReadingTopBar"]
+    links:
+      writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.archived, val.history]
+      reads: [val.history, val.order, val.batch, setting.houseSizes]
+      opens: [screen.sizeSheet, out.shareCard, out.qrLabels]
+      gated_by: [perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop, perm.canShare]
+  ctl.duplicate:
+    kind: control
+    name: 'Duplicate as a new colour'
+    code: ["app/src/main/java/com/sc/biap/ui/design/DetailPieces.kt::Duplicate as a new colour"]
+    links: {writes: [val.design.name, val.size, val.price, val.customFields], gated_by: [perm.editsCatalogue]}
+  ctl.archive:
+    kind: control
+    name: 'Archive / Restore a design'
+    code: ["app/src/main/java/com/sc/biap/data/DataRepository.kt::override fun setDesignArchived"]
+    links: {writes: [val.archived, val.history], gated_by: [perm.editsCatalogue]}
+  ctl.resetStock:
+    kind: control
+    name: 'Reset size / all stock to 0 (keeps batches'' history, empties remaining)'
+    code: ["app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun resetDesignStock"]
+    links: {writes: [val.stock, val.batch], gated_by: [perm.editsCatalogue]}
+  screen.sizeSheet:
+    kind: screen
+    name: 'Size sheet - batches, add batch, make more, send out, edit sizes, reset size'
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::fun SizeBatchSheet"]
+    links:
+      writes: [val.batch, val.batch.cost, val.stock, val.jobWork]
+      reads: [val.batch, val.jobWork, val.price]
+      gated_by: [perm.editsCatalogue, perm.seesWorkshop, perm.seesPrices]
+  ctl.voiceEntry:
+    kind: control
+    name: 'Bol kar bhariye - speak a send-out'
+    code: ["app/src/main/java/com/sc/biap/data/VoiceCommand.kt::fun parseSpokenJob("]
+    links: {writes: [val.jobWork]}
+  screen.orders:
+    kind: screen
+    name: 'Orders tab - list, edit, order again, cancel'
+    code: ["app/src/main/java/com/sc/biap/ui/orders/OrdersList.kt::Edit order"]
+    links: {reads: [val.order, val.order.amounts], opens: [screen.newOrder], gated_by: [perm.editsCatalogue, perm.seesPrices]}
+  screen.newOrder:
+    kind: screen
+    name: 'New order - pick pieces per size, Take all, total'
+    code: ["app/src/main/java/com/sc/biap/ui/orders/NewOrderScreen.kt::Take all $everything pieces"]
+    links: {writes: [val.order, val.order.amounts, val.stock, val.batch], reads: [val.price], gated_by: [perm.editsCatalogue, perm.seesPrices]}
+  screen.workshop:
+    kind: screen
+    name: 'Workshop tab / Business Hub - karigars & activities, work management, attribute spellings, settings'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubMenu.kt::fun BusinessHubScreen"]
+    links: {opens: [screen.karigars, screen.workManagement, screen.hubSettings], gated_by: [perm.seesWorkshop]}
+  screen.karigars:
+    kind: screen
+    name: 'Karigars & activities - add, rename, merge, remove, assign activities'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubScreen.kt::fun KarigarActivitiesScreen"]
+    links: {writes: [val.karigar, val.design.karigars], gated_by: [perm.seesWorkshop]}
+  screen.workManagement:
+    kind: screen
+    name: 'Work management - what is out, samples, alterations, receive/finish'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/WorkManagementScreen.kt::Work management"]
+    links: {writes: [val.jobWork, val.stock], gated_by: [perm.seesWorkshop]}
+  screen.hubSettings:
+    kind: screen
+    name: 'Business Hub > Settings - sizes you make'
+    code: ["app/src/main/java/com/sc/biap/ui/hub/HubSettingsScreen.kt::fun HubSettingsScreen"]
+    links: {writes: [setting.houseSizes], gated_by: [perm.seesWorkshop]}
+  screen.accountMenu:
+    kind: screen
+    name: 'Account menu - sync, profile, Business Hub, PDF, Team Access, settings, sign out'
+    code: ["app/src/main/java/com/sc/biap/ui/main/AccountMenu.kt::fun AccountMenu"]
+    links: {opens: [screen.profile, screen.workshop, screen.cataloguePdf, screen.teamAccess, screen.settings], gated_by: [perm.seesWorkshop, perm.canShare, perm.managesPeople]}
+  screen.settings:
+    kind: screen
+    name: 'Settings - security, backup file, archived designs, running low, widget names, reminders, appearance'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::fun SettingsScreen"]
+    links: {writes: [setting.appLock, setting.lowAt, setting.widgetNames, setting.weeklyReminder, setting.theme, store.backupFile], opens: [screen.archived]}
+  screen.archived:
+    kind: screen
+    name: 'Settings > Archived designs - list and Restore'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/ArchivedDesignsScreen.kt::fun ArchivedDesignsScreen"]
+    links: {reads: [val.archived], writes: [val.archived], opens: [screen.designDetail], gated_by: [perm.editsCatalogue]}
+  screen.profile:
+    kind: screen
+    name: 'Profile - your details, ways to sign in (add Google / phone), your access level'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/ProfileScreen.kt::fun ProfileScreen"]
+    links: {reads: [sync.membership]}
+  screen.teamAccess:
+    kind: screen
+    name: 'Team Access - members, roles, pause/remove, re-invite, invites, activity log'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Team Access"]
+    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign]}
+  screen.cataloguePdf:
+    kind: screen
+    name: 'Catalogue PDF sheet - choose designs, prices on/off, stock counts on/off'
+    code: ["app/src/main/java/com/sc/biap/ui/main/CatalogueExportSheet.kt::Catalogue PDF"]
+    links: {reads: [setting.shareOptions], feeds: [out.cataloguePdf], gated_by: [perm.canShare]}
+
+  # ---------------------------------------------------------------- outputs
+  out.shareCard:
+    kind: output
+    name: 'WhatsApp share card (image)'
+    code: ["app/src/main/java/com/sc/biap/util/DesignShare.kt::object DesignShare"]
+    links: {reads: [val.design.name, val.design.photos, val.size, val.stock, val.price, setting.shareOptions], gated_by: [perm.canShare]}
+  out.cataloguePdf:
+    kind: output
+    name: 'Catalogue PDF'
+    code: ["app/src/main/java/com/sc/biap/util/CataloguePdf.kt::object CataloguePdf"]
+    links: {reads: [val.design.name, val.design.photos, val.size, val.stock, val.price, setting.shareOptions], gated_by: [perm.canShare]}
+  out.qrLabels:
+    kind: output
+    name: 'QR labels PDF - biap://design/<id>?size=..'
+    code: ["app/src/main/java/com/sc/biap/util/QrLabels.kt::object QrLabels"]
+    links: {reads: [val.design.name, val.size], gated_by: [perm.canShare]}
+  out.widgetStock:
+    kind: output
+    name: 'Stock check widget (2x2 / 4x2 / 4x4) from the saved summary'
+    code: ["app/src/main/java/com/sc/biap/reminders/AttentionWidget.kt::class AttentionWidget", "app/src/main/java/com/sc/biap/reminders/WidgetSnapshot.kt::object WidgetSnapshots"]
+    links: {reads: [val.stock, val.size, setting.lowAt, setting.widgetNames, val.order], opens: [screen.catalogue, screen.designDetail]}
+  out.widgetActions:
+    kind: output
+    name: 'Quick actions widget + app-icon shortcuts (Scan, Add design, Search, New order)'
+    code: ["app/src/main/java/com/sc/biap/reminders/QuickActionsWidget.kt::class QuickActionsWidget", "app/src/main/res/xml/shortcuts.xml::shortcutId=\"scan\""]
+    links: {opens: [ctl.scanLabel, screen.addDesign, ctl.search, screen.newOrder]}
+  out.weeklyNotification:
+    kind: output
+    name: 'Monday stock notification'
+    code: ["app/src/main/java/com/sc/biap/reminders/WeeklyReminder.kt::object WeeklyReminder"]
+    links: {reads: [val.stock, setting.lowAt]}
+  out.insights:
+    kind: output
+    name: 'Design insights - selling pace, suggested cut per size'
+    code: ["app/src/main/java/com/sc/biap/data/Demand.kt::fun designPace", "app/src/main/java/com/sc/biap/data/Demand.kt::fun suggestCut"]
+    links: {reads: [val.order, val.batch, val.stock]}
