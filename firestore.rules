@@ -1,154 +1,380 @@
 rules_version = '2';
 
-// Access levels, and just enough identity to tell colleagues apart when assigning one.
+// BIAP - one company, its people, and what each role may see and change.
 //
-// Everything else about a person - age, designation, photo - lives with their catalogue in
-// their own Google Drive appDataFolder and never reaches Firestore. An admin assigning a
-// role needs to know WHO they are promoting, not their date of birth.
+// THESE RULES ARE THE ENFORCEMENT. The app hides what a role cannot use, but a tampered app
+// gains nothing: every read and write below is checked by Google's server against the
+// signed-in person's membership.
 //
-// These rules are the actual enforcement. The app mirrors them so it can disable controls
-// the server would reject, but if the two ever disagree, this file wins.
+// ROLES (members/{uid}.role)
+//   OWNER       everything; appoints Owners and Admins. The last Owner can never be removed.
+//   ADMIN       everything except touching an Owner or another Admin.
+//   MANAGER     catalogue, stock, orders, prices, workshop. No people management.
+//   ACCOUNTANT  looks at the catalogue and stock; sees and edits prices. Nothing else.
+//   STAFF       catalogue, stock, orders. No prices, no workshop (karigars).
+//   VIEWER      looks at the catalogue and stock. No prices, no workshop.
+//
+// SENSITIVE DATA LIVES IN SEPARATE DOCUMENTS, because a rule allows or refuses a whole
+// document - it cannot hide one field of it. So a design's prices sit in designPrices/{id},
+// its karigars in designWorkshop/{id}, a batch's cost in batchCosts/{id} and an order's
+// amounts in orderPrices/{id}. Roles without the right never receive those documents.
+//
+// Sharing (WhatsApp card, catalogue PDF, QR labels) happens on the phone, so it is the app
+// that withholds it from Accountant, Staff and Viewer; without prices or karigars there is
+// nothing sensitive for them to share anyway.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Declared here because $(database) is only bound inside this match.
+    // #region Who is asking
+
     function signedIn() {
       return request.auth != null;
     }
 
+    function memberPath(uid) {
+      return /databases/$(database)/documents/members/$(uid);
+    }
+
+    function companyPath() {
+      return /databases/$(database)/documents/company/main;
+    }
+
+    function me() {
+      return get(memberPath(request.auth.uid)).data;
+    }
+
+    // A member in good standing. Suspended, removed or replaced people fail this, which
+    // shuts them out of everything at once.
+    function active() {
+      return signedIn()
+        && exists(memberPath(request.auth.uid))
+        && me().status == 'active';
+    }
+
     function myRole() {
-      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
-        : 'VIEWER';
+      return me().role;
     }
 
-    function isAccessManager() {
-      return signedIn() && (myRole() == 'SUPER_ADMIN' || myRole() == 'ADMIN');
+    function roleIn(roles) {
+      return active() && myRole() in roles;
     }
 
-    // Super Admin sits above all; Admin one below. Manager and Accountant are PEERS, both
-    // one level below Admin. Support Staff sits below them. Viewer is not part of that
-    // hierarchy - it is the fail-closed answer when a role cannot be read, and grants the
-    // least possible.
-    function isKnownRole(role) {
-      return role in [
-        'SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'SUPPORT_STAFF', 'VIEWER'
-      ];
+    function isOwner()         { return roleIn(['OWNER']); }
+    function managesPeople()   { return roleIn(['OWNER', 'ADMIN']); }
+    function editsCatalogue()  { return roleIn(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']); }
+    function seesPrices()      { return roleIn(['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT']); }
+    function seesWorkshop()    { return roleIn(['OWNER', 'ADMIN', 'MANAGER']); }
+
+    function knownRole(role) {
+      return role in ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF', 'VIEWER'];
     }
 
-    function isTopLevel(role) {
-      return role == 'SUPER_ADMIN' || role == 'ADMIN';
+    function topRole(role) {
+      return role == 'OWNER' || role == 'ADMIN';
     }
 
-    // Who may move somebody from targetRole to newRole.
-    //
-    // A Super Admin may set anything. An Admin manages everyone BELOW Admin only - they
-    // can neither touch a peer nor mint one. Without that second clause any Admin could
-    // appoint a deputy, and the distinction between the two top levels would not survive
-    // the first afternoon.
+    // May the asker move someone from targetRole to newRole?
+    // An Owner may set anything. An Admin only works below Admin, so an Admin can neither
+    // touch a peer nor mint one.
     function canAssign(targetRole, newRole) {
-      return isKnownRole(newRole)
-        && (myRole() == 'SUPER_ADMIN'
-            || (myRole() == 'ADMIN' && !isTopLevel(targetRole) && !isTopLevel(newRole)));
+      return knownRole(newRole)
+        && (isOwner()
+            || (myRole() == 'ADMIN' && active() && !topRole(targetRole) && !topRole(newRole)));
     }
 
-    function changedKeys() {
+    function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // --- invitations ---------------------------------------------------------
-    //
-    // An invite is written before its subject has an account, so it is filed under their
-    // phone number rather than a uid. request.auth.token.phone_number is minted by Firebase
-    // only after it has verified that number by SMS, so a client cannot claim to be someone
-    // else's invite - which is what makes it safe to let an invitee apply their own role.
-
-    function myPhone() {
-      return request.auth.token.phone_number;
+    // Who wrote this, stamped by the writer and checked here, so an entry can never be
+    // filed under somebody else's name.
+    function stampedByMe() {
+      return request.resource.data.updatedBy == request.auth.uid;
     }
 
-    function hasInvite() {
-      return signedIn()
-        && myPhone() != null
-        && exists(/databases/$(database)/documents/invites/$(myPhone()));
+    // #endregion
+
+    // #region The company and its Owners
+
+    // company/main.owners lists every Owner's uid. It exists so the server can refuse the
+    // write that would leave the company with none: every change of an Owner's role must
+    // move this list in the same batch, and the list may never become empty.
+    match /company/main {
+      allow read: if active();
+
+      // Claiming the company: the very first person to set it up becomes its Owner, in one
+      // batch with their own membership. Once company/main exists this can never run again.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['owners', 'claimedBy', 'claimedAt', 'name'])
+        && request.resource.data.claimedBy == request.auth.uid
+        && request.resource.data.owners == [request.auth.uid]
+        && getAfter(memberPath(request.auth.uid)).data.role == 'OWNER';
+
+      // An Owner changes the list one person at a time, never to empty, and only in step
+      // with that person's membership in the same batch.
+      allow update: if isOwner()
+        && changed().hasOnly(['owners', 'name'])
+        && request.resource.data.owners.size() > 0
+        && ownersStep(resource.data.owners, request.resource.data.owners);
+
+      // Someone joining through an Owner invite adds themselves - and, for a re-invite,
+      // takes the old account they replace off the list - in the same batch as joining.
+      allow update: if signedIn()
+        && changed().hasOnly(['owners'])
+        && joiningAsOwner(resource.data.owners, request.resource.data.owners);
     }
 
-    function invitedRole() {
-      return get(/databases/$(database)/documents/invites/$(myPhone())).data.role;
+    // Active Owner after this write?
+    function ownerAfter(uid) {
+      let m = getAfter(memberPath(uid)).data;
+      return m.role == 'OWNER' && m.status == 'active';
     }
 
-    match /invites/{phone} {
-
-      // Managers see the pending list. The invitee reads only the one addressed to them,
-      // which is all they need to accept it.
-      allow read: if isAccessManager() || (signedIn() && myPhone() == phone);
-
-      // An invite must not be a way around canAssign. VIEWER stands in as the target's
-      // current level because that is what someone with no account starts from - so an
-      // Admin can invite a Manager but cannot mint an Admin by writing an invite instead
-      // of assigning a role.
-      allow create, update: if isAccessManager()
-        && canAssign('VIEWER', request.resource.data.role);
-
-      // Withdrawn by a manager, or consumed by the person accepting it. Consumption is why
-      // the invitee gets delete: a grant that outlives its use would follow a recycled
-      // phone number to whoever gets it next.
-      allow delete: if isAccessManager() || (signedIn() && myPhone() == phone);
+    function ownersStep(before, after) {
+      return before == after
+        || (after.size() == before.size() + 1
+            && after.hasAll(before)
+            && ownerAfter(after.removeAll(before)[0]))
+        || (after.size() == before.size() - 1
+            && before.hasAll(after)
+            && !ownerAfter(before.removeAll(after)[0]));
     }
 
-    match /users/{uid} {
+    function joiningAsOwner(before, after) {
+      let mine = getAfter(memberPath(request.auth.uid)).data;
+      let invite = get(invitePath(mine.inviteKey)).data;
+      let replaced = mine.get('replaces', null);
+      let expected = (replaced == null ? before : before.removeAll([replaced])).concat([request.auth.uid]);
+      return !(request.auth.uid in before)
+        && inviteKeyIsMine(mine.inviteKey)
+        && invite.role == 'OWNER'
+        && ownerAfter(request.auth.uid)
+        && after.size() == expected.size()
+        && after.hasAll(expected);
+    }
 
-      // Everyone reads their own. Access managers read everyone, because assigning roles
-      // requires seeing who exists - a list you cannot read is a list you cannot manage.
-      allow read: if signedIn() && (request.auth.uid == uid || isAccessManager());
+    // Owners after this write, as the company document will hold them.
+    function ownersAfter() {
+      return getAfter(companyPath()).data.owners;
+    }
 
-      // First sign-in publishes an identity record. role is pinned to VIEWER, so a new
-      // account cannot arrive pre-promoted by a tampered client - UNLESS there is an invite
-      // addressed to this account's own Firebase-verified phone number, in which case it may
-      // start at exactly the level that invite names and no other.
+    // #endregion
+
+    // #region People
+
+    // members/{uid}: role, status (active | suspended | removed | replaced), displayName,
+    // contact, joinedVia, and who last changed the role or status.
+    match /members/{uid} {
+
+      // Everyone reads their own record (that is how the app learns its role). Owner and
+      // Admin read everyone, because managing people requires seeing who exists.
+      allow read: if signedIn() && (request.auth.uid == uid || managesPeople());
+
+      // Joining. Exactly two ways in, both decided by the server:
+      //  1. claiming a company that does not exist yet (see company/main), or
+      //  2. accepting an invite addressed to this account's own verified phone or email.
+      // A new record always starts active, at precisely the role the path allows.
       allow create: if signedIn()
         && request.auth.uid == uid
-        && (request.resource.data.role == 'VIEWER'
-            || (hasInvite() && request.resource.data.role == invitedRole()));
+        && request.resource.data.status == 'active'
+        && (claimingCompany() || acceptingInvite());
 
-      // Updating your OWN record: identity only. The role must come out unchanged, which
-      // is what stops anyone promoting themselves no matter what the app sends.
+      // Your own record: name and contact only. Nobody changes their own role or status -
+      // not even an Owner - which removes self-promotion as a category.
       allow update: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.role == resource.data.role;
+        && active()
+        && changed().hasOnly(['displayName', 'contact']);
 
-      // Accepting an invite that arrived after the account already existed.
-      //
-      // Narrow on purpose: only onto a record still at VIEWER, only to the level in the
-      // invite for this account's verified number, and only the role fields. It can promote
-      // someone who was waiting; it cannot alter anybody who already has a real level.
+      // Owner / Admin changing SOMEONE ELSE's role or status.
       allow update: if signedIn()
-        && request.auth.uid == uid
-        && resource.data.role == 'VIEWER'
-        && hasInvite()
-        && request.resource.data.role == invitedRole()
-        && changedKeys().hasOnly(['role', 'roleUpdatedAt', 'roleUpdatedBy']);
-
-      // An access manager changing SOMEBODY ELSE'S role.
-      //
-      // request.auth.uid != uid is deliberate: nobody edits their own level, not even a
-      // Super Admin. It removes self-promotion as a category, and stops the last Super
-      // Admin demoting themselves and leaving the organisation with no one who can
-      // appoint another.
-      //
-      // Restricted to the role fields, so this path cannot be used to rewrite a
-      // colleague's name while holding the door open.
-      allow update: if isAccessManager()
         && request.auth.uid != uid
+        && changed().hasOnly(['role', 'status', 'changedBy', 'changedAt'])
+        && request.resource.data.changedBy == request.auth.uid
+        && request.resource.data.status in ['active', 'suspended', 'removed']
         && canAssign(resource.data.role, request.resource.data.role)
-        && changedKeys().hasOnly(['role', 'roleUpdatedAt', 'roleUpdatedBy']);
+        // Owners move in step with company/main.owners; an inactive Owner counts as none.
+        && ((request.resource.data.role == 'OWNER' && request.resource.data.status == 'active')
+              == (uid in ownersAfter()));
 
-      // Nobody deletes an access record from a client. Removing someone's role silently
-      // returns them to VIEWER by the fail-closed default, which is a change that should
-      // be made deliberately and visibly rather than by deletion.
+      // Recovery: the person who accepted a "re-invite" retires their own old account, so
+      // the same person is never in the company twice.
+      allow update: if signedIn()
+        && request.auth.uid != uid
+        && changed().hasOnly(['status', 'replacedBy'])
+        && request.resource.data.status == 'replaced'
+        && request.resource.data.replacedBy == request.auth.uid
+        && getAfter(memberPath(request.auth.uid)).data.replaces == uid
+        && !(uid in ownersAfter());
+
+      // Records are never deleted: a removed person stays "removed", so the activity log
+      // still knows who they were.
       allow delete: if false;
     }
 
-    // Anything outside /users is denied by default - no catch-all required.
+    function claimingCompany() {
+      return !exists(companyPath())
+        && request.resource.data.role == 'OWNER'
+        && getAfter(companyPath()).data.claimedBy == request.auth.uid;
+    }
+
+    // An invite is filed under "phone:+91..." or "email:name@x.com". The key is matched
+    // against what Google itself verified for this account (an SMS code, or a Google
+    // account's verified email), so nobody can accept an invite meant for someone else.
+    function myInviteKey() {
+      return request.resource.data.inviteKey;
+    }
+
+    function inviteKeyIsMine(key) {
+      return (request.auth.token.phone_number != null && key == 'phone:' + request.auth.token.phone_number)
+        || (request.auth.token.email != null
+            && request.auth.token.email_verified == true
+            && key == 'email:' + request.auth.token.email.lower());
+    }
+
+    function invitePath(key) {
+      return /databases/$(database)/documents/invites/$(key);
+    }
+
+    function acceptingInvite() {
+      let key = myInviteKey();
+      let invite = get(invitePath(key)).data;
+      return inviteKeyIsMine(key)
+        && exists(invitePath(key))
+        && invite.expiresAt > request.time
+        && request.resource.data.role == invite.role
+        && request.resource.data.get('replaces', null) == invite.get('replaces', null)
+        // Used up in the same batch: a grant must not outlive its use and follow a recycled
+        // phone number to whoever gets it next.
+        && !existsAfter(invitePath(key))
+        // Joining as an Owner by invite also joins company/main.owners.
+        && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfter()));
+    }
+
+    match /invites/{key} {
+      allow read: if managesPeople() || (signedIn() && inviteKeyIsMine(key));
+
+      // An invite cannot be a way around canAssign: inviting someone to a role requires
+      // being allowed to give that role. A "re-invite" (replaces) brings back an existing
+      // person at their current role, so it also needs the right to manage them.
+      allow create, update: if managesPeople()
+        && request.resource.data.invitedBy == request.auth.uid
+        && canAssign('VIEWER', request.resource.data.role)
+        && request.resource.data.expiresAt > request.time
+        && (request.resource.data.get('replaces', null) == null
+            || canAssign(get(memberPath(request.resource.data.replaces)).data.role,
+                         request.resource.data.role));
+
+      // Withdrawn by a manager, or used up by the invitee as they join.
+      allow delete: if managesPeople() || (signedIn() && inviteKeyIsMine(key));
+    }
+
+    // #endregion
+
+    // #region Catalogue - every member sees it; Accountant and Viewer only look
+
+    match /designs/{id} {
+      allow read: if active();
+      allow create, update: if editsCatalogue() && stampedByMe();
+      allow delete: if false;   // designs are deleted by tombstone (deletedAt), never removed
+    }
+
+    match /batches/{id} {
+      allow read: if active();
+      allow create, update: if editsCatalogue() && stampedByMe();
+      allow delete: if false;
+    }
+
+    // Orders: the pieces. The amounts are in orderPrices.
+    match /orders/{id} {
+      allow read: if active();
+      allow create, update: if editsCatalogue() && stampedByMe();
+      allow delete: if false;
+    }
+
+    // Business settings: the sizes the business makes, the "running low" level.
+    match /settings/{doc} {
+      allow read: if active();
+      allow write: if managesPeople();
+    }
+
+    // #endregion
+
+    // #region Prices - Owner, Admin, Manager, Accountant
+
+    match /designPrices/{id} {
+      allow read: if seesPrices();
+      allow create, update: if seesPrices() && stampedByMe();
+      allow delete: if false;
+    }
+
+    match /batchCosts/{id} {
+      allow read: if seesPrices();
+      allow create, update: if seesPrices() && stampedByMe();
+      allow delete: if false;
+    }
+
+    match /orderPrices/{id} {
+      allow read: if seesPrices();
+      allow create, update: if seesPrices() && stampedByMe();
+      allow delete: if false;
+    }
+
+    // #endregion
+
+    // #region Workshop - Owner, Admin, Manager
+
+    match /designWorkshop/{id} {
+      allow read, create, update: if seesWorkshop();
+      allow delete: if false;
+    }
+
+    match /karigars/{id} {
+      allow read, create, update: if seesWorkshop();
+      allow delete: if false;
+    }
+
+    match /jobWork/{id} {
+      allow read, create, update: if seesWorkshop();
+      allow delete: if false;
+    }
+
+    match /workshop/{doc} {   // the activity list (embroidery, dyeing ...)
+      allow read, write: if seesWorkshop();
+    }
+
+    // #endregion
+
+    // #region History and the activity log
+
+    // A design's change history, one entry per change, filed by what it reveals:
+    // 'stock' (everyone), 'price' (price roles), 'workshop' (workshop roles). A list query
+    // must ask only for the kinds the asker may see; the server refuses it otherwise.
+    match /history/{id} {
+      allow read: if (resource.data.kind == 'stock' && active())
+        || (resource.data.kind == 'price' && seesPrices())
+        || (resource.data.kind == 'workshop' && seesWorkshop());
+      allow create: if active()
+        && request.resource.data.by == request.auth.uid
+        && ((request.resource.data.kind == 'stock' && editsCatalogue())
+            || (request.resource.data.kind == 'price' && seesPrices())
+            || (request.resource.data.kind == 'workshop' && seesWorkshop()));
+      allow update, delete: if false;
+    }
+
+    // Who did what. Anyone active adds entries under their own name; only Owner and Admin
+    // read it; nobody - not even an Owner - edits or deletes an entry.
+    match /audit/{id} {
+      allow read: if managesPeople();
+      allow create: if active()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+
+    // #endregion
+
+    // Anything not listed above is refused.
   }
 }

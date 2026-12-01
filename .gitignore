@@ -38,3 +38,4 @@ docs/*.jsonl
 *.jks
 *.p12
 *.keystore
+firestore-tests/node_modules/
