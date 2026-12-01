@@ -168,17 +168,30 @@ def main(argv):
             payload = {}
         if payload.get("stop_hook_active"):
             return 0
+        reasons = []
         files = [f.replace("\\", "/") for f in changed_files()]
         code = [f for f in files if f.startswith(("app/src/main", "firestore.rules", "storage.rules"))]
-        if not code or any(f.endswith("docs/feature-map/map.yaml") for f in files):
-            return 0
-        print(json.dumps({
-            "decision": "block",
-            "reason": "BIAP feature map reminder: these files changed but docs/feature-map/map.yaml did not: "
-                      + ", ".join(code[:12]) + ". Update the affected nodes and links (and add nodes for new "
-                      "screens, controls or values), run `python tools/featuremap.py check` in "
-                      "C:/Users/acer/projects/biap, then tell the owner what the change touched.",
-        }))
+        if code and not any(f.endswith("docs/feature-map/map.yaml") for f in files):
+            reasons.append(
+                "these files changed but docs/feature-map/map.yaml did not: " + ", ".join(code[:12])
+                + ". Update the affected nodes and links (add nodes for new screens, controls or values) and run "
+                "`python tools/featuremap.py check`, then tell the owner what the change touched.")
+        # The live code graph: rebuilt here from the code whenever it is out of date, so the
+        # local page is always current; the published page needs a republish.
+        sys.path.insert(0, str(ROOT / "tools"))
+        import codegraph
+        graph = ROOT / "docs" / "feature-map" / "graph.html"
+        if graph.exists() and f'"fingerprint": "{codegraph.fingerprint()}"' not in graph.read_text(encoding="utf-8"):
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()):   # the hook's stdout must be only the JSON
+                codegraph.main(["codegraph"])
+            reasons.append(
+                "the code changed since the live code graph was published; it has just been rebuilt - republish "
+                "C:/Users/acer/projects/biap/docs/feature-map/graph.html to https://claude.ai/artifact/GDcfdXrHSrxmjy7AGp1pQb"
+                " (Artifact publish with url) and, if map.yaml changed, run `python tools/featuremap.py html` and "
+                "republish docs/feature-map/explorer.html to https://claude.ai/artifact/DGAcXfQj6t41qx57DyXzUi.")
+        if reasons:
+            print(json.dumps({"decision": "block", "reason": "BIAP: " + " Also, ".join(reasons)}))
         return 0
 
     if cmd == "html":

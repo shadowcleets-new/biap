@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml
           python3 tools/featuremap.py check
+          python3 tools/codegraph.py
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

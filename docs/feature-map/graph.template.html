@@ -1,0 +1,225 @@
+<title>BIAP code graph</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work - an engineer's live wiring diagram of the whole app
+   IDEA a force-directed web of every source file, rebuilt from the code itself
+   PICTURE the whole graph, coloured by area, sized by how much depends on each file; click to trace
+   COLOUR white ground, near-black ink; areas as a categorical set; orange = depends on, blue = used by
+   TYPE Space Grotesk titles + Inter text
+   LAYOUT laptop: graph fills the left, area tree + details on the right; phone: graph, then panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1112);--ink:light-dark(#121516,#edf1f2);--mute:light-dark(#5c6669,#a0abae);--line:light-dark(#e2e7e8,#273032);--panel:light-dark(#f6f8f8,#151b1c);--out:#e8590c;--in:#1c7ed6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:14px max(3vw,16px,env(safe-area-inset-left,0px)) 8px}
+h1{font:700 clamp(24px,3vw,34px)/1.05 'Space Grotesk',Inter,sans-serif;letter-spacing:-.02em;margin:0}
+.meta{color:var(--mute);font-size:13.5px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:0;height:calc(100% - 64px);min-height:560px}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);height:auto}}
+.stage{position:relative;border-top:1px solid var(--line);min-height:520px}
+@media(max-width:860px){.stage{height:70vh}}
+#svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.tools{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
+.tools input{font:15px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);width:200px}
+.tools button,.tools label{font:500 13px Inter,sans-serif;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.tools button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--in);outline-offset:2px}
+.key{position:absolute;left:12px;bottom:10px;font-size:12.5px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 8px;border-radius:8px}
+.key b{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+aside{border-top:1px solid var(--line);border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:14px 16px}
+@media(max-width:860px){aside{border-left:0}}
+aside h2{font:700 19px/1.15 'Space Grotesk',Inter,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+aside h3{font:600 13px Inter,sans-serif;color:var(--mute);margin:14px 0 6px}
+.path{font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.pills{display:flex;flex-wrap:wrap;gap:5px}
+.pill{font:13px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:4px 8px;cursor:pointer;text-align:left}
+.pill small{color:var(--mute)}
+.tree{list-style:none;padding:0;margin:0}
+.tree li{margin:2px 0}
+.tree details>summary{cursor:pointer;display:flex;align-items:center;gap:8px;padding:3px 0;list-style:none}
+.tree summary::-webkit-details-marker{display:none}
+.tree summary::before{content:"▸";color:var(--mute);width:10px}
+.tree details[open]>summary::before{content:"▾"}
+.tree input{width:16px;height:16px;accent-color:var(--ink)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.tree ul{list-style:none;padding-left:26px;margin:2px 0 6px}
+.tree ul button{border:0;background:none;color:var(--ink);font:13.5px Inter,sans-serif;cursor:pointer;padding:2px 0;text-align:left}
+.tree ul button:hover{text-decoration:underline}
+.count{color:var(--mute);font-size:12.5px;margin-left:auto}
+.hint{color:var(--mute);font-size:13.5px;margin:0}
+</style>
+
+<div class="top">
+  <h1>BIAP code graph</h1>
+  <span class="meta" id="meta"></span>
+</div>
+<div class="wrap">
+  <div class="stage">
+    <svg id="svg" role="img" aria-label="Dependency graph of every source file"></svg>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Find a file or name…" aria-label="Find a file or declaration">
+      <button type="button" id="focusBtn">Only its neighbourhood</button>
+      <label><input type="checkbox" id="feat"> Feature map</label>
+      <button type="button" id="reset">Reset</button>
+    </div>
+    <div class="key"><span><b style="background:var(--out)"></b>depends on</span><span><b style="background:var(--in)"></b>used by</span><span>bigger dot = more files depend on it</span></div>
+  </div>
+  <aside>
+    <div id="detail"><p class="hint">Click a dot to see what it depends on and what depends on it. Drag to move, scroll or pinch to zoom.</p></div>
+    <h3>Areas</h3>
+    <ul class="tree" id="tree"></ul>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const G = /*GRAPH_JSON*/;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const areas = [...new Set(G.nodes.map(n => n.area))].sort();
+const palette = ['#7048e8','#2f9e44','#e03131','#1971c2','#f08c00','#0c8599','#c2255c','#5c940d','#9c36b5','#495057','#d9480f','#3b5bdb','#087f5b','#a61e4d','#74b816','#862e9c'];
+const colour = a => palette[areas.indexOf(a) % palette.length];
+document.getElementById('meta').textContent = `${G.nodes.length} files · ${G.links.length} dependencies · built from the code ${G.built}`;
+
+const nodes = G.nodes.map((n, i) => ({...n, i, kind: 'file', inDeg: 0, outDeg: 0}));
+const links = G.links.map(l => ({source: l.source, target: l.target, via: l.via}));
+for (const l of links) { nodes[l.target].inDeg++; nodes[l.source].outDeg++; }
+const feats = G.features.map((f, k) => ({...f, i: nodes.length + k, kind: 'feature', area: 'feature map'}));
+const featLinks = G.featureLinks.map(l => ({source: nodes.length + l.feature, target: l.target, feature: true}));
+const r = n => n.kind === 'feature' ? 4 : 4 + Math.sqrt(n.inDeg) * 2.6;
+
+let hidden = new Set(), showFeat = false, sel = null, focusOnly = false;
+const svg = d3.select('#svg'), root = svg.append('g');
+svg.append('defs').selectAll('marker').data(['n','out','in']).join('marker')
+  .attr('id', d => 'm' + d).attr('viewBox', '0 0 10 10').attr('refX', 10).attr('refY', 5).attr('markerWidth', 5).attr('markerHeight', 5).attr('orient', 'auto')
+  .append('path').attr('d', 'M0,0L10,5L0,10z').attr('fill', d => d === 'out' ? 'var(--out)' : d === 'in' ? 'var(--in)' : 'var(--line)');
+const zoom = d3.zoom().scaleExtent([0.2, 5]).on('zoom', e => root.attr('transform', e.transform));
+svg.call(zoom);
+const linkG = root.append('g'), nodeG = root.append('g'), labelG = root.append('g');
+const sim = d3.forceSimulation().force('charge', d3.forceManyBody().strength(-120)).force('collide', d3.forceCollide(d => r(d) + 3))
+  .force('link', d3.forceLink().id(d => d.i).distance(l => l.feature ? 30 : 70).strength(l => l.feature ? 0.6 : 0.25))
+  .force('x', d3.forceX().strength(0.04)).force('y', d3.forceY().strength(0.05));
+
+const neighbours = id => {
+  const out = links.filter(l => idOf(l.source) === id), inn = links.filter(l => idOf(l.target) === id);
+  return {out, inn};
+};
+const idOf = x => typeof x === 'object' ? x.i : x;
+
+function visible(){
+  let ns = nodes.filter(n => !hidden.has(n.area));
+  if (focusOnly && sel != null) {
+    const {out, inn} = neighbours(sel);
+    const keep = new Set([sel, ...out.map(l => idOf(l.target)), ...inn.map(l => idOf(l.source))]);
+    ns = ns.filter(n => keep.has(n.i));
+  }
+  const ok = new Set(ns.map(n => n.i));
+  let ls = links.filter(l => ok.has(idOf(l.source)) && ok.has(idOf(l.target)));
+  if (showFeat) {
+    const fl = featLinks.filter(l => ok.has(idOf(l.target)));
+    const fk = new Set(fl.map(l => idOf(l.source)));
+    ns = ns.concat(feats.filter(f => fk.has(f.i)));
+    ls = ls.concat(fl);
+  }
+  return {ns, ls};
+}
+
+function render(){
+  const {ns, ls} = visible();
+  const W = svg.node().clientWidth, H = svg.node().clientHeight;
+  sim.force('center', d3.forceCenter(W / 2, H / 2));
+  const L = linkG.selectAll('line').data(ls, d => idOf(d.source) + '>' + idOf(d.target)).join('line')
+    .attr('stroke-width', d => d.feature ? 1 : 1.2).attr('stroke-dasharray', d => d.feature ? '3 3' : null);
+  const N = nodeG.selectAll('.n').data(ns, d => d.i).join(enter => {
+    const g = enter.append('g').attr('class', 'n').style('cursor', 'pointer');
+    g.append(d => document.createElementNS('http://www.w3.org/2000/svg', d.kind === 'feature' ? 'rect' : 'circle'));
+    g.append('title');
+    return g;
+  });
+  N.select('circle').attr('r', r).attr('fill', d => colour(d.area)).attr('stroke', 'var(--bg)').attr('stroke-width', 1.5);
+  N.select('rect').attr('width', 8).attr('height', 8).attr('x', -4).attr('y', -4).attr('fill', 'var(--mute)');
+  N.select('title').text(d => d.kind === 'feature' ? d.name : `${d.id}\n${d.file}\nused by ${d.inDeg}, uses ${d.outDeg}`);
+  N.on('click', (e, d) => { e.stopPropagation(); d.kind === 'feature' ? pickFeature(d) : pick(d.i); })
+   .call(d3.drag().on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
+     .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; }).on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+  const big = ns.filter(n => n.kind === 'file' && (n.inDeg >= 6 || n.i === sel));
+  const T = labelG.selectAll('text').data(big, d => d.i).join('text').text(d => d.id).attr('font-size', 12).attr('dx', d => r(d) + 3).attr('dy', 4)
+    .attr('fill', 'var(--ink)').style('paint-order', 'stroke').style('stroke', 'var(--bg)').style('stroke-width', '4px').style('pointer-events', 'none');
+  sim.nodes(ns).on('tick', () => {
+    L.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+     .attr('x2', d => d.target.x - (d.target.x - d.source.x) * r(d.target) / (Math.hypot(d.target.x - d.source.x, d.target.y - d.source.y) || 1))
+     .attr('y2', d => d.target.y - (d.target.y - d.source.y) * r(d.target) / (Math.hypot(d.target.x - d.source.x, d.target.y - d.source.y) || 1));
+    N.attr('transform', d => `translate(${d.x},${d.y})`);
+    T.attr('x', d => d.x).attr('y', d => d.y);
+  });
+  sim.force('link').links(ls);
+  sim.alpha(0.6).restart();
+  paint();
+}
+
+function paint(){
+  const out = new Set(), inn = new Set(), outL = new Set(), inL = new Set();
+  if (sel != null) for (const l of links) {
+    if (idOf(l.source) === sel) { out.add(idOf(l.target)); outL.add(l); }
+    if (idOf(l.target) === sel) { inn.add(idOf(l.source)); inL.add(l); }
+  }
+  const lit = i => sel == null || i === sel || out.has(i) || inn.has(i);
+  nodeG.selectAll('.n').attr('opacity', d => d.kind === 'feature' ? (sel == null ? .8 : .25) : lit(d.i) ? 1 : .12)
+    .select('circle').attr('stroke', d => d.i === sel ? 'var(--ink)' : out.has(d.i) ? 'var(--out)' : inn.has(d.i) ? 'var(--in)' : 'var(--bg)')
+    .attr('stroke-width', d => d.i === sel || out.has(d.i) || inn.has(d.i) ? 3 : 1.5);
+  linkG.selectAll('line').attr('stroke', d => outL.has(d) ? 'var(--out)' : inL.has(d) ? 'var(--in)' : d.feature ? 'var(--mute)' : 'var(--line)')
+    .attr('opacity', d => sel == null || outL.has(d) || inL.has(d) ? 1 : .15)
+    .attr('marker-end', d => d.feature ? null : outL.has(d) ? 'url(#mout)' : inL.has(d) ? 'url(#min)' : 'url(#mn)');
+}
+
+const pills = (ls, end) => ls.map(l => {
+  const n = nodes[idOf(l[end])];
+  return `<button type="button" class="pill" data-i="${n.i}">${esc(n.id)} <small>${esc((l.via || []).slice(0, 3).join(', '))}</small></button>`;
+}).join('') || '<span class="hint">None.</span>';
+
+function pick(i){
+  sel = i; const n = nodes[i], {out, inn} = neighbours(i);
+  const feat = G.featureLinks.filter(l => l.target === i).map(l => G.features[l.feature]);
+  document.getElementById('detail').innerHTML = `<h2>${esc(n.id)}</h2><div class="path">${esc(n.file)} · ${n.lines} lines · ${esc(n.area)}</div>
+    <h3 style="color:var(--out)">Depends on (${out.length})</h3><div class="pills">${pills(out, 'target')}</div>
+    <h3 style="color:var(--in)">Used by (${inn.length}) - check these when you change it</h3><div class="pills">${pills(inn, 'source')}</div>
+    ${feat.length ? `<h3>Features built here</h3><div class="pills">${feat.map(f => `<span class="pill">${esc(f.name.split(' - ')[0])}</span>`).join('')}</div>` : ''}
+    ${n.decls.length ? `<h3>Declares</h3><div class="path">${esc(n.decls.join(', '))}</div>` : ''}`;
+  focusOnly ? render() : paint();
+  try { history.replaceState(null, '', '#' + n.id.replace(/[^a-zA-Z0-9-]/g, '-')); } catch (e) {}
+}
+function pickFeature(f){
+  const files = G.featureLinks.filter(l => l.feature === f.i - nodes.length).map(l => nodes[l.target]);
+  document.getElementById('detail').innerHTML = `<h2>${esc(f.name.split(' - ')[0])}</h2><div class="path">${esc(f.id)} · feature map</div><h3>Built in</h3><div class="pills">${files.map(n => `<button type="button" class="pill" data-i="${n.i}">${esc(n.id)}</button>`).join('')}</div>`;
+}
+document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
+svg.on('click', () => { sel = null; focusOnly = false; document.getElementById('focusBtn').textContent = 'Only its neighbourhood'; render(); });
+
+const tree = document.getElementById('tree');
+tree.innerHTML = areas.map(a => {
+  const files = nodes.filter(n => n.area === a).sort((x, y) => y.inDeg - x.inDeg);
+  return `<li><details><summary><input type="checkbox" checked data-area="${esc(a)}" aria-label="Show ${esc(a)}"><span class="dot" style="background:${colour(a)}"></span>${esc(a)}<span class="count">${files.length}</span></summary>
+    <ul>${files.map(n => `<li><button type="button" data-i="${n.i}">${esc(n.id)} <span class="count">${n.inDeg ? 'used by ' + n.inDeg : ''}</span></button></li>`).join('')}</ul></details></li>`;
+}).join('');
+tree.addEventListener('change', e => { const a = e.target.dataset.area; if (!a) return; e.target.checked ? hidden.delete(a) : hidden.add(a); render(); });
+tree.addEventListener('click', e => { if (e.target.matches('input')) e.stopPropagation(); });
+
+document.getElementById('q').addEventListener('input', e => {
+  const t = e.target.value.trim().toLowerCase(); if (t.length < 2) return;
+  const hit = nodes.find(n => n.id.toLowerCase().includes(t)) || nodes.find(n => n.decls.some(d => d.toLowerCase().includes(t)));
+  if (hit) { pick(hit.i); const s = d3.zoomTransform(svg.node()).k, W = svg.node().clientWidth, H = svg.node().clientHeight;
+    svg.transition().duration(400).call(zoom.translateTo, hit.x || W / 2, hit.y || H / 2); }
+});
+document.getElementById('focusBtn').onclick = () => { if (sel == null) return; focusOnly = !focusOnly;
+  document.getElementById('focusBtn').textContent = focusOnly ? 'Show everything' : 'Only its neighbourhood'; render(); };
+document.getElementById('feat').onchange = e => { showFeat = e.target.checked; render(); };
+document.getElementById('reset').onclick = () => { sel = null; focusOnly = false; hidden.clear(); tree.querySelectorAll('input').forEach(c => c.checked = true); svg.transition().call(zoom.transform, d3.zoomIdentity); render(); };
+new ResizeObserver(() => render()).observe(document.querySelector('.stage'));
+render();
+const h = location.hash.slice(1); const start = nodes.find(n => n.id.replace(/[^a-zA-Z0-9-]/g, '-') === h);
+setTimeout(() => pick(start ? start.i : nodes.reduce((a, b) => b.inDeg > a.inDeg ? b : a).i), 600);
+}
+</script>
