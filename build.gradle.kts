@@ -24,6 +24,8 @@ val houseStyle = mapOf(
 )
 
 spotless {
+    // LF everywhere, so a Windows checkout and the Linux CI agree (see .gitattributes).
+    lineEndings = com.diffplug.spotless.LineEnding.UNIX
     kotlin {
         target("app/src/**/*.kt", "baselineprofile/src/**/*.kt")
         ktlint("1.8.0").editorConfigOverride(houseStyle)
