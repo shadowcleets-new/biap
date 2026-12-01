@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>BIAP code graph</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +24,7 @@ h1{font:700 clamp(24px,3vw,34px)/1.05 'Space Grotesk',Inter,sans-serif;letter-sp
 @media(max-width:860px){.stage{height:70vh}}
 #svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .tools{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
-.tools input{font:15px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);width:200px}
+.tools input[type=search]{font:15px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);width:200px}
 .tools button,.tools label{font:500 13px Inter,sans-serif;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px}
 .tools button:active{transform:scale(.97)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--in);outline-offset:2px}
@@ -99,9 +100,9 @@ svg.append('defs').selectAll('marker').data(['n','out','in']).join('marker')
 const zoom = d3.zoom().scaleExtent([0.2, 5]).on('zoom', e => root.attr('transform', e.transform));
 svg.call(zoom);
 const linkG = root.append('g'), nodeG = root.append('g'), labelG = root.append('g');
-const sim = d3.forceSimulation().force('charge', d3.forceManyBody().strength(-120)).force('collide', d3.forceCollide(d => r(d) + 3))
-  .force('link', d3.forceLink().id(d => d.i).distance(l => l.feature ? 30 : 70).strength(l => l.feature ? 0.6 : 0.25))
-  .force('x', d3.forceX().strength(0.04)).force('y', d3.forceY().strength(0.05));
+const sim = d3.forceSimulation().force('charge', d3.forceManyBody().strength(d => d.kind === 'feature' ? -30 : -60 - 25 * Math.sqrt(d.inDeg + d.outDeg))).force('collide', d3.forceCollide(d => r(d) + 3))
+  .force('link', d3.forceLink().id(d => d.i).distance(l => l.feature ? 34 : 110).strength(l => l.feature ? 0.6 : 0.25))
+  .force('x', d3.forceX().strength(0.03)).force('y', d3.forceY().strength(0.04));
 
 const neighbours = id => {
   const out = links.filter(l => idOf(l.source) === id), inn = links.filter(l => idOf(l.target) === id);
@@ -145,7 +146,8 @@ function render(){
   N.on('click', (e, d) => { e.stopPropagation(); d.kind === 'feature' ? pickFeature(d) : pick(d.i); })
    .call(d3.drag().on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
      .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; }).on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
-  const big = ns.filter(n => n.kind === 'file' && (n.inDeg >= 6 || n.i === sel));
+  const near = sel == null ? new Set() : new Set(links.filter(l => idOf(l.source) === sel || idOf(l.target) === sel).flatMap(l => [idOf(l.source), idOf(l.target)]));
+  const big = ns.filter(n => n.kind === 'file' && (n.inDeg >= 10 || n.i === sel || (near.has(n.i) && near.size < 16)));
   const T = labelG.selectAll('text').data(big, d => d.i).join('text').text(d => d.id).attr('font-size', 12).attr('dx', d => r(d) + 3).attr('dy', 4)
     .attr('fill', 'var(--ink)').style('paint-order', 'stroke').style('stroke', 'var(--bg)').style('stroke-width', '4px').style('pointer-events', 'none');
   sim.nodes(ns).on('tick', () => {
@@ -156,8 +158,18 @@ function render(){
     T.attr('x', d => d.x).attr('y', d => d.y);
   });
   sim.force('link').links(ls);
-  sim.alpha(0.6).restart();
+  sim.on('end', fit);
+  sim.alpha(0.8).restart();
   paint();
+}
+
+function fit(){
+  const ns = sim.nodes(); if (!ns.length) return;
+  const W = svg.node().clientWidth, H = svg.node().clientHeight;
+  const xs = ns.map(n => n.x), ys = ns.map(n => n.y);
+  const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 120, y0 = Math.min(...ys) - 60, y1 = Math.max(...ys) + 40;
+  const k = Math.min(2, 0.92 * Math.min(W / (x1 - x0), H / (y1 - y0)));
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * (x0 + x1) / 2, H / 2 - k * (y0 + y1) / 2).scale(k));
 }
 
 function paint(){
@@ -188,7 +200,7 @@ function pick(i){
     <h3 style="color:var(--in)">Used by (${inn.length}) - check these when you change it</h3><div class="pills">${pills(inn, 'source')}</div>
     ${feat.length ? `<h3>Features built here</h3><div class="pills">${feat.map(f => `<span class="pill">${esc(f.name.split(' - ')[0])}</span>`).join('')}</div>` : ''}
     ${n.decls.length ? `<h3>Declares</h3><div class="path">${esc(n.decls.join(', '))}</div>` : ''}`;
-  focusOnly ? render() : paint();
+  render();
   try { history.replaceState(null, '', '#' + n.id.replace(/[^a-zA-Z0-9-]/g, '-')); } catch (e) {}
 }
 function pickFeature(f){
