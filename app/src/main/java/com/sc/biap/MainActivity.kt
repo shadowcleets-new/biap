@@ -208,6 +208,10 @@ fun AuthNavigationScreen(
             onBack = { authMethod = null }
         )
         else -> AuthChoiceScreen(
+            showEmail = remember {
+                (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+                    java.io.File(activity.filesDir, "use_emulators").exists()
+            },
             onEmailSelected = { authMethod = "email" },
             onPhoneSelected = { authMethod = "phone" },
             onGoogleSelected = { authMethod = "google" }
@@ -663,7 +667,7 @@ fun GoogleSignInScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            "Access is still governed by your BIAP role.",
+            "What you can see is set by your role in the company.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth(),
@@ -692,8 +696,8 @@ fun GoogleSignInScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         AuthTitle(
-            title = "Connect Google",
-            supporting = "Signing in also sets up encrypted backup."
+            title = "Continue with Google",
+            supporting = "Use the Google account your invite was sent to."
         )
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -705,8 +709,8 @@ fun GoogleSignInScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
         AuthInfoCard(
-            title = "Drive backup",
-            body = "An app-private folder holds your encrypted catalogue. Nothing else in Drive is visible to BIAP.",
+            title = "No password",
+            body = "Google confirms it is you. If you ever lose access, your Owner or Admin can re-invite you.",
             highlighted = true
         )
         Spacer(modifier = Modifier.height(12.dp))

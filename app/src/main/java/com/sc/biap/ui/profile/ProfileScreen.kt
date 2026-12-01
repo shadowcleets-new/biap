@@ -100,6 +100,28 @@ fun ProfileScreen(
         }
     }
 
+    // Linking a second way to sign in: the same account, so losing one never locks anyone out.
+    var adding by remember { mutableStateOf<String?>(null) }
+    val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+    adding?.let { method ->
+        val before = remember(method) { auth.currentUser?.providerData?.size ?: 0 }
+        androidx.compose.runtime.DisposableEffect(method) {
+            // Linking refreshes the account's token; one more provider means it worked.
+            val listener = com.google.firebase.auth.FirebaseAuth.IdTokenListener { a ->
+                if ((a.currentUser?.providerData?.size ?: 0) > before) {
+                    adding = null
+                    viewModel.refreshSignInMethods()
+                }
+            }
+            auth.addIdTokenListener(listener)
+            onDispose { auth.removeIdTokenListener(listener) }
+        }
+        androidx.activity.compose.BackHandler { adding = null }
+        if (method == "google") com.sc.biap.GoogleSignInScreen(auth = auth, onBack = { adding = null })
+        else com.sc.biap.PhoneAuthScreen(auth = auth, activity = context as android.app.Activity, onBack = { adding = null })
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -159,7 +181,14 @@ fun ProfileScreen(
                 onDesignationChange = viewModel::onDesignationChange
             )
 
-            SignInMethodsCard(methods = state.signInMethods)
+            val providers = auth.currentUser?.providerData?.map { it.providerId }.orEmpty()
+            SignInMethodsCard(
+                methods = state.signInMethods,
+                canAddGoogle = "google.com" !in providers,
+                canAddPhone = "phone" !in providers,
+                onAddGoogle = { adding = "google" },
+                onAddPhone = { adding = "phone" },
+            )
 
             AccessLevelCard(
                 level = state.accessLevel,
@@ -341,7 +370,13 @@ private fun PersonalDetailsCard(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SignInMethodsCard(methods: List<SignInMethod>) {
+private fun SignInMethodsCard(
+    methods: List<SignInMethod>,
+    canAddGoogle: Boolean = false,
+    canAddPhone: Boolean = false,
+    onAddGoogle: () -> Unit = {},
+    onAddPhone: () -> Unit = {},
+) {
     SectionCard {
         Column(
             modifier = Modifier.padding(AtelierSpacing.Base),
@@ -349,7 +384,7 @@ private fun SignInMethodsCard(methods: List<SignInMethod>) {
         ) {
             Text("Sign-in Methods", style = MaterialTheme.typography.titleMediumStrong)
             Text(
-                "All of these open the same account and the same catalogue.",
+                "All of these open the same account. Add a second one so you can still get in if you lose one.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -375,6 +410,12 @@ private fun SignInMethodsCard(methods: List<SignInMethod>) {
                         )
                     }
                 }
+            }
+            if (canAddGoogle) androidx.compose.material3.OutlinedButton(onClick = onAddGoogle, modifier = Modifier.fillMaxWidth()) {
+                Text("Add a Google account")
+            }
+            if (canAddPhone) androidx.compose.material3.OutlinedButton(onClick = onAddPhone, modifier = Modifier.fillMaxWidth()) {
+                Text("Add a phone number")
             }
         }
     }

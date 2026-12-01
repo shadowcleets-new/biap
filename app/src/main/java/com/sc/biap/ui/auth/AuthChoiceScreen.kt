@@ -73,6 +73,8 @@ fun AuthChoiceScreen(
     onPhoneSelected: () -> Unit,
     onGoogleSelected: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Email and password exist only for the test emulator; real people never see them. */
+    showEmail: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -127,7 +129,7 @@ fun AuthChoiceScreen(
                 .height(HeroHeight)
                 .clip(RoundedCornerShape(HeroRadius))
                 .background(scheme.primary)
-                .clickable(onClick = onEmailSelected)
+                .clickable(onClick = onGoogleSelected)
                 .padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +142,7 @@ fun AuthChoiceScreen(
                     letterSpacing = 1.6.sp,
                 )
                 Text(
-                    text = "Sign in with Email",
+                    text = "Continue with Google",
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = scheme.onPrimary,
                 )
@@ -162,38 +164,34 @@ fun AuthChoiceScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // --- tonal siblings ------------------------------------------------
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ChoiceTile(
-                title = "Google",
-                supporting = "Also enables Drive backup",
-                container = scheme.secondaryContainer,
-                onContainer = scheme.onSecondaryContainer,
-                glyphBackground = scheme.surfaceContainerLowest,
-                onClick = onGoogleSelected,
-                modifier = Modifier.weight(1f),
-            ) {
-                // Google's mark is a fixed brand asset and is the one thing on this screen
-                // that must NOT take a theme colour.
-                GoogleGlyph()
-            }
+        // --- the other way in ----------------------------------------------
+        ChoiceTile(
+            title = "Phone number",
+            supporting = "Get a one-time code by SMS",
+            container = scheme.tertiaryContainer,
+            onContainer = scheme.onTertiaryContainer,
+            glyphBackground = scheme.surfaceContainerLowest,
+            glyphShape = MaterialShapes.Flower.toShape(),
+            onClick = onPhoneSelected,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                Icons.Default.Phone,
+                contentDescription = null,
+                tint = scheme.onTertiaryContainer,
+                modifier = Modifier.size(24.dp),
+            )
+        }
 
-            ChoiceTile(
-                title = "Phone",
-                supporting = "Sign in with an OTP",
-                container = scheme.tertiaryContainer,
-                onContainer = scheme.onTertiaryContainer,
-                glyphBackground = scheme.surfaceContainerLowest,
-                glyphShape = MaterialShapes.Flower.toShape(),
-                onClick = onPhoneSelected,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    Icons.Default.Phone,
-                    contentDescription = null,
-                    tint = scheme.onTertiaryContainer,
-                    modifier = Modifier.size(24.dp),
-                )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Use the Google account or phone number your invite was sent to. There is no password to remember.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        if (showEmail) {
+            androidx.compose.material3.TextButton(onClick = onEmailSelected) {
+                Text("Email (test accounts only)")
             }
         }
     }
