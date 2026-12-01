@@ -286,7 +286,16 @@ object CompanySync {
             }
             for ((path, target, push) in sends) send(context, m.uid, path, target, push)
             saveBase(context, m.uid, agreed)
-            claimedFile(context, m.uid).delete()
+            if (claimedFile(context, m.uid).exists()) {
+                // The phone that set the company up also brings every photo across, once.
+                val keys = local.designs.flatMap { d -> listOfNotNull(d.imageRef) + d.extraImages.mapNotNull { it.ref } } +
+                    local.jobWork.flatMap { listOfNotNull(it.photoRef, it.voiceRef) }
+                scope.launch {
+                    val moved = com.sc.biap.util.DriveImageStore.copyToCompany(context, keys)
+                    Log.i(TAG, "photos copied to the company: $moved of ${keys.size}")
+                }
+                claimedFile(context, m.uid).delete()
+            }
             markSyncedIfLive(repo)
             if (sends.isNotEmpty()) Log.i(TAG, "round: sent ${sends.size}, updated here: $changedHere")
         } catch (e: Exception) {

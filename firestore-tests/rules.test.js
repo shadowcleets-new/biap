@@ -23,7 +23,7 @@ const PEOPLE = {
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-biap',
-    firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+    firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8180 },
   });
 });
 after(async () => { await env.cleanup(); });

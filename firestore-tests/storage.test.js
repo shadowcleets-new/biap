@@ -1,0 +1,82 @@
+// Company photos and voice notes, every role, on local copies of Firestore and Storage.
+
+import { test, before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, setDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getBytes, deleteObject, listAll } from 'firebase/storage';
+
+let env;
+const ROLES = { owner: 'OWNER', admin: 'ADMIN', manager: 'MANAGER', accountant: 'ACCOUNTANT', staff: 'STAFF', viewer: 'VIEWER' };
+const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-biap',
+    firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8180 },
+    storage: { rules: readFileSync('../storage.rules', 'utf8'), host: '127.0.0.1', port: 9299 },
+  });
+});
+after(async () => { await env.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.clearStorage();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (const [uid, role] of Object.entries(ROLES)) {
+      await setDoc(doc(ctx.firestore(), `members/${uid}`), { role, status: 'active' });
+    }
+    await setDoc(doc(ctx.firestore(), 'members/suspended'), { role: 'STAFF', status: 'suspended' });
+    await uploadBytes(ref(ctx.storage(), 'media/img_d1_1.enc'), jpg, { contentType: 'image/jpeg' });
+    await uploadBytes(ref(ctx.storage(), 'media/img_job_j1_1.enc'), jpg, { contentType: 'image/jpeg' });
+    await uploadBytes(ref(ctx.storage(), 'media/vn_j1_1.enc'), jpg, { contentType: 'audio/mp4' });
+  });
+});
+
+const st = (uid) => env.authenticatedContext(uid).storage();
+
+test('every active member sees design photos; strangers and suspended people do not', async () => {
+  for (const uid of Object.keys(ROLES)) await assertSucceeds(getBytes(ref(st(uid), 'media/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('stranger'), 'media/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('suspended'), 'media/img_d1_1.enc')));
+});
+
+test('karigar work photos and voice notes: Owner, Admin, Manager only', async () => {
+  for (const uid of ['owner', 'admin', 'manager']) {
+    await assertSucceeds(getBytes(ref(st(uid), 'media/img_job_j1_1.enc')));
+    await assertSucceeds(getBytes(ref(st(uid), 'media/vn_j1_1.enc')));
+  }
+  for (const uid of ['accountant', 'staff', 'viewer']) {
+    await assertFails(getBytes(ref(st(uid), 'media/img_job_j1_1.enc')));
+    await assertFails(getBytes(ref(st(uid), 'media/vn_j1_1.enc')));
+  }
+});
+
+test('Staff add design photos; Accountant and Viewer do not', async () => {
+  await assertSucceeds(uploadBytes(ref(st('staff'), 'media/img_d1_2.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(uploadBytes(ref(st('accountant'), 'media/img_d1_3.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(uploadBytes(ref(st('viewer'), 'media/img_d1_4.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(uploadBytes(ref(st('staff'), 'media/img_job_j1_2.enc'), jpg, { contentType: 'image/jpeg' }));
+});
+
+test('files are never overwritten, and only photos or audio are accepted', async () => {
+  await assertFails(uploadBytes(ref(st('owner'), 'media/img_d1_1.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(uploadBytes(ref(st('owner'), 'media/img_d1_9.enc'), jpg, { contentType: 'application/pdf' }));
+});
+
+test('nothing outside media/ is allowed', async () => {
+  await assertFails(uploadBytes(ref(st('owner'), 'designs/x.jpg'), jpg, { contentType: 'image/jpeg' }));
+});
+
+test('old versions are tidied by those who add them', async () => {
+  await assertSucceeds(deleteObject(ref(st('staff'), 'media/img_d1_1.enc')));
+  await env.withSecurityRulesDisabled((ctx) =>
+    uploadBytes(ref(ctx.storage(), 'media/img_d1_1.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(deleteObject(ref(st('viewer'), 'media/img_d1_1.enc')));
+});
+
+test('those who add photos may list the folder to tidy old versions; others may not', async () => {
+  await assertSucceeds(listAll(ref(st('staff'), 'media')));
+  await assertFails(listAll(ref(st('viewer'), 'media')));
+  await assertFails(listAll(ref(st('stranger'), 'media')));
+});

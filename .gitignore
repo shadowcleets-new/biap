@@ -39,3 +39,4 @@ docs/*.jsonl
 *.p12
 *.keystore
 firestore-tests/node_modules/
+.emu-data/

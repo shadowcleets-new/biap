@@ -1,0 +1,4 @@
+rules_version = '2';
+// Only so the test emulators can start; each test file loads the real ../firestore.rules
+// and ../storage.rules itself.
+service firebase.storage { match /b/{bucket}/o { match /{p=**} { allow read, write: if false; } } }

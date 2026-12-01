@@ -107,6 +107,7 @@ class MainActivity : FragmentActivity() {
         runCatching {
             com.google.firebase.firestore.FirebaseFirestore.getInstance().useEmulator("10.0.2.2", 8080)
             com.google.firebase.auth.FirebaseAuth.getInstance().useEmulator("10.0.2.2", 9099)
+            com.google.firebase.storage.FirebaseStorage.getInstance().useEmulator("10.0.2.2", 9199)
         }
     }
 

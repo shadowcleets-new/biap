@@ -1,18 +1,70 @@
 rules_version = '2';
 
-// Cloud Storage is RETIRED. Design photos live in the user's own Google Drive
-// appDataFolder (see DriveImageStore), and the firebase-storage dependency has been
-// removed from the app entirely.
+// Company photos and voice notes, under media/{key}.
 //
-// The bucket previously allowed any authenticated user to read, write and delete under
-// designs/**. Nothing used it any more, but the surface stayed live: this project is on
-// the Blaze plan and anybody in the world can create an account through phone sign-up, so
-// an unused-but-writable bucket was a free file host billed to the owner.
+//   img_<designId>_...     design photos          every active member reads;
+//                                                 Owner, Admin, Manager, Staff add
+//   img_job_<jobId>_...    karigar work photos    Owner, Admin, Manager only
+//   vn_<jobId>_...         karigar voice notes    Owner, Admin, Manager only
 //
-// Everything is denied. If Storage is ever reinstated, write explicit rules then rather
-// than loosening these.
+// Membership and role are read from Firestore (members/{uid}), the same record that
+// firestore.rules uses, so a suspended or removed person loses access here at once too.
+// Files are write-once: a new photo is a new key, so nothing is ever overwritten.
+// Everything outside media/ is refused.
+
 service firebase.storage {
   match /b/{bucket}/o {
+
+    function member() {
+      return firestore.get(/databases/(default)/documents/members/$(request.auth.uid)).data;
+    }
+
+    function roleIn(roles) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/members/$(request.auth.uid))
+        && member().status == 'active'
+        && member().role in roles;
+    }
+
+    function isWorkshopMedia(key) {
+      return key.matches('img_job_.*') || key.matches('vn_.*');
+    }
+
+    function canRead(key) {
+      return isWorkshopMedia(key)
+        ? roleIn(['OWNER', 'ADMIN', 'MANAGER'])
+        : roleIn(['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF', 'VIEWER']);
+    }
+
+    function canAdd(key) {
+      return isWorkshopMedia(key)
+        ? roleIn(['OWNER', 'ADMIN', 'MANAGER'])
+        : roleIn(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
+    }
+
+    match /media/{key} {
+      allow read: if canRead(key);
+
+      // New files only, photos or voice, under 25 MB.
+      // "resource == null": an upload over an existing name counts as a create here, so
+      // write-once has to be stated, not assumed.
+      allow create: if canAdd(key)
+        && resource == null
+        && request.resource.size < 25 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType.matches('audio/.*'));
+      allow update: if false;
+
+      // Old versions of a photo are tidied away by those who add them.
+      allow delete: if canAdd(key);
+    }
+
+    // Listing the folder is how old versions of a photo are found and tidied. File names
+    // carry only ids, nothing private, and only those who add photos may list.
+    match /media/{path=**} {
+      allow list: if roleIn(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
