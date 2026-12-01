@@ -1,0 +1,87 @@
+package com.sc.biap.data.company
+
+import com.sc.biap.data.company.ThreeWay.Decision
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ThreeWayTest {
+    private fun o(s: String) = Json.parseToJsonElement(s).jsonObject
+    private val counters = setOf("stock.*", "remaining")
+
+    @Test fun agreeingCopiesNeedNothing() {
+        val d = o("""{"name":"A","updatedAt":1}""")
+        assertEquals(Decision.Agreed, ThreeWay.decide(d, d, d, counters))
+    }
+
+    @Test fun onlyCompanyChangedTakesIt() {
+        val b = o("""{"name":"A"}"""); val r = o("""{"name":"B"}""")
+        assertEquals(Decision.TakeRemote(r), ThreeWay.decide(b, b, r, counters))
+    }
+
+    @Test fun onlyPhoneChangedSendsIt() {
+        val b = o("""{"name":"A"}"""); val l = o("""{"name":"B"}""")
+        assertEquals(Decision.SendLocal(l), ThreeWay.decide(b, l, b, counters))
+    }
+
+    @Test fun aRecordMissingHereIsNotADeletion() {
+        val b = o("""{"name":"A"}""")
+        assertEquals(Decision.TakeRemote(b), ThreeWay.decide(b, null, b, counters))
+    }
+
+    @Test fun newOnBothSidesFromNothing() {
+        val l = o("""{"name":"A"}""")
+        assertEquals(Decision.SendLocal(l), ThreeWay.decide(null, l, null, counters))
+    }
+
+    @Test fun twoSalesOfTheSameSizeAddUp() {
+        val b = o("""{"stock":{"L":5,"XL":2},"updatedAt":1}""")
+        val l = o("""{"stock":{"L":3,"XL":2},"updatedAt":2}""")   // sold 2 L here
+        val r = o("""{"stock":{"L":4,"XL":1},"updatedAt":3}""")   // sold 1 L and 1 XL elsewhere
+        val m = (ThreeWay.decide(b, l, r, counters) as Decision.Merge).merged
+        assertEquals(o("""{"stock":{"L":2,"XL":1},"updatedAt":3}"""), m)
+    }
+
+    @Test fun differentFieldsChangedOnEachSideBothSurvive() {
+        val b = o("""{"name":"A","category":"X","updatedAt":1}""")
+        val l = o("""{"name":"B","category":"X","updatedAt":2}""")
+        val r = o("""{"name":"A","category":"Y","updatedAt":3}""")
+        val m = (ThreeWay.decide(b, l, r, counters) as Decision.Merge).merged
+        assertEquals("B", (m["name"] as JsonPrimitive).content)
+        assertEquals("Y", (m["category"] as JsonPrimitive).content)
+    }
+
+    @Test fun sameFieldChangedOnBothGoesToTheLaterSave() {
+        val b = o("""{"name":"A","updatedAt":1}""")
+        val l = o("""{"name":"Local","updatedAt":5}""")
+        val r = o("""{"name":"Remote","updatedAt":3}""")
+        val m = (ThreeWay.decide(b, l, r, counters) as Decision.Merge).merged
+        assertEquals("Local", (m["name"] as JsonPrimitive).content)
+    }
+
+    @Test fun pushSendsStockAsAnAmountToAdd() {
+        val b = o("""{"name":"A","stock":{"L":5,"XL":2}}""")
+        val t = o("""{"name":"A","stock":{"L":3,"2XL":4}}""")
+        val p = ThreeWay.push(b, t, b, counters)
+        assertNull(p.create)
+        assertEquals(mapOf(listOf("stock", "L") to -2L, listOf("stock", "2XL") to 4L), p.add)
+        assertEquals(mapOf(listOf("stock", "XL") to null), p.set)
+    }
+
+    @Test fun pushCreatesARecordTheCompanyLacks() {
+        val t = o("""{"name":"A","stock":{"L":3}}""")
+        assertEquals(t, ThreeWay.push(null, t, null, counters).create)
+    }
+
+    @Test fun pushSendsOnlyFieldsThatDifferFromTheCompany() {
+        val r = o("""{"name":"A","category":"X","remaining":4}""")
+        val t = o("""{"name":"B","category":"X","remaining":2}""")
+        val p = ThreeWay.push(r, t, r, counters)
+        assertEquals(mapOf(listOf("name") to JsonPrimitive("B")), p.set)
+        assertEquals(mapOf(listOf("remaining") to -2L), p.add)
+    }
+}
