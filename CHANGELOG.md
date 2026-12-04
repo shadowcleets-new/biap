@@ -13,6 +13,45 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-05 10:30:00] - Session stage1-companies
+**In plain English:** Built the one-time "company move" that prepares the app for buyer logins. An Owner opens Team Access and taps Company move, then Start the move. Saving pauses for about a minute while every record is copied to the company's new place, and both places are counted side by side. Finish only appears when every count matches. Every phone then switches over by itself. The original records are never changed or deleted; they stay as a read-only backup. Nothing changes for anyone until the Owner runs the move, and nothing has been released yet.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Stage 1 of buyers-and-companies: move the single top-level company to `companies/main/...` with zero data loss, so later stages can add buyer shops as companies.
+- **Specialist Personas Invoked:** Database architect, security auditor, Android engineer, UX writer.
+- **The Strategy:** Every Firestore path was already relative, so one prefix (`CompanyRoot`) follows `company/main.movedTo` live. The rules gain a `companies/{cid}` copy of every rule, a freeze on the old layout (`moving`/`movedTo`), and a copy door open only to the old layout's Owner until the move finishes. Invites stay top-level and are judged by whichever layout is live.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `data/company/CompanyRoot.kt` (new): prefix and path helpers.
+  - `data/company/CompanyMove.kt` (new): freeze, copy (400-write batches), count (`count()` aggregates), finish, stop.
+  - `ui/profile/MoveCompanyScreen.kt` (new): the Owner's move screen.
+  - `CompanySync.kt`: listens, stores and sends under the prefix; records stay keyed by relative path, so `base.json` is valid in both layouts; restarts on a prefix change.
+  - `Membership.kt`: re-follows at `uid@prefix`.
+  - `AccessLevelStore.kt`, `Audit.kt`, `DefaultDataRepository.kt`: paths go through `CompanyRoot`.
+  - `AccessManagementScreen.kt`: the Owner-only Company move card.
+  - `Navigation*.kt`: the `MoveCompany` key and entry.
+  - `firestore.rules` (388 -> 668 lines): freeze, move rule, companies tree, invites in both layouts.
+  - `storage.rules`: membership from `companies/main/members` first.
+  - `firestore-tests/`: `rules.test.js` runs under `LAYOUT=companies` too, plus the new `move.test.js` and `seed-legacy.mjs`.
+  - Feature map: `cloud.companies`, `sync.companyRoot`, `screen.moveCompany`.
+- **Deliberate differences from the spec:** the switcher and `userCompanies` come with stage 3; photos stay in `media/`; the frozen old layout is the backup instead of a Firestore export; old app versions cannot be warned, so team phones must be updated first.
+- **Irreversible Actions:** None yet. The rules are not deployed and the move has not been run.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:**
+  - Rule tests: old layout 56/56 (incl. 7 move tests and 8 storage tests); new layout 37/37 with 4 claim tests skipped.
+  - Unit tests: `CompanyRootTest`, `CompanyMoveTest`.
+  - Builds: `assembleDebug testDebugUnitTest lintDebug spotlessCheck`, stylecheck 0, feature map OK (128 nodes).
+- **Emulator walk-through** (local Firebase emulators, project id `biap-67a71`, never the live project):
+  - All 15 counts matched, including 30/30 designs and 30/30 history.
+  - A write to the old layout during the move was refused (403).
+  - After Finish, a server rename in the new layout showed in the app.
+  - A stock reset in the app reached `companies/main/designs/d30` (0) and left `designs/d30` untouched (30).
+  - The card disappeared after the move.
+  - Seen: after Finish the app reloads straight to the catalogue rather than showing the "Done" message (the membership is re-read at its new place).
+- **Next Sprint Phase:** Owner approval -> PR -> deploy rules -> update every team phone -> Owner runs the move. Then stage 2 (who sees which design).
+
 ## [2026-12-04 12:00:00] - Session buyers-spec
 **In plain English:** Wrote down the agreed plan for opening the app to customers. Each customer shop gets an invited login. It sees only the designs you tick (no prices, no stock) and sends order requests, which you accept or decline. Every business becomes its own company in the app, so customer shops can later become suppliers with their own buyers. Revised the same day: you choose which designs each buyer sees. Dispatched orders land in the buyer's own inventory, and traders become suppliers with their own prices (shown to their buyers only if they choose) and their own per-buyer choices. Nothing in the app has changed yet.
 

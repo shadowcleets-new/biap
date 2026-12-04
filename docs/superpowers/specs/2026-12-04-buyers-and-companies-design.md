@@ -301,6 +301,11 @@ This is the riskiest part, so it's built to be reversible and rehearsed first.
 **Step 1:**
 1. **Companies:** paths, rules, the switcher, and the data move (rehearsed, then run).
    The app behaves exactly as today.
+   *Stage 1 as planned (docs/superpowers/plans/2026-12-04-stage1-companies.md):*
+   - the switcher and `userCompanies` come with stage 3
+   - photos stay in `media/` until stage 2
+   - the frozen old layout replaces the Firestore export as the backup
+   - team phones must be updated before the move
 2. **Visibility:** "Who can see this" on each design, "Designs this buyer sees", the
    `shopCatalogue` sync, and the storage rules.
 3. **Buyers:** invites, joining, and the Buyers screen.
