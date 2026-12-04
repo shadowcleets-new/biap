@@ -13,6 +13,64 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-05 12:30:00] - Session stage2-3-buyers
+**In plain English:** Buyer logins.
+- **Inviting shops:** Team Access now has a Buyers screen. An Owner or Admin invites a shop by its name and the buyer's phone number or Google email; the message opens ready to send on WhatsApp.
+- **Choosing what each shop sees:** each design has a Buyers button: Nobody, All my buyers, or chosen shops. Each shop has Choose designs, and Stop sharing.
+- **The buyer's side:** a buyer signs in, taps "Join as <shop>", and sees only the designs chosen for them (photos, name, category, sizes), never prices, stock or karigars.
+- **Stopping sharing** takes effect at once, on their phone and on the server.
+- **Not live yet:** it appears only after the company move, and the new rules are not deployed.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Spec stages 2 and 3: per-design, per-buyer visibility, and invite-only buyer shops.
+- **Specialist Personas Invoked:** Security auditor, database architect, Android engineer, UI designer.
+- **The Strategy:**
+  - **Buyer shops:** each is its own company, founded by the buyer's own app in one rule-checked batch: company, member, supplier link, `users/{uid}`, and the used-up invite.
+  - **What buyers read:** a buyer-safe copy per shown design (`companies/main/shopCatalogue`) with a field allow-list in the rules. Its `visibleTo` lists expanded active buyer ids.
+  - **Buyer photos:** copied to `shop/main/<design>/`, so their Storage rule reads exactly 2 documents, the production limit (which the emulator does not enforce).
+  - **Keeping copies in step:** one pure planner, `ShopPlan`, decides every change.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `firestore.rules`:
+    - buyer invites, and staff-only acceptance of staff invites
+    - founding a shop
+    - `users`, `buyers`, `suppliers` and `shopCatalogue`
+  - `storage.rules`: the `shop/{cid}/{designId}/{file}` match.
+  - `data/company/CompanyRoot.kt`: follows `users/{uid}`; adds `isShop`.
+  - `ShopPlan.kt` (new): pure visibility and reconcile logic.
+  - `ShopCatalogue.kt` (new): live copies, buyers, photo copies, removing a buyer.
+  - `Membership.kt`: `Invite` gains kind, cid and names; `acceptBuyerInvite`.
+  - `InviteStore.kt`: `inviteBuyer`, kind, `buyerMessageFor`.
+  - `DefaultDataRepository.kt`: starts `ShopCatalogue` for sharers.
+  - `ui/buyers/BuyersScreen.kt` and `ui/buyers/WhoCanSeeSheet.kt` (new).
+  - `ui/buyer/BuyerHomeScreen.kt` (new).
+  - `DesignDetailScreen.kt`: the Buyers button.
+  - `AccessManagementScreen.kt` and its ViewModel: the Buyers card; staff-only invite list.
+  - `CompanyGate.kt`: buyer invite wording and acceptance; shops go to the buyer view.
+  - `Navigation*.kt`.
+  - `firestore-tests/buyers.test.js` (new), `storage.test.js`, `seed-legacy.mjs` (photo option).
+  - Feature map: 6 nodes.
+- **Beyond the plan:**
+  - Reconcile and all actions wait until the database, the copies and the buyer list have loaded. Before that, a half-loaded picture would have deleted every copy.
+  - The buyer list mirrors `CatalogueRow` instead of a grid.
+  - Both sheets open expanded only, with bounded lists. The walk-through found Save below the fold.
+- **Irreversible Actions:** None. Rules not deployed.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:**
+  - Rule tests: 74/74 in the old layout (16 buyer and 2 buyer-photo tests new); 37/37 in the new layout, with 4 claim tests skipped.
+  - Unit tests: `ShopPlanTest` 7/7, `CompanyRootTest` 4/4.
+  - `assembleDebug testDebugUnitTest lintDebug spotlessCheck`, stylecheck 0, feature map OK (134 nodes).
+- **Emulator walk-through** (local Firebase under project id `biap-67a71`; owner, buyer-a and buyer-b test accounts; 3 designs with photos):
+  1. The move, then inviting 2 shops. Each shows under "Waiting to join", and the share text is correct.
+  2. Both buyers joined, each to the empty state.
+  3. Design 3 set to All, giving "Seen by 2". Design 2 set to Shop B only, giving "Seen by 1". Design 1 given to Shop A through Choose designs.
+  4. Buyer A's app showed Designs 1 and 3 with photos. Buyer B's showed 2 and 3.
+  5. With Buyer A's token, the server returned 200 for their copy and photo, and 403 for Design 2's copy and photo, `designs`, `designPrices`, `members` and `media/`.
+  6. Stop sharing with Shop A: Design 1's copy was removed and Design 3 went to Shop B only. Buyer A's app said "no longer shared", and their copy and photo reads returned 403.
+- **Next Sprint Phase:** Owner runs the company move, then the release (deploy rules, one live photo check with a test buyer, install). Then stage 4 (basket and order requests).
+
 ## [2026-12-05 10:30:00] - Session stage1-companies
 **In plain English:** Built the one-time "company move" that prepares the app for buyer logins. An Owner opens Team Access and taps Company move, then Start the move. Saving pauses for about a minute while every record is copied to the company's new place, and both places are counted side by side. Finish only appears when every count matches. Every phone then switches over by itself. The original records are never changed or deleted; they stay as a read-only backup. Nothing changes for anyone until the Owner runs the move, and nothing has been released yet.
 
