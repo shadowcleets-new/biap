@@ -116,6 +116,21 @@ nodes:
     name: 'companies/main/... - the company after the move; same records and rules as the top level'
     code: ["firestore.rules::match /companies/{cid}"]
     links: {gated_by: [perm.managesPeople, perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]}
+  cloud.shopCatalogue:
+    kind: cloud
+    name: 'companies/main/shopCatalogue - buyer-safe copy per shown design (name, category, sizes, photos, visibleTo); never prices or stock'
+    code: ["firestore.rules::match /shopCatalogue/{designId}", "app/src/main/java/com/sc/biap/data/company/ShopPlan.kt::object ShopPlan"]
+    links: {gated_by: [perm.canShare]}
+  cloud.buyers:
+    kind: cloud
+    name: 'companies/main/buyers + companies/<shop>/suppliers + users/{uid} - buyer shops and their link'
+    code: ["firestore.rules::match /buyers/{shop}", "firestore.rules::match /users/{uid}"]
+    links: {gated_by: [perm.managesPeople]}
+  sync.shopCatalogue:
+    kind: job
+    name: 'ShopCatalogue - keeps buyer copies and their photos (Storage shop/main/) in step with designs and buyers'
+    code: ["app/src/main/java/com/sc/biap/data/company/ShopCatalogue.kt::object ShopCatalogue"]
+    links: {reads: [val.design.name, val.design.category, val.size, val.design.photos, val.archived, cloud.buyers], writes: [cloud.shopCatalogue]}
   sync.companyRoot:
     kind: job
     name: 'Company root - which layout is live (company/main.movedTo); every Firestore path goes through it'
@@ -519,12 +534,27 @@ nodes:
     kind: screen
     name: 'Team Access - members, roles, pause/remove, re-invite, invites, activity log'
     code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Team Access"]
-    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign], opens: [screen.moveCompany]}
+    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign], opens: [screen.moveCompany, screen.buyers]}
   screen.moveCompany:
     kind: screen
     name: 'Company move (Owner) - freeze, copy, compare counts, finish; old layout kept as backup'
     code: ["app/src/main/java/com/sc/biap/ui/profile/MoveCompanyScreen.kt::fun MoveCompanyScreen", "app/src/main/java/com/sc/biap/data/company/CompanyMove.kt::object CompanyMove"]
     links: {reads: [cloud.company, cloud.companies], writes: [cloud.company, cloud.companies], gated_by: [perm.managesPeople]}
+  screen.buyers:
+    kind: screen
+    name: 'Buyers - invite a shop, designs each shop sees, stop sharing'
+    code: ["app/src/main/java/com/sc/biap/ui/buyers/BuyersScreen.kt::fun BuyersScreen"]
+    links: {reads: [cloud.buyers, cloud.shopCatalogue, cloud.invites], writes: [cloud.invites, cloud.buyers, cloud.shopCatalogue], gated_by: [perm.managesPeople]}
+  screen.whoCanSee:
+    kind: screen
+    name: 'Who can see this (design) - Nobody / All my buyers / chosen buyers'
+    code: ["app/src/main/java/com/sc/biap/ui/buyers/WhoCanSeeSheet.kt::fun WhoCanSeeSheet"]
+    links: {sits_on: [screen.designDetail], writes: [cloud.shopCatalogue], gated_by: [perm.canShare]}
+  screen.buyerHome:
+    kind: screen
+    name: 'Buyer view - the supplier designs chosen for this shop, as catalogue rows; photos, name, category, sizes; no prices or stock'
+    code: ["app/src/main/java/com/sc/biap/ui/buyer/BuyerHomeScreen.kt::fun BuyerHomeScreen"]
+    links: {reads: [cloud.shopCatalogue, cloud.buyers]}
   screen.cataloguePdf:
     kind: screen
     name: 'Catalogue PDF sheet - choose designs, prices on/off, stock counts on/off'
