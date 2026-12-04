@@ -84,10 +84,12 @@ private val LockedIconSize = 18.dp
 @Composable
 fun AccessManagementScreen(
     onBack: () -> Unit,
+    onMoveCompany: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: AccessManagementViewModel = viewModel { AccessManagementViewModel() }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val companyPrefix by com.sc.biap.data.company.CompanyRoot.prefix.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showInviteDialog by remember { mutableStateOf(false) }
@@ -240,6 +242,27 @@ fun AccessManagementScreen(
                     contentPadding = PaddingValues(AtelierSpacing.Base),
                     verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
                 ) {
+                    // Stage 1 of buyers-and-companies: shown to an Owner until the move is done.
+                    if (state.myLevel == AccessLevel.OWNER && companyPrefix == "") {
+                        item {
+                            Card(
+                                onClick = onMoveCompany,
+                                shape = AtelierShapes.CornerLarge,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(AtelierSpacing.Base)) {
+                                    Text("Company move", style = MaterialTheme.typography.bodyMediumStrong)
+                                    Text(
+                                        "One step before buyer logins: move your records to their new place.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Text(
                             "You are ${state.myLevel.label}. " + when (state.myLevel) {

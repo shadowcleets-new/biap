@@ -44,6 +44,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AccessManagement : NavKey
 
+@Serializable data object MoveCompany : NavKey
+
 @Serializable data object Settings : NavKey
 
 /** Settings › Archived designs. */
