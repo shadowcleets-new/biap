@@ -13,6 +13,23 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-03 10:30:00] - Session scan-labels-tuning
+**In plain English:** Named three more of the owner's training photos by comparing them with the catalogue. Photo 11 is "Embroidery mirror neck work", photo 22 is "Rust patti print allover", and photo 26 is not in the catalogue (the earlier guess was wrong). Then re-ran the accuracy exam on all 11 named photos. 5 open the right design, 4 show it among the choices, 2 find nothing, and none open a wrong design. The 14 photos of designs not in the app also never opened a wrong one. The scanner's "nothing found" cut-off was lowered slightly, so one more correct match now shows.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner approved the suggested labels for the training photos; use them to measure and tune the scanner.
+- **Specialist Personas Invoked:** ML evaluation engineer.
+- **The Strategy:** Visual side-by-side for the uncertain labels; desktop exam with the app's exact window/threshold rules (MobileNet-V3 large, same tflite).
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `app/src/main/java/com/sc/biap/scan/Matching.kt` (ASK): 0.40 -> 0.38. Negatives (14 photos of designs not in the catalogue) top out at 0.41-0.57 with gap <= 0.092, so ASK filtered none of them; it only hid T12 (correct, rank 1, 0.399). SURE 0.44 / SURE_GAP 0.12 unchanged: 0/14 negatives and 0/11 positives open a wrong design.
+- **Irreversible Actions:** None. Photos and labels stay on this computer (scratchpad), never committed.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `exam2.py`, `tune.py` (scratchpad); `:app:testDebugUnitTest --tests com.sc.biap.scan.*`, `spotlessCheck`, `featuremap.py check` pass.
+- **Next Sprint Phase:** Owner names the remaining "none found" photos or adds those designs with photos; T22 (correct at rank 8) needs a confirmed scan to learn it.
+
 ## [2026-12-03 09:45:00] - Session sqlcipher-4.21.0
 **In plain English:** Updated the library that encrypts the app's database to its newest version (4.21.0, released two days ago). It goes one step past the update GitHub suggested in pull request #19 (4.20.0, already in the app). The new version fixes two rare database faults: a save that fails half-way is now cleanly undone, and read-only lookups no longer lock the database. The encryption format is unchanged, so existing data opens as before. Tested on the emulator, not on the phone.
 
