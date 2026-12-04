@@ -749,6 +749,11 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     // holding the company's data. It comes back if access is given again.
                     if (ready && m is com.sc.biap.data.company.MemberState.Member) wipeCompanyData(m.uid)
                 }
+                // Stages 2 and 3: the buyer-safe copies, kept by Owner, Admin and Manager of the
+                // main company once it has moved.
+                val sharing = ready && m is com.sc.biap.data.company.MemberState.Member && m.isActive &&
+                    m.role.canShare && com.sc.biap.data.company.CompanyRoot.prefix.value == com.sc.biap.data.company.CompanyRoot.MOVED_TO + "/"
+                if (sharing) com.sc.biap.data.company.ShopCatalogue.start(context) else com.sc.biap.data.company.ShopCatalogue.stop()
             }
         }
     }
