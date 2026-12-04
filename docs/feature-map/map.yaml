@@ -96,25 +96,35 @@ nodes:
     links: {reads: [perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople, perm.canAssign]}
   rule.storage:
     kind: rule
-    name: 'Storage rules - photos (members), workshop media (workshop roles); needs IAM role firebaserules.firestoreServiceAgent'
-    code: ["storage.rules::match /media/{key}"]
+    name: 'Storage rules - photos (members), workshop media (workshop roles); membership read from companies/main/members, falling back to members/ before the move; needs IAM role firebaserules.firestoreServiceAgent'
+    code: ["storage.rules::match /media/{key}", "storage.rules::function newMember", "storage.rules::function oldMember"]
     links: {reads: [cloud.members]}
   test.rules:
     kind: job
     name: 'Rule tests (48) - every role against every record'
-    code: ["firestore-tests/rules.test.js::describe('catalogue, prices and workshop'", "firestore-tests/storage.test.js::karigar work photos"]
+    code: ["firestore-tests/rules.test.js::describe('catalogue, prices and workshop'", "firestore-tests/storage.test.js::karigar work photos", "firestore-tests/storage.test.js::after the move, membership is read from companies/main first"]
     links: {reads: [rule.firestore, rule.storage]}
 
   # ---------------------------------------------------------------- company records (cloud)
   cloud.company:
     kind: cloud
-    name: 'company/main - Owners list (never empty), name'
+    name: 'company/main - Owners list (never empty), name; after the move, the pointer (movedTo) and the freeze (moving)'
     code: ["firestore.rules::match /company/main"]
     links: {gated_by: [perm.managesPeople]}
+  cloud.companies:
+    kind: cloud
+    name: 'companies/main/... - the company after the move; same records and rules as the top level'
+    code: ["firestore.rules::match /companies/{cid}"]
+    links: {gated_by: [perm.managesPeople, perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]}
+  sync.companyRoot:
+    kind: job
+    name: 'Company root - which layout is live (company/main.movedTo); every Firestore path goes through it'
+    code: ["app/src/main/java/com/sc/biap/data/company/CompanyRoot.kt::object CompanyRoot"]
+    links: {reads: [cloud.company], feeds: [sync.engine, sync.membership]}
   cloud.members:
     kind: cloud
     name: 'members/{uid} - role, status (active/suspended/removed/replaced), name, contact'
-    code: ["firestore.rules::match /members/{uid}", "app/src/main/java/com/sc/biap/data/company/Membership.kt::db.document(\"members/${user.uid}\")"]
+    code: ["firestore.rules::match /members/{uid}", "app/src/main/java/com/sc/biap/data/company/Membership.kt::CompanyRoot.path(\"members/${user.uid}\""]
     links: {gated_by: [perm.canAssign, perm.managesPeople], writes: [cloud.company]}
   cloud.invites:
     kind: cloud
@@ -509,7 +519,12 @@ nodes:
     kind: screen
     name: 'Team Access - members, roles, pause/remove, re-invite, invites, activity log'
     code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Team Access"]
-    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign]}
+    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign], opens: [screen.moveCompany]}
+  screen.moveCompany:
+    kind: screen
+    name: 'Company move (Owner) - freeze, copy, compare counts, finish; old layout kept as backup'
+    code: ["app/src/main/java/com/sc/biap/ui/profile/MoveCompanyScreen.kt::fun MoveCompanyScreen", "app/src/main/java/com/sc/biap/data/company/CompanyMove.kt::object CompanyMove"]
+    links: {reads: [cloud.company, cloud.companies], writes: [cloud.company, cloud.companies], gated_by: [perm.managesPeople]}
   screen.cataloguePdf:
     kind: screen
     name: 'Catalogue PDF sheet - choose designs, prices on/off, stock counts on/off'

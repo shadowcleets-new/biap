@@ -13,6 +13,61 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-05 10:30:00] - Session stage1-companies
+**In plain English:** Built the one-time "company move" that prepares the app for buyer logins. An Owner opens Team Access and taps Company move, then Start the move. Saving pauses for about a minute while every record is copied to the company's new place, and both places are counted side by side. Finish only appears when every count matches. Every phone then switches over by itself. The original records are never changed or deleted; they stay as a read-only backup. Nothing changes for anyone until the Owner runs the move, and nothing has been released yet.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Stage 1 of buyers-and-companies: move the single top-level company to `companies/main/...` with zero data loss, so later stages can add buyer shops as companies.
+- **Specialist Personas Invoked:** Database architect, security auditor, Android engineer, UX writer.
+- **The Strategy:** Every Firestore path was already relative, so one prefix (`CompanyRoot`) follows `company/main.movedTo` live. The rules gain a `companies/{cid}` copy of every rule, a freeze on the old layout (`moving`/`movedTo`), and a copy door open only to the old layout's Owner until the move finishes. Invites stay top-level and are judged by whichever layout is live.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `data/company/CompanyRoot.kt` (new): prefix and path helpers.
+  - `data/company/CompanyMove.kt` (new): freeze, copy (400-write batches), count (`count()` aggregates), finish, stop.
+  - `ui/profile/MoveCompanyScreen.kt` (new): the Owner's move screen.
+  - `CompanySync.kt`: listens, stores and sends under the prefix; records stay keyed by relative path, so `base.json` is valid in both layouts; restarts on a prefix change.
+  - `Membership.kt`: re-follows at `uid@prefix`.
+  - `AccessLevelStore.kt`, `Audit.kt`, `DefaultDataRepository.kt`: paths go through `CompanyRoot`.
+  - `AccessManagementScreen.kt`: the Owner-only Company move card.
+  - `Navigation*.kt`: the `MoveCompany` key and entry.
+  - `firestore.rules` (388 -> 668 lines): freeze, move rule, companies tree, invites in both layouts.
+  - `storage.rules`: membership from `companies/main/members` first.
+  - `firestore-tests/`: `rules.test.js` runs under `LAYOUT=companies` too, plus the new `move.test.js` and `seed-legacy.mjs`.
+  - Feature map: `cloud.companies`, `sync.companyRoot`, `screen.moveCompany`.
+- **Deliberate differences from the spec:** the switcher and `userCompanies` come with stage 3; photos stay in `media/`; the frozen old layout is the backup instead of a Firestore export; old app versions cannot be warned, so team phones must be updated first.
+- **Irreversible Actions:** None yet. The rules are not deployed and the move has not been run.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:**
+  - Rule tests: old layout 56/56 (incl. 7 move tests and 8 storage tests); new layout 37/37 with 4 claim tests skipped.
+  - Unit tests: `CompanyRootTest`, `CompanyMoveTest`.
+  - Builds: `assembleDebug testDebugUnitTest lintDebug spotlessCheck`, stylecheck 0, feature map OK (128 nodes).
+- **Emulator walk-through** (local Firebase emulators, project id `biap-67a71`, never the live project):
+  - All 15 counts matched, including 30/30 designs and 30/30 history.
+  - A write to the old layout during the move was refused (403).
+  - After Finish, a server rename in the new layout showed in the app.
+  - A stock reset in the app reached `companies/main/designs/d30` (0) and left `designs/d30` untouched (30).
+  - The card disappeared after the move.
+  - Fixed after the first run: Finish reloaded the app straight to the catalogue, hiding the "Done" message. Now the same person keeps their membership on screen while it is re-read at the new place, and the sync restarts on the prefix change instead. Re-run: "Done" shows, and an app stock change still lands only in `companies/main` (0) with the old copy untouched (30).
+- **Next Sprint Phase:** Owner approval -> PR -> deploy rules -> update every team phone -> Owner runs the move. Then stage 2 (who sees which design).
+
+## [2026-12-04 12:00:00] - Session buyers-spec
+**In plain English:** Wrote down the agreed plan for opening the app to customers. Each customer shop gets an invited login. It sees only the designs you tick (no prices, no stock) and sends order requests, which you accept or decline. Every business becomes its own company in the app, so customer shops can later become suppliers with their own buyers. Revised the same day: you choose which designs each buyer sees. Dispatched orders land in the buyer's own inventory, and traders become suppliers with their own prices (shown to their buyers only if they choose) and their own per-buyer choices. Nothing in the app has changed yet.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Buyer and seller logins now; customers as suppliers (traders: no karigars, own designs, returns) later.
+- **Specialist Personas Invoked:** Enterprise database architect, security auditor, product designer.
+- **The Strategy:** Multi-company Firestore layout (`companies/{cid}/...`), a buyer-safe `shopCatalogue` copy because rules cannot hide fields, order requests accepted through the existing `placeOrder`, and a reversible, rehearsed data move.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:** `docs/superpowers/specs/2026-12-04-buyers-and-companies-design.md` (new).
+- **Irreversible Actions:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** Spec self-review: invite expiry (7 days, `InviteStore.DAYS_VALID`) and the order write path (`DataRepository.placeOrder`) checked against the code.
+- **Next Sprint Phase:** Owner reviews the spec; then the implementation plan, stage 1 (companies and data move).
+
 ## [2026-12-03 10:30:00] - Session scan-labels-tuning
 **In plain English:** Named three more of the owner's training photos by comparing them with the catalogue. Photo 11 is "Embroidery mirror neck work", photo 22 is "Rust patti print allover", and photo 26 is not in the catalogue (the earlier guess was wrong). Then re-ran the accuracy exam on all 11 named photos. 5 open the right design, 4 show it among the choices, 2 find nothing, and none open a wrong design. The 14 photos of designs not in the app also never opened a wrong one. The scanner's "nothing found" cut-off was lowered slightly, so one more correct match now shows.
 
@@ -47,6 +102,7 @@ the commit record; they were not written at the time.
 ### 3. Verification & Validation
 - **Execution Commands & Diagnostics:** `assembleDebug testDebugUnitTest` pass. `connectedDebugAndroidTest` (package `com.sc.biap.data.room`, emulator-5554 only): Migration11To12Test, MigrationChainTest (v3 -> v12 on a real SQLCipher DB), NudgeStockTest: 3/3 pass.
 - **Next Sprint Phase:** Close PR #19 as superseded; visual-scan threshold tuning with the labelled photos.
+
 
 ## [2026-12-01 22:10:00] - Session versions-sweep
 **In plain English:** Checked every version in the project again, not just the app's libraries. The app's libraries, Gradle and Android SDK were already the newest. Three things were behind and are now current: the tools that test the cloud security rules (Firebase 11 to 13.4), the Java level the app is compiled for (17 to 21, the newest Android supports), and the CodeQL label in the security scan. All rule tests pass.

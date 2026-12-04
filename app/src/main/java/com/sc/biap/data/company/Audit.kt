@@ -20,7 +20,7 @@ object Audit {
     suspend fun log(what: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
         try {
-            FirebaseFirestore.getInstance().collection("audit").add(
+            FirebaseFirestore.getInstance().collection(CompanyRoot.path("audit")).add(
                 mapOf(
                     "by" to user.uid,
                     "byName" to (identity(user)["displayName"] ?: ""),
@@ -35,7 +35,7 @@ object Audit {
 
     /** The newest entries, for Owner and Admin. */
     suspend fun recent(limit: Long = 100): List<Entry> = try {
-        FirebaseFirestore.getInstance().collection("audit")
+        FirebaseFirestore.getInstance().collection(CompanyRoot.path("audit"))
             .orderBy("at", Query.Direction.DESCENDING).limit(limit).get().await()
             .documents.map {
                 Entry(

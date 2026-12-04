@@ -7,7 +7,8 @@ rules_version = '2';
 //   img_job_<jobId>_...    karigar work photos    Owner, Admin, Manager only
 //   vn_<jobId>_...         karigar voice notes    Owner, Admin, Manager only
 //
-// Membership and role are read from Firestore (members/{uid}), the same record that
+// Membership and role are read from Firestore (companies/main/members/{uid}, or
+// members/{uid} before the move), the same record that
 // firestore.rules uses, so a suspended or removed person loses access here at once too.
 // Files are write-once: a new photo is a new key, so nothing is ever overwritten.
 // Everything outside media/ is refused.
@@ -15,13 +16,22 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Membership lives in companies/main/members after the move, members/ before it.
+    function newMember() {
+      return /databases/(default)/documents/companies/main/members/$(request.auth.uid);
+    }
+
+    function oldMember() {
+      return /databases/(default)/documents/members/$(request.auth.uid);
+    }
+
     function member() {
-      return firestore.get(/databases/(default)/documents/members/$(request.auth.uid)).data;
+      return firestore.exists(newMember()) ? firestore.get(newMember()).data : firestore.get(oldMember()).data;
     }
 
     function roleIn(roles) {
       return request.auth != null
-        && firestore.exists(/databases/(default)/documents/members/$(request.auth.uid))
+        && (firestore.exists(newMember()) || firestore.exists(oldMember()))
         && member().status == 'active'
         && member().role in roles;
     }

@@ -81,6 +81,9 @@ object CompanySync {
 
     private var appContext: Context? = null
     private var member: MemberState.Member? = null
+
+    /** The prefix this sync was started under; a change of prefix restarts it. */
+    private var root: String = ""
     private var listeners = listOf<ListenerRegistration>()
     private var jobs = listOf<Job>()
 
@@ -114,21 +117,23 @@ object CompanySync {
     @OptIn(FlowPreview::class)
     @Synchronized
     fun start(context: Context, m: MemberState.Member) {
-        if (member == m && listeners.isNotEmpty()) return
+        val p = CompanyRoot.prefix.value ?: return
+        if (member == m && root == p && listeners.isNotEmpty()) return
         stop()
         appContext = context.applicationContext
         member = m
+        root = p
         val caps = m.caps
         val repo = DefaultDataRepository.getInstance(context)
 
         listeners = buildList {
-            for (collection in CompanyDocs.readable(caps)) add(listen(collection, db.collection(collection)))
+            for (collection in CompanyDocs.readable(caps)) add(listen(collection, db.collection(CompanyRoot.path(collection, p))))
             val kinds = buildList {
                 add(HistoryKind.STOCK)
                 if (caps.seePrices) add(HistoryKind.PRICE)
                 if (caps.seeWorkshop) add(HistoryKind.WORKSHOP)
             }
-            add(listen("history", db.collection("history").whereIn("kind", kinds)))
+            add(listen("history", db.collection(CompanyRoot.path("history", p)).whereIn("kind", kinds)))
         }
         jobs = listOf(
             scope.launch { kicks.debounce(700).collect { round() } },
@@ -196,9 +201,9 @@ object CompanySync {
     private fun onSnapshot(name: String, snap: com.google.firebase.firestore.QuerySnapshot?) {
         snap ?: return
         synchronized(remote) {
-            remote[name] = snap.documents.associate { "${it.reference.path}" to bodyOf(it) }
+            remote[name] = snap.documents.associate { CompanyRoot.relative(it.reference.path, root) to bodyOf(it) }
             fromCache[name] = snap.metadata.isFromCache
-            pending[name] = snap.documents.filter { it.metadata.hasPendingWrites() }.map { it.reference.path }.toSet()
+            pending[name] = snap.documents.filter { it.metadata.hasPendingWrites() }.map { CompanyRoot.relative(it.reference.path, root) }.toSet()
         }
         kick()
     }
@@ -349,7 +354,7 @@ object CompanySync {
             return
         }
         synchronized(inFlight) { inFlight[path] = target }
-        val ref = db.document(path)
+        val ref = db.document(CompanyRoot.path(path, root))
         val stamp = !path.startsWith("history/")
         val task = if (push.create != null) {
             val body = fromJson(push.create) as Map<*, *>

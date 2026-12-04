@@ -41,6 +41,7 @@ import com.sc.biap.ui.main.MainScreen
 import com.sc.biap.ui.main.SplashScreen
 import com.sc.biap.ui.orders.NewOrderScreen
 import com.sc.biap.ui.profile.AccessManagementScreen
+import com.sc.biap.ui.profile.MoveCompanyScreen
 import com.sc.biap.ui.profile.ProfileScreen
 import com.sc.biap.ui.rememberPerformanceProfile
 import com.sc.biap.ui.settings.SettingsScreen
@@ -264,6 +265,13 @@ fun MainNavigation() {
                 }
                 entry<AccessManagement> {
                     AccessManagementScreen(
+                        onBack = { backStack.removeLastOrNull() },
+                        onMoveCompany = { backStack.add(MoveCompany) },
+                        modifier = Modifier.safeDrawingPadding()
+                    )
+                }
+                entry<MoveCompany> {
+                    MoveCompanyScreen(
                         onBack = { backStack.removeLastOrNull() },
                         modifier = Modifier.safeDrawingPadding()
                     )

@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --config firebase.json --only firestore,storage --project demo-biap \"node --test --test-concurrency=1 rules.test.js storage.test.js\""
+    "test": "firebase emulators:exec --config firebase.json --only firestore,storage --project demo-biap \"node --test --test-concurrency=1 rules.test.js storage.test.js move.test.js && cross-env LAYOUT=companies node --test --test-concurrency=1 rules.test.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
+    "cross-env": "^7.0.3",
     "firebase": "^13.4.0"
   },
   "overrides": {

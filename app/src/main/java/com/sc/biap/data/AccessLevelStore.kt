@@ -20,6 +20,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sc.biap.data.company.CompanyRoot
 import com.sc.biap.data.company.MemberState
 import com.sc.biap.data.company.Membership
 import com.sc.biap.data.company.STATUS_ACTIVE
@@ -52,7 +53,7 @@ object AccessLevelStore {
         val m = Membership.state.value
         if (m !is MemberState.Member || !m.isActive) return@withContext
         try {
-            db.document("members/${user.uid}").update(com.sc.biap.data.company.identity(user)).await()
+            db.document(CompanyRoot.path("members/${user.uid}")).update(com.sc.biap.data.company.identity(user)).await()
         } catch (e: Exception) {
             Log.w(TAG, "could not publish identity: ${e.message}")
         }
@@ -62,7 +63,7 @@ object AccessLevelStore {
     suspend fun members(): List<OrgMember> = withContext(Dispatchers.IO) {
         val myUid = FirebaseAuth.getInstance().currentUser?.uid
         try {
-            db.collection("members").get().await().documents
+            db.collection(CompanyRoot.path("members")).get().await().documents
                 // A retired account (replaced by a re-invite) is the same person's old login.
                 .filter { it.getString("status") != "replaced" }
                 .map { d ->
@@ -101,7 +102,7 @@ object AccessLevelStore {
         try {
             val batch = db.batch()
             batch.update(
-                db.document("members/${member.uid}"),
+                db.document(CompanyRoot.path("members/${member.uid}")),
                 mapOf(
                     "role" to role.name,
                     "status" to status,
@@ -110,12 +111,12 @@ object AccessLevelStore {
                 )
             )
             // The Owners list follows: an active Owner is on it, anyone else is not.
-            val owners = (db.document("company/main").get().await().get("owners") as? List<*>)
+            val owners = (db.document(CompanyRoot.companyDoc()).get().await().get("owners") as? List<*>)
                 .orEmpty().filterIsInstance<String>()
             val shouldBe = role == AccessLevel.OWNER && status == STATUS_ACTIVE
             val updated = if (shouldBe) (owners + member.uid).distinct() else owners - member.uid
             if (updated.isEmpty()) return@withContext "The company must keep at least one Owner."
-            if (updated != owners) batch.update(db.document("company/main"), "owners", updated)
+            if (updated != owners) batch.update(db.document(CompanyRoot.companyDoc()), "owners", updated)
             batch.commit().await()
             com.sc.biap.data.company.Audit.log(
                 when {

@@ -12,6 +12,11 @@ import {
 } from 'firebase/firestore';
 
 let env;
+// LAYOUT=companies runs every test against companies/main/... (stage 1 of buyers-and-companies).
+const R = process.env.LAYOUT === 'companies' ? 'companies/main/' : '';
+const CO = R ? 'companies/main' : 'company/main';
+// Claiming creates the old layout only; those tests run once.
+const legacyOnly = R ? test.skip : test;
 const future = () => Timestamp.fromMillis(Date.now() + 7 * 864e5);
 const past = () => Timestamp.fromMillis(Date.now() - 1000);
 
@@ -34,21 +39,22 @@ async function seed() {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, 'company/main'), { owners: ['owner', 'owner2'], claimedBy: 'owner' });
+    await setDoc(doc(db, CO), { owners: ['owner', 'owner2'], claimedBy: 'owner' });
+    if (R) await setDoc(doc(db, 'company/main'), { owners: ['owner', 'owner2'], claimedBy: 'owner', movedTo: 'companies/main' });
     for (const [uid, role] of Object.entries(PEOPLE)) {
-      await setDoc(doc(db, `members/${uid}`), { role, status: 'active', displayName: uid });
+      await setDoc(doc(db, R + `members/${uid}`), { role, status: 'active', displayName: uid });
     }
-    await setDoc(doc(db, 'members/suspended'), { role: 'STAFF', status: 'suspended', displayName: 'x' });
-    await setDoc(doc(db, 'designs/d1'), { name: 'Green Patti', updatedBy: 'owner' });
-    await setDoc(doc(db, 'designPrices/d1'), { prices: { L: 99500 }, updatedBy: 'owner' });
-    await setDoc(doc(db, 'designWorkshop/d1'), { karigars: ['Salim'] });
-    await setDoc(doc(db, 'karigars/k1'), { name: 'Salim' });
-    await setDoc(doc(db, 'jobWork/j1'), { karigarId: 'k1' });
-    await setDoc(doc(db, 'batchCosts/b1'), { price: 50000, updatedBy: 'owner' });
-    await setDoc(doc(db, 'orderPrices/o1'), { total: 100, updatedBy: 'owner' });
-    await setDoc(doc(db, 'history/h1'), { kind: 'stock', by: 'staff', designId: 'd1' });
-    await setDoc(doc(db, 'history/h2'), { kind: 'price', by: 'owner', designId: 'd1' });
-    await setDoc(doc(db, 'audit/a1'), { by: 'owner', what: 'x' });
+    await setDoc(doc(db, R + 'members/suspended'), { role: 'STAFF', status: 'suspended', displayName: 'x' });
+    await setDoc(doc(db, R + 'designs/d1'), { name: 'Green Patti', updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'designPrices/d1'), { prices: { L: 99500 }, updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'designWorkshop/d1'), { karigars: ['Salim'] });
+    await setDoc(doc(db, R + 'karigars/k1'), { name: 'Salim' });
+    await setDoc(doc(db, R + 'jobWork/j1'), { karigarId: 'k1' });
+    await setDoc(doc(db, R + 'batchCosts/b1'), { price: 50000, updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'orderPrices/o1'), { total: 100, updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'history/h1'), { kind: 'stock', by: 'staff', designId: 'd1' });
+    await setDoc(doc(db, R + 'history/h2'), { kind: 'price', by: 'owner', designId: 'd1' });
+    await setDoc(doc(db, R + 'audit/a1'), { by: 'owner', what: 'x' });
   });
 }
 beforeEach(seed);
@@ -58,49 +64,49 @@ const as = (uid, token = {}) => env.authenticatedContext(uid, token).firestore()
 // #region Claiming the company
 
 describe('claiming the company', () => {
-  test('the first person to set up becomes Owner', async () => {
+  legacyOnly('the first person to set up becomes Owner', async () => {
     await env.clearFirestore();
     const db = as('first');
     const b = writeBatch(db);
-    b.set(doc(db, 'members/first'), { role: 'OWNER', status: 'active', displayName: 'Me' });
-    b.set(doc(db, 'company/main'), { owners: ['first'], claimedBy: 'first' });
+    b.set(doc(db, R + 'members/first'), { role: 'OWNER', status: 'active', displayName: 'Me' });
+    b.set(doc(db, CO), { owners: ['first'], claimedBy: 'first' });
     await assertSucceeds(b.commit());
   });
 
-  test('nobody can claim it a second time', async () => {
+  legacyOnly('nobody can claim it a second time', async () => {
     const db = as('stranger');
     const b = writeBatch(db);
-    b.set(doc(db, 'members/stranger'), { role: 'OWNER', status: 'active' });
-    b.set(doc(db, 'company/main'), { owners: ['stranger'], claimedBy: 'stranger' });
+    b.set(doc(db, R + 'members/stranger'), { role: 'OWNER', status: 'active' });
+    b.set(doc(db, CO), { owners: ['stranger'], claimedBy: 'stranger' });
     await assertFails(b.commit());
   });
 
-  test('a claim cannot name someone else as Owner', async () => {
+  legacyOnly('a claim cannot name someone else as Owner', async () => {
     await env.clearFirestore();
     const db = as('first');
     const b = writeBatch(db);
-    b.set(doc(db, 'members/first'), { role: 'OWNER', status: 'active' });
-    b.set(doc(db, 'company/main'), { owners: ['someoneElse'], claimedBy: 'first' });
+    b.set(doc(db, R + 'members/first'), { role: 'OWNER', status: 'active' });
+    b.set(doc(db, CO), { owners: ['someoneElse'], claimedBy: 'first' });
     await assertFails(b.commit());
   });
 
-  test('a stranger may see that the company exists, and nothing else', async () => {
+  legacyOnly('a stranger may see that the company exists, and nothing else', async () => {
     const db = as('stranger');
-    await assertSucceeds(getDoc(doc(db, 'company/main')));
-    await assertFails(getDoc(doc(db, 'catalogue/fields')));
+    await assertSucceeds(getDoc(doc(db, CO)));
+    await assertFails(getDoc(doc(db, R + 'catalogue/fields')));
   });
 
   test('custom detail names: editors change them, Accountant and Viewer only read', async () => {
-    await assertSucceeds(setDoc(doc(as('staff'), 'catalogue/fields'), { fields: { Fabric: 1 } }));
-    await assertSucceeds(getDoc(doc(as('viewer'), 'catalogue/fields')));
-    await assertFails(setDoc(doc(as('accountant'), 'catalogue/fields'), { fields: {} }));
-    await assertFails(setDoc(doc(as('viewer'), 'catalogue/fields'), { fields: {} }));
+    await assertSucceeds(setDoc(doc(as('staff'), R + 'catalogue/fields'), { fields: { Fabric: 1 } }));
+    await assertSucceeds(getDoc(doc(as('viewer'), R + 'catalogue/fields')));
+    await assertFails(setDoc(doc(as('accountant'), R + 'catalogue/fields'), { fields: {} }));
+    await assertFails(setDoc(doc(as('viewer'), R + 'catalogue/fields'), { fields: {} }));
   });
 
   test('a stranger cannot join without an invite', async () => {
     const db = as('stranger', { phone_number: '+919999999999' });
-    await assertFails(setDoc(doc(db, 'members/stranger'), { role: 'VIEWER', status: 'active' }));
-    await assertFails(getDoc(doc(db, 'designs/d1')));
+    await assertFails(setDoc(doc(db, R + 'members/stranger'), { role: 'VIEWER', status: 'active' }));
+    await assertFails(getDoc(doc(db, R + 'designs/d1')));
   });
 });
 
@@ -132,7 +138,7 @@ describe('invites', () => {
 
   function join(db, uid, key, role, extra = {}) {
     const b = writeBatch(db);
-    b.set(doc(db, `members/${uid}`), { role, status: 'active', inviteKey: key, displayName: uid, ...extra });
+    b.set(doc(db, R + `members/${uid}`), { role, status: 'active', inviteKey: key, displayName: uid, ...extra });
     b.delete(doc(db, `invites/${key}`));
     return b;
   }
@@ -141,8 +147,8 @@ describe('invites', () => {
     await invite('phone:+914444444444', 'STAFF');
     const db = as('newStaff', { phone_number: '+914444444444' });
     await assertSucceeds(join(db, 'newStaff', 'phone:+914444444444', 'STAFF').commit());
-    await assertSucceeds(getDoc(doc(db, 'designs/d1')));
-    await assertFails(getDoc(doc(db, 'designPrices/d1')));
+    await assertSucceeds(getDoc(doc(db, R + 'designs/d1')));
+    await assertFails(getDoc(doc(db, R + 'designPrices/d1')));
   });
 
   test('a different phone number cannot use the invite', async () => {
@@ -160,7 +166,7 @@ describe('invites', () => {
   test('the invite must be used up while joining', async () => {
     await invite('phone:+914444444444', 'STAFF');
     const db = as('newStaff', { phone_number: '+914444444444' });
-    await assertFails(setDoc(doc(db, 'members/newStaff'),
+    await assertFails(setDoc(doc(db, R + 'members/newStaff'),
       { role: 'STAFF', status: 'active', inviteKey: 'phone:+914444444444' }));
   });
 
@@ -182,7 +188,7 @@ describe('invites', () => {
     await invite('phone:+916666666666', 'STAFF', { replaces: 'staff' });
     const db = as('staffNew', { phone_number: '+916666666666' });
     const b = join(db, 'staffNew', 'phone:+916666666666', 'STAFF', { replaces: 'staff' });
-    b.update(doc(db, 'members/staff'), { status: 'replaced', replacedBy: 'staffNew' });
+    b.update(doc(db, R + 'members/staff'), { status: 'replaced', replacedBy: 'staffNew' });
     await assertSucceeds(b.commit());
   });
 
@@ -190,8 +196,8 @@ describe('invites', () => {
     await invite('phone:+917777777777', 'OWNER', { replaces: 'owner2' });
     const db = as('owner2New', { phone_number: '+917777777777' });
     const b = join(db, 'owner2New', 'phone:+917777777777', 'OWNER', { replaces: 'owner2' });
-    b.update(doc(db, 'members/owner2'), { status: 'replaced', replacedBy: 'owner2New' });
-    b.update(doc(db, 'company/main'), { owners: ['owner', 'owner2New'] });
+    b.update(doc(db, R + 'members/owner2'), { status: 'replaced', replacedBy: 'owner2New' });
+    b.update(doc(db, CO), { owners: ['owner', 'owner2New'] });
     await assertSucceeds(b.commit());
   });
 
@@ -199,7 +205,7 @@ describe('invites', () => {
     await invite('phone:+914444444444', 'STAFF');
     const db = as('newStaff', { phone_number: '+914444444444' });
     const b = join(db, 'newStaff', 'phone:+914444444444', 'STAFF');
-    b.update(doc(db, 'members/admin'), { status: 'replaced', replacedBy: 'newStaff' });
+    b.update(doc(db, R + 'members/admin'), { status: 'replaced', replacedBy: 'newStaff' });
     await assertFails(b.commit());
   });
 });
@@ -210,7 +216,7 @@ describe('invites', () => {
 
 describe('changing roles', () => {
   const change = (actor, uid, role, status = 'active') =>
-    updateDoc(doc(as(actor), `members/${uid}`), { role, status, changedBy: actor, changedAt: serverTimestamp() });
+    updateDoc(doc(as(actor), R + `members/${uid}`), { role, status, changedBy: actor, changedAt: serverTimestamp() });
 
   test('nobody changes their own role, not even an Owner', async () => {
     await assertFails(change('owner', 'owner', 'ADMIN'));
@@ -226,7 +232,7 @@ describe('changing roles', () => {
     await assertFails(change('admin', 'owner', 'STAFF'));
     await seed();
     await env.withSecurityRulesDisabled((ctx) =>
-      setDoc(doc(ctx.firestore(), 'members/admin2'), { role: 'ADMIN', status: 'active' }));
+      setDoc(doc(ctx.firestore(), R + 'members/admin2'), { role: 'ADMIN', status: 'active' }));
     await assertFails(change('admin', 'admin2', 'STAFF'));
   });
 
@@ -240,16 +246,16 @@ describe('changing roles', () => {
     await assertFails(change('owner', 'admin', 'OWNER'));
     const db = as('owner');
     const b = writeBatch(db);
-    b.update(doc(db, 'members/admin'), { role: 'OWNER', status: 'active', changedBy: 'owner', changedAt: serverTimestamp() });
-    b.update(doc(db, 'company/main'), { owners: ['owner', 'owner2', 'admin'] });
+    b.update(doc(db, R + 'members/admin'), { role: 'OWNER', status: 'active', changedBy: 'owner', changedAt: serverTimestamp() });
+    b.update(doc(db, CO), { owners: ['owner', 'owner2', 'admin'] });
     await assertSucceeds(b.commit());
   });
 
   test('Owner steps another Owner down, which leaves the Owners list with one', async () => {
     const db = as('owner');
     const b = writeBatch(db);
-    b.update(doc(db, 'members/owner2'), { role: 'ADMIN', status: 'active', changedBy: 'owner', changedAt: serverTimestamp() });
-    b.update(doc(db, 'company/main'), { owners: ['owner'] });
+    b.update(doc(db, R + 'members/owner2'), { role: 'ADMIN', status: 'active', changedBy: 'owner', changedAt: serverTimestamp() });
+    b.update(doc(db, CO), { owners: ['owner'] });
     await assertSucceeds(b.commit());
   });
 
@@ -259,25 +265,25 @@ describe('changing roles', () => {
 
   test('the Owners list can never be emptied', async () => {
     await env.withSecurityRulesDisabled((ctx) =>
-      setDoc(doc(ctx.firestore(), 'company/main'), { owners: ['owner'], claimedBy: 'owner' }));
-    await assertFails(updateDoc(doc(as('owner'), 'company/main'), { owners: [] }));
+      setDoc(doc(ctx.firestore(), CO), { owners: ['owner'], claimedBy: 'owner' }));
+    await assertFails(updateDoc(doc(as('owner'), CO), { owners: [] }));
   });
 
   test('a suspended person is shut out of everything', async () => {
     await assertSucceeds(change('admin', 'staff', 'STAFF', 'suspended'));
-    await assertFails(getDoc(doc(as('staff'), 'designs/d1')));
-    await assertFails(getDoc(doc(as('suspended'), 'designs/d1')));
+    await assertFails(getDoc(doc(as('staff'), R + 'designs/d1')));
+    await assertFails(getDoc(doc(as('suspended'), R + 'designs/d1')));
   });
 
   test('people may read their own record; only Owner and Admin read everyone', async () => {
-    await assertSucceeds(getDoc(doc(as('staff'), 'members/staff')));
-    await assertFails(getDoc(doc(as('staff'), 'members/owner')));
-    await assertFails(getDocs(collection(as('manager'), 'members')));
-    await assertSucceeds(getDocs(collection(as('admin'), 'members')));
+    await assertSucceeds(getDoc(doc(as('staff'), R + 'members/staff')));
+    await assertFails(getDoc(doc(as('staff'), R + 'members/owner')));
+    await assertFails(getDocs(collection(as('manager'), R + 'members')));
+    await assertSucceeds(getDocs(collection(as('admin'), R + 'members')));
   });
 
   test('records are never deleted', async () => {
-    await assertFails(deleteDoc(doc(as('owner'), 'members/staff')));
+    await assertFails(deleteDoc(doc(as('owner'), R + 'members/staff')));
   });
 });
 
@@ -286,7 +292,7 @@ describe('changing roles', () => {
 // #region What each role sees
 
 describe('catalogue, prices and workshop', () => {
-  const read = (uid, path) => getDoc(doc(as(uid), path));
+  const read = (uid, path) => getDoc(doc(as(uid), R + path));
 
   test('every active member sees the catalogue; strangers do not', async () => {
     for (const uid of Object.keys(PEOPLE)) await assertSucceeds(read(uid, 'designs/d1'));
@@ -321,40 +327,40 @@ describe('catalogue, prices and workshop', () => {
 
   test('Staff change designs, stock and orders, but not prices', async () => {
     const db = as('staff');
-    await assertSucceeds(setDoc(doc(db, 'designs/d2'), { name: 'New', updatedBy: 'staff' }));
-    await assertSucceeds(setDoc(doc(db, 'batches/b2'), { size: 'L', quantity: 5, updatedBy: 'staff' }));
-    await assertSucceeds(setDoc(doc(db, 'orders/o2'), { lines: [], updatedBy: 'staff' }));
-    await assertFails(setDoc(doc(db, 'designPrices/d2'), { prices: { L: 1 }, updatedBy: 'staff' }));
-    await assertFails(setDoc(doc(db, 'orderPrices/o2'), { total: 1, updatedBy: 'staff' }));
+    await assertSucceeds(setDoc(doc(db, R + 'designs/d2'), { name: 'New', updatedBy: 'staff' }));
+    await assertSucceeds(setDoc(doc(db, R + 'batches/b2'), { size: 'L', quantity: 5, updatedBy: 'staff' }));
+    await assertSucceeds(setDoc(doc(db, R + 'orders/o2'), { lines: [], updatedBy: 'staff' }));
+    await assertFails(setDoc(doc(db, R + 'designPrices/d2'), { prices: { L: 1 }, updatedBy: 'staff' }));
+    await assertFails(setDoc(doc(db, R + 'orderPrices/o2'), { total: 1, updatedBy: 'staff' }));
   });
 
   test('Accountant only looks at the catalogue but works with prices', async () => {
     const db = as('accountant');
-    await assertFails(setDoc(doc(db, 'designs/d1'), { name: 'Changed', updatedBy: 'accountant' }));
-    await assertFails(setDoc(doc(db, 'orders/o3'), { lines: [], updatedBy: 'accountant' }));
-    await assertSucceeds(setDoc(doc(db, 'designPrices/d1'), { prices: { L: 105000 }, updatedBy: 'accountant' }));
+    await assertFails(setDoc(doc(db, R + 'designs/d1'), { name: 'Changed', updatedBy: 'accountant' }));
+    await assertFails(setDoc(doc(db, R + 'orders/o3'), { lines: [], updatedBy: 'accountant' }));
+    await assertSucceeds(setDoc(doc(db, R + 'designPrices/d1'), { prices: { L: 105000 }, updatedBy: 'accountant' }));
   });
 
   test('Viewer changes nothing', async () => {
     const db = as('viewer');
-    await assertFails(setDoc(doc(db, 'designs/d1'), { name: 'x', updatedBy: 'viewer' }));
-    await assertFails(setDoc(doc(db, 'batches/b9'), { updatedBy: 'viewer' }));
+    await assertFails(setDoc(doc(db, R + 'designs/d1'), { name: 'x', updatedBy: 'viewer' }));
+    await assertFails(setDoc(doc(db, R + 'batches/b9'), { updatedBy: 'viewer' }));
   });
 
   test('a change cannot be filed under someone else\'s name', async () => {
-    await assertFails(setDoc(doc(as('staff'), 'designs/d1'), { name: 'x', updatedBy: 'owner' }));
+    await assertFails(setDoc(doc(as('staff'), R + 'designs/d1'), { name: 'x', updatedBy: 'owner' }));
   });
 
   test('nothing is deleted outright', async () => {
-    await assertFails(deleteDoc(doc(as('owner'), 'designs/d1')));
-    await assertFails(deleteDoc(doc(as('owner'), 'orders/o1')));
+    await assertFails(deleteDoc(doc(as('owner'), R + 'designs/d1')));
+    await assertFails(deleteDoc(doc(as('owner'), R + 'orders/o1')));
   });
 
   test('business settings: everyone reads, only Owner and Admin change them', async () => {
     await assertSucceeds(read('staff', 'settings/sizes'));
-    await assertFails(setDoc(doc(as('staff'), 'settings/sizes'), { sizes: ['L'] }));
-    await assertFails(setDoc(doc(as('manager'), 'settings/sizes'), { sizes: ['L'] }));
-    await assertSucceeds(setDoc(doc(as('admin'), 'settings/sizes'), { sizes: ['L'] }));
+    await assertFails(setDoc(doc(as('staff'), R + 'settings/sizes'), { sizes: ['L'] }));
+    await assertFails(setDoc(doc(as('manager'), R + 'settings/sizes'), { sizes: ['L'] }));
+    await assertSucceeds(setDoc(doc(as('admin'), R + 'settings/sizes'), { sizes: ['L'] }));
   });
 });
 
@@ -365,28 +371,28 @@ describe('catalogue, prices and workshop', () => {
 describe('history and activity log', () => {
   test('Staff see stock history but not price history', async () => {
     const db = as('staff');
-    await assertSucceeds(getDoc(doc(db, 'history/h1')));
-    await assertFails(getDoc(doc(db, 'history/h2')));
-    await assertSucceeds(getDocs(query(collection(db, 'history'), where('kind', '==', 'stock'))));
-    await assertFails(getDocs(collection(db, 'history')));
+    await assertSucceeds(getDoc(doc(db, R + 'history/h1')));
+    await assertFails(getDoc(doc(db, R + 'history/h2')));
+    await assertSucceeds(getDocs(query(collection(db, R + 'history'), where('kind', '==', 'stock'))));
+    await assertFails(getDocs(collection(db, R + 'history')));
   });
 
   test('Staff cannot write a price history entry', async () => {
-    await assertFails(setDoc(doc(as('staff'), 'history/h9'), { kind: 'price', by: 'staff' }));
-    await assertSucceeds(setDoc(doc(as('staff'), 'history/h9'), { kind: 'stock', by: 'staff' }));
+    await assertFails(setDoc(doc(as('staff'), R + 'history/h9'), { kind: 'price', by: 'staff' }));
+    await assertSucceeds(setDoc(doc(as('staff'), R + 'history/h9'), { kind: 'stock', by: 'staff' }));
   });
 
   test('anyone active adds to the activity log under their own name only', async () => {
-    await assertSucceeds(setDoc(doc(as('staff'), 'audit/a2'), { by: 'staff', at: serverTimestamp(), what: 'sold 2' }));
-    await assertFails(setDoc(doc(as('staff'), 'audit/a3'), { by: 'owner', at: serverTimestamp(), what: 'x' }));
+    await assertSucceeds(setDoc(doc(as('staff'), R + 'audit/a2'), { by: 'staff', at: serverTimestamp(), what: 'sold 2' }));
+    await assertFails(setDoc(doc(as('staff'), R + 'audit/a3'), { by: 'owner', at: serverTimestamp(), what: 'x' }));
   });
 
   test('only Owner and Admin read the activity log, and nobody edits or deletes it', async () => {
-    await assertFails(getDoc(doc(as('staff'), 'audit/a1')));
-    await assertFails(getDoc(doc(as('manager'), 'audit/a1')));
-    await assertSucceeds(getDoc(doc(as('admin'), 'audit/a1')));
-    await assertFails(updateDoc(doc(as('owner'), 'audit/a1'), { what: 'rewritten' }));
-    await assertFails(deleteDoc(doc(as('owner'), 'audit/a1')));
+    await assertFails(getDoc(doc(as('staff'), R + 'audit/a1')));
+    await assertFails(getDoc(doc(as('manager'), R + 'audit/a1')));
+    await assertSucceeds(getDoc(doc(as('admin'), R + 'audit/a1')));
+    await assertFails(updateDoc(doc(as('owner'), R + 'audit/a1'), { what: 'rewritten' }));
+    await assertFails(deleteDoc(doc(as('owner'), R + 'audit/a1')));
   });
 });
 
