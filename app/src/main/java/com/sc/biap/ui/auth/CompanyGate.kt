@@ -48,7 +48,11 @@ fun CompanyGate(content: @Composable () -> Unit) {
     val state by Membership.state.collectAsStateWithLifecycle()
     when (val s = state) {
         is MemberState.Member -> if (s.isActive) {
-            androidx.compose.runtime.CompositionLocalProvider(com.sc.biap.ui.LocalRole provides s.role) { content() }
+            val isShop by com.sc.biap.data.company.CompanyRoot.isShop.collectAsStateWithLifecycle()
+            androidx.compose.runtime.CompositionLocalProvider(com.sc.biap.ui.LocalRole provides s.role) {
+                // A buyer shop sees its supplier's catalogue, never the workshop app.
+                if (isShop) com.sc.biap.ui.buyer.BuyerHomeScreen() else content()
+            }
         } else {
             AccessPaused(s.status)
         }
@@ -121,14 +125,14 @@ private fun JoinInvite(invite: com.sc.biap.data.company.Invite) {
     var error by remember { mutableStateOf("") }
     AuthScaffold(actions = {
         AuthPrimaryAction(
-            label = "Join as ${invite.role.label}",
+            label = if (invite.isBuyer) "Join as ${invite.buyerShopName}" else "Join as ${invite.role.label}",
             loadingLabel = "Joining...",
             isLoading = busy,
             enabled = true,
             onClick = {
                 busy = true
                 scope.launch {
-                    error = Membership.acceptInvite(invite).orEmpty()
+                    error = (if (invite.isBuyer) Membership.acceptBuyerInvite(invite) else Membership.acceptInvite(invite)).orEmpty()
                     busy = false
                 }
             }
@@ -138,11 +142,23 @@ private fun JoinInvite(invite: com.sc.biap.data.company.Invite) {
         Spacer(Modifier.height(28.dp))
         AuthTitle(
             title = "You're invited",
-            supporting = (if (invite.invitedByName.isNotBlank()) "${invite.invitedByName} invited you" else "You've been invited") +
-                " to join as ${invite.role.label}."
+            supporting = if (invite.isBuyer) {
+                "${invite.invitedByName.ifBlank { "Your supplier" }} has invited ${invite.buyerShopName} to see " +
+                    (invite.supplierName?.takeIf { it.isNotBlank() }?.let { "$it's" } ?: "their") + " catalogue."
+            } else {
+                (if (invite.invitedByName.isNotBlank()) "${invite.invitedByName} invited you" else "You've been invited") +
+                    " to join as ${invite.role.label}."
+            }
         )
         Spacer(Modifier.height(20.dp))
-        AuthInfoCard(title = invite.role.label, body = invite.role.description)
+        if (invite.isBuyer) {
+            AuthInfoCard(
+                title = invite.buyerShopName.orEmpty(),
+                body = "You will see the designs they choose for you: photos, names and sizes. Prices are agreed with them by call."
+            )
+        } else {
+            AuthInfoCard(title = invite.role.label, body = invite.role.description)
+        }
         if (error.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             AuthErrorLine(error)
