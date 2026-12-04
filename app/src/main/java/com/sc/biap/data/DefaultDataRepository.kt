@@ -183,7 +183,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         followCompany()
         repositoryScope.launch {
             signedInUserKeyFlow().collect { userKey ->
-                com.sc.biap.data.company.Membership.follow(FirebaseAuth.getInstance().currentUser)
+                val user = FirebaseAuth.getInstance().currentUser
+                com.sc.biap.data.company.CompanyRoot.follow(signedIn = user != null)
+                com.sc.biap.data.company.Membership.follow(user)
                 dbLock.withLock {
                     _isDatabaseReady.value = false
                     _biData.value = BusinessIntelligenceData()

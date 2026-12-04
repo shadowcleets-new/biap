@@ -66,17 +66,27 @@ object Membership {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var listener: ListenerRegistration? = null
+
+    /** "uid@prefix" being followed: the same person at a new place is followed afresh. */
     private var listening: String? = null
 
+    init {
+        // The move switches every phone live: follow the membership at its new place.
+        scope.launch { CompanyRoot.prefix.collect { follow(FirebaseAuth.getInstance().currentUser) } }
+    }
+
     /** Follows the signed-in account's membership live: a suspension takes effect at once. */
+    @Synchronized
     fun follow(user: FirebaseUser?) {
-        if (user?.uid == listening) return
+        val p = CompanyRoot.prefix.value
+        val key = user?.let { "${it.uid}@$p" }
+        if (key == listening) return
         listener?.remove()
         listener = null
-        listening = user?.uid
+        listening = key
         _state.value = MemberState.Unknown
-        if (user == null) return
-        listener = db.document("members/${user.uid}").addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+        if (user == null || p == null) return
+        listener = db.document(CompanyRoot.path("members/${user.uid}", p)).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
             when {
                 error != null -> Log.w(TAG, "membership unreadable: ${error.message}")
 
@@ -100,9 +110,10 @@ object Membership {
     fun refreshOutsider(user: FirebaseUser? = FirebaseAuth.getInstance().currentUser) {
         user ?: return
         scope.launch {
-            val exists = runCatching { db.document("company/main").get().await().exists() }.getOrNull()
+            // The old company/main always exists once there is a company: it holds the pointer.
+            val exists = runCatching { db.document(CompanyRoot.LEGACY_COMPANY).get().await().exists() }.getOrNull()
             val invite = runCatching { findInvite(user) }.getOrNull()
-            if (listening == user.uid) _state.value = MemberState.Outsider(companyExists = exists, invite = invite)
+            if (listening?.startsWith("${user.uid}@") == true) _state.value = MemberState.Outsider(companyExists = exists, invite = invite)
         }
     }
 
@@ -115,7 +126,7 @@ object Membership {
         return try {
             val batch = db.batch()
             batch.set(
-                db.document("members/${user.uid}"),
+                db.document(CompanyRoot.path("members/${user.uid}")),
                 identity(user) + mapOf(
                     "role" to AccessLevel.OWNER.name,
                     "status" to STATUS_ACTIVE,
@@ -123,7 +134,7 @@ object Membership {
                 )
             )
             batch.set(
-                db.document("company/main"),
+                db.document(CompanyRoot.companyDoc()),
                 mapOf(
                     "owners" to listOf(user.uid),
                     "claimedBy" to user.uid,
@@ -147,7 +158,7 @@ object Membership {
         return try {
             val batch = db.batch()
             batch.set(
-                db.document("members/${user.uid}"),
+                db.document(CompanyRoot.path("members/${user.uid}")),
                 identity(user) + buildMap {
                     put("role", invite.role.name)
                     put("status", STATUS_ACTIVE)
@@ -159,15 +170,15 @@ object Membership {
             batch.delete(db.document("invites/${invite.key}"))
             if (invite.replaces != null) {
                 batch.update(
-                    db.document("members/${invite.replaces}"),
+                    db.document(CompanyRoot.path("members/${invite.replaces}")),
                     mapOf("status" to "replaced", "replacedBy" to user.uid)
                 )
             }
             if (invite.role == AccessLevel.OWNER) {
-                val owners = (db.document("company/main").get().await().get("owners") as? List<*>)
+                val owners = (db.document(CompanyRoot.companyDoc()).get().await().get("owners") as? List<*>)
                     .orEmpty().filterIsInstance<String>()
                 batch.update(
-                    db.document("company/main"),
+                    db.document(CompanyRoot.companyDoc()),
                     "owners",
                     owners.filterNot { it == invite.replaces } + user.uid
                 )

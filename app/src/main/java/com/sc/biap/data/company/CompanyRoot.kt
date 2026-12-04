@@ -56,6 +56,5 @@ object CompanyRoot {
     fun relative(full: String, prefix: String = _prefix.value.orEmpty()): String = full.removePrefix(prefix)
 
     /** The company document: company/main before the move, companies/main after. */
-    fun companyDoc(prefix: String = _prefix.value.orEmpty()): String =
-        if (prefix.isEmpty()) LEGACY_COMPANY else prefix.removeSuffix("/")
+    fun companyDoc(prefix: String = _prefix.value.orEmpty()): String = if (prefix.isEmpty()) LEGACY_COMPANY else prefix.removeSuffix("/")
 }
