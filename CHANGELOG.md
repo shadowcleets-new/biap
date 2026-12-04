@@ -13,6 +13,24 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-03 09:45:00] - Session sqlcipher-4.21.0
+**In plain English:** Updated the library that encrypts the app's database to its newest version (4.21.0, released two days ago). It goes one step past the update GitHub suggested in pull request #19 (4.20.0, already in the app). The new version fixes two rare database faults: a save that fails half-way is now cleanly undone, and read-only lookups no longer lock the database. The encryption format is unchanged, so existing data opens as before. Tested on the emulator, not on the phone.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner asked to work on the encryption-library update before closing Dependabot PR #19 (sqlcipher-android 4.19.1 -> 4.20.0, already applied on main).
+- **Specialist Personas Invoked:** Database architect, release engineer.
+- **The Strategy:** Maven Central shows 4.21.0 (2026-12-01). Changes since 4.20.0: roll back on failed COMMIT, deferred `beginTransactionReadOnly`, optional WAL flag on `SQLCipherDriver` (unused here; app uses `SupportOpenHelperFactory`). No file-format change.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `gradle/libs.versions.toml` (line 35): `sqlcipher` 4.20.0 -> 4.21.0.
+- **Irreversible Actions:** None.
+- **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `assembleDebug testDebugUnitTest` pass. `connectedDebugAndroidTest` (package `com.sc.biap.data.room`, emulator-5554 only): Migration11To12Test, MigrationChainTest (v3 -> v12 on a real SQLCipher DB), NudgeStockTest: 3/3 pass.
+- **Next Sprint Phase:** Close PR #19 as superseded; visual-scan threshold tuning with the labelled photos.
+
 ## [2026-12-01 22:10:00] - Session versions-sweep
 **In plain English:** Checked every version in the project again, not just the app's libraries. The app's libraries, Gradle and Android SDK were already the newest. Three things were behind and are now current: the tools that test the cloud security rules (Firebase 11 to 13.4), the Java level the app is compiled for (17 to 21, the newest Android supports), and the CodeQL label in the security scan. All rule tests pass.
 
