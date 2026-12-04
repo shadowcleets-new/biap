@@ -75,6 +75,33 @@ service firebase.storage {
       allow list: if roleIn(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
     }
 
+    // Photos of designs shown to buyers: shop/<cid>/<designId>/<file>, copied there by
+    // the supplier's app. LIMIT: production allows only 2 Firestore documents per rules
+    // evaluation (the emulator does not enforce it, firebase-tools#11167). The read below
+    // uses exactly two - users/{uid} and the design's shopCatalogue copy. Keep it so. A
+    // removed buyer is also taken out of every visibleTo, so the missing link check is safe.
+    match /shop/{cid}/{designId}/{file} {
+      allow read: if request.auth != null
+        && firestore.get(/databases/(default)/documents/companies/$(cid)/shopCatalogue/$(designId)).data.visibleTo
+             .hasAny([firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.company]);
+
+      allow create: if sharerOf(cid)
+        && resource == null
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update: if false;
+      allow delete: if sharerOf(cid);
+    }
+
+    // Owner, Admin or Manager of cid. One Firestore document.
+    function sharerOf(cid) {
+      let m = /databases/(default)/documents/companies/$(cid)/members/$(request.auth.uid);
+      return request.auth != null
+        && firestore.exists(m)
+        && firestore.get(m).data.status == 'active'
+        && firestore.get(m).data.role in ['OWNER', 'ADMIN', 'MANAGER'];
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

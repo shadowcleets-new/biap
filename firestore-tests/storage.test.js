@@ -90,3 +90,29 @@ test('after the move, membership is read from companies/main first', async () =>
   await assertSucceeds(getBytes(ref(st('newcomer'), 'media/img_d1_1.enc')));
   await assertFails(getBytes(ref(st('staff'), 'media/img_d1_1.enc')));
 });
+
+test('buyers read photos of designs shown to their shop, and nothing else', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/buyerA'), { company: 'shopA' });
+    await setDoc(doc(db, 'companies/main/shopCatalogue/d1'), { visibleTo: ['shopA'] });
+    await setDoc(doc(db, 'companies/main/shopCatalogue/d2'), { visibleTo: ['shopB'] });
+    await uploadBytes(ref(ctx.storage(), 'shop/main/d1/img_d1_1.enc'), jpg, { contentType: 'image/jpeg' });
+    await uploadBytes(ref(ctx.storage(), 'shop/main/d2/img_d2_1.enc'), jpg, { contentType: 'image/jpeg' });
+  });
+  await assertSucceeds(getBytes(ref(st('buyerA'), 'shop/main/d1/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('buyerA'), 'shop/main/d2/img_d2_1.enc')));
+  await assertFails(getBytes(ref(st('stranger'), 'shop/main/d1/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('buyerA'), 'media/img_d1_1.enc')));
+});
+
+test('Owner, Admin and Manager copy photos for buyers; Staff cannot', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (const [uid, role] of Object.entries(ROLES)) {
+      await setDoc(doc(ctx.firestore(), `companies/main/members/${uid}`), { role, status: 'active' });
+    }
+  });
+  await assertSucceeds(uploadBytes(ref(st('manager'), 'shop/main/d9/img_d9_1.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertFails(uploadBytes(ref(st('staff'), 'shop/main/d9/img_d9_2.enc'), jpg, { contentType: 'image/jpeg' }));
+  await assertSucceeds(deleteObject(ref(st('owner'), 'shop/main/d9/img_d9_1.enc')));
+});
