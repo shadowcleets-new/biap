@@ -274,7 +274,8 @@ service cloud.firestore {
     function acceptingInvite() {
       let key = myInviteKey();
       let invite = get(invitePath(key)).data;
-      return inviteKeyIsMine(key)
+      return invite.get('kind', 'staff') == 'staff'
+        && inviteKeyIsMine(key)
         && exists(invitePath(key))
         && invite.expiresAt > request.time
         && request.resource.data.role == invite.role
@@ -310,11 +311,22 @@ service cloud.firestore {
       // new while the company is being copied.
       allow create, update: if managesPeopleNow()
         && !midMove()
+        && request.resource.data.get('kind', 'staff') == 'staff'
         && request.resource.data.invitedBy == request.auth.uid
         && canAssignNow('VIEWER', request.resource.data.role)
         && request.resource.data.expiresAt > request.time
         && (request.resource.data.get('replaces', null) == null
             || canAssignNow(memberRoleNow(request.resource.data.replaces), request.resource.data.role));
+
+      // A buyer invite: a shop is invited to see the designs this company chooses for it.
+      allow create, update: if moved()
+        && !midMove()
+        && request.resource.data.kind == 'buyer'
+        && managesPeopleIn(request.resource.data.cid)
+        && request.resource.data.invitedBy == request.auth.uid
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.buyerShopName is string
+        && request.resource.data.buyerShopName.size() > 0;
 
       // Withdrawn by a manager, or used up by the invitee as they join.
       allow delete: if managesPeopleNow() || (signedIn() && inviteKeyIsMine(key));
@@ -515,6 +527,7 @@ service cloud.firestore {
       let key = myInviteKey();
       let invite = get(invitePath(key)).data;
       return moved()
+        && invite.get('kind', 'staff') == 'staff'
         && inviteKeyIsMine(key)
         && exists(invitePath(key))
         && invite.expiresAt > request.time
@@ -524,9 +537,72 @@ service cloud.firestore {
         && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfterIn(cid)));
     }
 
+    // #region Buyer shops and the shop catalogue (stages 2 and 3)
+
+    // Sharing outside the company is for Owner, Admin and Manager - as the app's canShare.
+    function sharesIn(cid) { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER']); }
+
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    // The buyer shop the asker belongs to (users/{uid}.company), or '' for none.
+    function myShop() {
+      return exists(userDoc(request.auth.uid)) ? get(userDoc(request.auth.uid)).data.company : '';
+    }
+
+    function linkIn(cid, shop) {
+      return /databases/$(database)/documents/companies/$(cid)/buyers/$(shop);
+    }
+
+    // An active member of a shop that cid still has as an active buyer.
+    function buyerOf(cid, shop) {
+      return shop != ''
+        && activeIn(shop)
+        && exists(linkIn(cid, shop))
+        && get(linkIn(cid, shop)).data.status == 'active';
+    }
+
+    // A buyer invite addressed to the asker, unexpired, and used up in this same batch.
+    function buyerInviteUsed(key) {
+      let invite = get(invitePath(key)).data;
+      return inviteKeyIsMine(key)
+        && exists(invitePath(key))
+        && invite.get('kind', 'staff') == 'buyer'
+        && invite.expiresAt > request.time
+        && !existsAfter(invitePath(key));
+    }
+
+    // Creating a new buyer shop, in the same batch that founds it.
+    function foundingShop(shop) {
+      return signedIn()
+        && !exists(companyIn(shop))
+        && getAfter(companyIn(shop)).data.createdBy == request.auth.uid;
+    }
+
+    // users/{uid}: which buyer shop a login belongs to. Written once, when founding it.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['company'])
+        && foundingShop(request.resource.data.company);
+      allow update, delete: if false;
+    }
+
+    // #endregion
+
     match /companies/{cid} {
       allow read: if activeIn(cid) || copying(cid);
       allow create, update: if copying(cid);
+
+      // Founding a buyer shop: only by accepting a buyer invite.
+      allow create: if signedIn()
+        && cid != 'main'
+        && request.resource.data.kind == 'TRADER'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.owners == [request.auth.uid]
+        && buyerInviteUsed(request.resource.data.inviteKey);
 
       allow update: if moved() && isOwnerIn(cid)
         && changed().hasOnly(['owners', 'name'])
@@ -549,6 +625,13 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.status == 'active'
           && acceptingInviteIn(cid);
+
+        // The founder of a buyer shop is its Owner.
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.status == 'active'
+          && request.resource.data.role == 'OWNER'
+          && foundingShop(cid);
 
         allow update: if signedIn()
           && request.auth.uid == uid
@@ -658,6 +741,40 @@ service cloud.firestore {
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time;
         allow update, delete: if false;
+      }
+
+      // The shops this company supplies. Created by the shop's founder as they join.
+      match /buyers/{shop} {
+        allow read: if managesPeopleIn(cid) || sharesIn(cid) || (signedIn() && activeIn(shop));
+        allow create: if foundingShop(shop)
+          && request.resource.data.status == 'active'
+          && buyerInviteUsed(request.resource.data.inviteKey)
+          && get(invitePath(request.resource.data.inviteKey)).data.cid == cid
+          && request.resource.data.name == get(invitePath(request.resource.data.inviteKey)).data.buyerShopName;
+        allow update: if managesPeopleIn(cid)
+          && changed().hasOnly(['status', 'changedBy', 'changedAt'])
+          && request.resource.data.changedBy == request.auth.uid
+          && request.resource.data.status in ['active', 'removed'];
+        allow delete: if false;
+      }
+
+      // A buyer shop's suppliers, written by its founder in the joining batch.
+      match /suppliers/{supplier} {
+        allow read: if activeIn(cid);
+        allow create: if foundingShop(cid) && getAfter(linkIn(supplier, cid)).data.status == 'active';
+        allow update, delete: if false;
+      }
+
+      // The buyer-safe copy of each design this company shows to buyers. Never a price,
+      // stock or karigar: only the fields below exist. A buyer's list query must ask
+      // where('visibleTo', 'array-contains', <their shop>).
+      match /shopCatalogue/{designId} {
+        allow read: if sharesIn(cid)
+          || (buyerOf(cid, myShop()) && resource.data.visibleTo.hasAny([myShop()]));
+        allow create, update: if sharesIn(cid)
+          && stampedByMe()
+          && request.resource.data.keys().hasOnly(['name', 'category', 'sizes', 'photos', 'allBuyers', 'visibleTo', 'updatedAt', 'updatedBy']);
+        allow delete: if sharesIn(cid);
       }
     }
 
