@@ -81,10 +81,13 @@ object Membership {
         val p = CompanyRoot.prefix.value
         val key = user?.let { "${it.uid}@$p" }
         if (key == listening) return
+        // The same person at a new place (the company move): keep who they are on screen
+        // while their record is read from there, so the app does not reset under them.
+        val samePerson = user != null && listening?.substringBefore('@') == user.uid
         listener?.remove()
         listener = null
         listening = key
-        _state.value = MemberState.Unknown
+        if (!samePerson) _state.value = MemberState.Unknown
         if (user == null || p == null) return
         listener = db.document(CompanyRoot.path("members/${user.uid}", p)).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
             when {

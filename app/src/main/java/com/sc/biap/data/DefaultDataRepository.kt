@@ -737,8 +737,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         repositoryScope.launch {
             combine(
                 com.sc.biap.data.company.Membership.state,
-                _isDatabaseReady
-            ) { m, ready -> m to ready }.collect { (m, ready) ->
+                _isDatabaseReady,
+                // The company move changes where the records are, not who you are: restart there.
+                com.sc.biap.data.company.CompanyRoot.prefix
+            ) { m, ready, _ -> m to ready }.collect { (m, ready) ->
                 if (ready && m is com.sc.biap.data.company.MemberState.Member && m.isActive) {
                     com.sc.biap.data.company.CompanySync.start(context, m)
                 } else {

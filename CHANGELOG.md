@@ -49,7 +49,7 @@ the commit record; they were not written at the time.
   - After Finish, a server rename in the new layout showed in the app.
   - A stock reset in the app reached `companies/main/designs/d30` (0) and left `designs/d30` untouched (30).
   - The card disappeared after the move.
-  - Seen: after Finish the app reloads straight to the catalogue rather than showing the "Done" message (the membership is re-read at its new place).
+  - Fixed after the first run: Finish reloaded the app straight to the catalogue, hiding the "Done" message. Now the same person keeps their membership on screen while it is re-read at the new place, and the sync restarts on the prefix change instead. Re-run: "Done" shows, and an app stock change still lands only in `companies/main` (0) with the old copy untouched (30).
 - **Next Sprint Phase:** Owner approval -> PR -> deploy rules -> update every team phone -> Owner runs the move. Then stage 2 (who sees which design).
 
 ## [2026-12-04 12:00:00] - Session buyers-spec
