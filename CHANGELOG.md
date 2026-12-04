@@ -29,6 +29,42 @@ the commit record; they were not written at the time.
 - **Execution Commands & Diagnostics:** Spec self-review: invite expiry (7 days, `InviteStore.DAYS_VALID`) and the order write path (`DataRepository.placeOrder`) checked against the code.
 - **Next Sprint Phase:** Owner reviews the spec; then the implementation plan, stage 1 (companies and data move).
 
+## [2026-12-03 10:30:00] - Session scan-labels-tuning
+**In plain English:** Named three more of the owner's training photos by comparing them with the catalogue. Photo 11 is "Embroidery mirror neck work", photo 22 is "Rust patti print allover", and photo 26 is not in the catalogue (the earlier guess was wrong). Then re-ran the accuracy exam on all 11 named photos. 5 open the right design, 4 show it among the choices, 2 find nothing, and none open a wrong design. The 14 photos of designs not in the app also never opened a wrong one. The scanner's "nothing found" cut-off was lowered slightly, so one more correct match now shows.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner approved the suggested labels for the training photos; use them to measure and tune the scanner.
+- **Specialist Personas Invoked:** ML evaluation engineer.
+- **The Strategy:** Visual side-by-side for the uncertain labels; desktop exam with the app's exact window/threshold rules (MobileNet-V3 large, same tflite).
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `app/src/main/java/com/sc/biap/scan/Matching.kt` (ASK): 0.40 -> 0.38. Negatives (14 photos of designs not in the catalogue) top out at 0.41-0.57 with gap <= 0.092, so ASK filtered none of them; it only hid T12 (correct, rank 1, 0.399). SURE 0.44 / SURE_GAP 0.12 unchanged: 0/14 negatives and 0/11 positives open a wrong design.
+- **Irreversible Actions:** None. Photos and labels stay on this computer (scratchpad), never committed.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `exam2.py`, `tune.py` (scratchpad); `:app:testDebugUnitTest --tests com.sc.biap.scan.*`, `spotlessCheck`, `featuremap.py check` pass.
+- **Next Sprint Phase:** Owner names the remaining "none found" photos or adds those designs with photos; T22 (correct at rank 8) needs a confirmed scan to learn it.
+
+## [2026-12-03 09:45:00] - Session sqlcipher-4.21.0
+**In plain English:** Updated the library that encrypts the app's database to its newest version (4.21.0, released two days ago). It goes one step past the update GitHub suggested in pull request #19 (4.20.0, already in the app). The new version fixes two rare database faults: a save that fails half-way is now cleanly undone, and read-only lookups no longer lock the database. The encryption format is unchanged, so existing data opens as before. Tested on the emulator, not on the phone.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner asked to work on the encryption-library update before closing Dependabot PR #19 (sqlcipher-android 4.19.1 -> 4.20.0, already applied on main).
+- **Specialist Personas Invoked:** Database architect, release engineer.
+- **The Strategy:** Maven Central shows 4.21.0 (2026-12-01). Changes since 4.20.0: roll back on failed COMMIT, deferred `beginTransactionReadOnly`, optional WAL flag on `SQLCipherDriver` (unused here; app uses `SupportOpenHelperFactory`). No file-format change.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:**
+  - `gradle/libs.versions.toml` (line 35): `sqlcipher` 4.20.0 -> 4.21.0.
+- **Irreversible Actions:** None.
+- **Payload/Schema Changes:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** `assembleDebug testDebugUnitTest` pass. `connectedDebugAndroidTest` (package `com.sc.biap.data.room`, emulator-5554 only): Migration11To12Test, MigrationChainTest (v3 -> v12 on a real SQLCipher DB), NudgeStockTest: 3/3 pass.
+- **Next Sprint Phase:** Close PR #19 as superseded; visual-scan threshold tuning with the labelled photos.
+
+
 ## [2026-12-01 22:10:00] - Session versions-sweep
 **In plain English:** Checked every version in the project again, not just the app's libraries. The app's libraries, Gradle and Android SDK were already the newest. Three things were behind and are now current: the tools that test the cloud security rules (Firebase 11 to 13.4), the Java level the app is compiled for (17 to 21, the newest Android supports), and the CodeQL label in the security scan. All rule tests pass.
 

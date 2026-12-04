@@ -51,8 +51,12 @@ class Found(val box: Box, val candidates: List<Candidate>, val vector: FloatArra
 
 // #region 2. Matching
 object Matching {
-    /** Below this, a window is not treated as any catalogue design. */
-    const val ASK = 0.40f
+    /**
+     * Below this, a window is not treated as any catalogue design. 2026-12-03 exam: photos of
+     * designs not in the catalogue all scored 0.41+, so this cut filters nothing out and only
+     * hid a correct rank-1 match at 0.399. [SURE_GAP] is what keeps wrong designs from opening.
+     */
+    const val ASK = 0.38f
 
     /** Sure needs both: a high score and a clear lead over the runner-up. */
     const val SURE = 0.44f
