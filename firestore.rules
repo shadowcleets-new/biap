@@ -95,12 +95,44 @@ service cloud.firestore {
 
     // #endregion
 
+    // #region The move (stage 1 of buyers-and-companies)
+    //
+    // company/main carries the move's state. While the Owner copies the company
+    // ("moving"), and for good once it has moved ("movedTo"), nothing in this top-level
+    // layout can change: it stays as the untouched backup of the company before the move.
+
+    function legacyCompany() {
+      return get(companyPath()).data;
+    }
+
+    function midMove() {
+      return exists(companyPath()) && legacyCompany().get('moving', false) == true;
+    }
+
+    function moved() {
+      return exists(companyPath()) && legacyCompany().get('movedTo', null) != null;
+    }
+
+    function frozen() {
+      return midMove() || moved();
+    }
+
+    // #endregion
+
     // #region The company and its Owners
 
     // company/main.owners lists every Owner's uid. It exists so the server can refuse the
     // write that would leave the company with none: every change of an Owner's role must
     // move this list in the same batch, and the list may never become empty.
     match /company/main {
+      // The move: the Owner freezes this layout while copying, may thaw it again, and
+      // finally points it at companies/main. Once moved, only the Firebase console can
+      // undo it.
+      allow update: if isOwner()
+        && resource.data.get('movedTo', null) == null
+        && changed().hasOnly(['moving', 'movedTo', 'movedAt'])
+        && request.resource.data.get('movedTo', null) in [null, 'companies/main'];
+
       // Anyone signed in may see whether the company is set up yet - that is how the app
       // knows to offer "Set up" or "Ask for an invite". It holds only Owner ids and a name.
       allow read: if signedIn();
@@ -115,14 +147,14 @@ service cloud.firestore {
 
       // An Owner changes the list one person at a time, never to empty, and only in step
       // with that person's membership in the same batch.
-      allow update: if isOwner()
+      allow update: if !frozen() && isOwner()
         && changed().hasOnly(['owners', 'name'])
         && request.resource.data.owners.size() > 0
         && ownersStep(resource.data.owners, request.resource.data.owners);
 
       // Someone joining through an Owner invite adds themselves - and, for a re-invite,
       // takes the old account they replace off the list - in the same batch as joining.
-      allow update: if signedIn()
+      allow update: if !frozen() && signedIn()
         && changed().hasOnly(['owners'])
         && joiningAsOwner(resource.data.owners, request.resource.data.owners);
     }
@@ -177,20 +209,20 @@ service cloud.firestore {
       //  1. claiming a company that does not exist yet (see company/main), or
       //  2. accepting an invite addressed to this account's own verified phone or email.
       // A new record always starts active, at precisely the role the path allows.
-      allow create: if signedIn()
+      allow create: if !frozen() && signedIn()
         && request.auth.uid == uid
         && request.resource.data.status == 'active'
         && (claimingCompany() || acceptingInvite());
 
       // Your own record: name and contact only. Nobody changes their own role or status -
       // not even an Owner - which removes self-promotion as a category.
-      allow update: if signedIn()
+      allow update: if !frozen() && signedIn()
         && request.auth.uid == uid
         && active()
         && changed().hasOnly(['displayName', 'contact']);
 
       // Owner / Admin changing SOMEONE ELSE's role or status.
-      allow update: if signedIn()
+      allow update: if !frozen() && signedIn()
         && request.auth.uid != uid
         && changed().hasOnly(['role', 'status', 'changedBy', 'changedAt'])
         && request.resource.data.changedBy == request.auth.uid
@@ -202,7 +234,7 @@ service cloud.firestore {
 
       // Recovery: the person who accepted a "re-invite" retires their own old account, so
       // the same person is never in the company twice.
-      allow update: if signedIn()
+      allow update: if !frozen() && signedIn()
         && request.auth.uid != uid
         && changed().hasOnly(['status', 'replacedBy'])
         && request.resource.data.status == 'replaced'
@@ -254,22 +286,38 @@ service cloud.firestore {
         && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfter()));
     }
 
+    // Invites stay top-level in both layouts: they are filed by phone or email, before the
+    // person belongs anywhere. Who may send one is read from whichever layout is live.
+    function managesPeopleNow() {
+      return (moved() && managesPeopleIn('main')) || (!moved() && managesPeople());
+    }
+
+    function canAssignNow(targetRole, newRole) {
+      return (moved() && canAssignIn('main', targetRole, newRole))
+        || (!moved() && canAssign(targetRole, newRole));
+    }
+
+    function memberRoleNow(uid) {
+      return moved() ? get(memberIn('main', uid)).data.role : get(memberPath(uid)).data.role;
+    }
+
     match /invites/{key} {
-      allow read: if managesPeople() || (signedIn() && inviteKeyIsMine(key));
+      allow read: if managesPeopleNow() || (signedIn() && inviteKeyIsMine(key));
 
       // An invite cannot be a way around canAssign: inviting someone to a role requires
       // being allowed to give that role. A "re-invite" (replaces) brings back an existing
-      // person at their current role, so it also needs the right to manage them.
-      allow create, update: if managesPeople()
+      // person at their current role, so it also needs the right to manage them. Nothing
+      // new while the company is being copied.
+      allow create, update: if managesPeopleNow()
+        && !midMove()
         && request.resource.data.invitedBy == request.auth.uid
-        && canAssign('VIEWER', request.resource.data.role)
+        && canAssignNow('VIEWER', request.resource.data.role)
         && request.resource.data.expiresAt > request.time
         && (request.resource.data.get('replaces', null) == null
-            || canAssign(get(memberPath(request.resource.data.replaces)).data.role,
-                         request.resource.data.role));
+            || canAssignNow(memberRoleNow(request.resource.data.replaces), request.resource.data.role));
 
       // Withdrawn by a manager, or used up by the invitee as they join.
-      allow delete: if managesPeople() || (signedIn() && inviteKeyIsMine(key));
+      allow delete: if managesPeopleNow() || (signedIn() && inviteKeyIsMine(key));
     }
 
     // #endregion
@@ -278,33 +326,33 @@ service cloud.firestore {
 
     match /designs/{id} {
       allow read: if active();
-      allow create, update: if editsCatalogue() && stampedByMe();
+      allow create, update: if !frozen() && editsCatalogue() && stampedByMe();
       allow delete: if false;   // designs are deleted by tombstone (deletedAt), never removed
     }
 
     match /batches/{id} {
       allow read: if active();
-      allow create, update: if editsCatalogue() && stampedByMe();
+      allow create, update: if !frozen() && editsCatalogue() && stampedByMe();
       allow delete: if false;
     }
 
     // Orders: the pieces. The amounts are in orderPrices.
     match /orders/{id} {
       allow read: if active();
-      allow create, update: if editsCatalogue() && stampedByMe();
+      allow create, update: if !frozen() && editsCatalogue() && stampedByMe();
       allow delete: if false;
     }
 
     // The names of the custom details (Fabric, Work ...) offered on every design.
     match /catalogue/{doc} {
       allow read: if active();
-      allow write: if editsCatalogue();
+      allow write: if !frozen() && editsCatalogue();
     }
 
     // Business settings: the sizes the business makes, the "running low" level.
     match /settings/{doc} {
       allow read: if active();
-      allow write: if managesPeople();
+      allow write: if !frozen() && managesPeople();
     }
 
     // #endregion
@@ -313,19 +361,19 @@ service cloud.firestore {
 
     match /designPrices/{id} {
       allow read: if seesPrices();
-      allow create, update: if seesPrices() && stampedByMe();
+      allow create, update: if !frozen() && seesPrices() && stampedByMe();
       allow delete: if false;
     }
 
     match /batchCosts/{id} {
       allow read: if seesPrices();
-      allow create, update: if seesPrices() && stampedByMe();
+      allow create, update: if !frozen() && seesPrices() && stampedByMe();
       allow delete: if false;
     }
 
     match /orderPrices/{id} {
       allow read: if seesPrices();
-      allow create, update: if seesPrices() && stampedByMe();
+      allow create, update: if !frozen() && seesPrices() && stampedByMe();
       allow delete: if false;
     }
 
@@ -334,22 +382,26 @@ service cloud.firestore {
     // #region Workshop - Owner, Admin, Manager
 
     match /designWorkshop/{id} {
-      allow read, create, update: if seesWorkshop();
+      allow read: if seesWorkshop();
+      allow create, update: if !frozen() && seesWorkshop();
       allow delete: if false;
     }
 
     match /karigars/{id} {
-      allow read, create, update: if seesWorkshop();
+      allow read: if seesWorkshop();
+      allow create, update: if !frozen() && seesWorkshop();
       allow delete: if false;
     }
 
     match /jobWork/{id} {
-      allow read, create, update: if seesWorkshop();
+      allow read: if seesWorkshop();
+      allow create, update: if !frozen() && seesWorkshop();
       allow delete: if false;
     }
 
     match /workshop/{doc} {   // the activity list (embroidery, dyeing ...)
-      allow read, write: if seesWorkshop();
+      allow read: if seesWorkshop();
+      allow write: if !frozen() && seesWorkshop();
     }
 
     // #endregion
@@ -363,7 +415,7 @@ service cloud.firestore {
       allow read: if (resource.data.kind == 'stock' && active())
         || (resource.data.kind == 'price' && seesPrices())
         || (resource.data.kind == 'workshop' && seesWorkshop());
-      allow create: if active()
+      allow create: if !frozen() && active()
         && request.resource.data.by == request.auth.uid
         && ((request.resource.data.kind == 'stock' && editsCatalogue())
             || (request.resource.data.kind == 'price' && seesPrices())
@@ -375,10 +427,238 @@ service cloud.firestore {
     // read it; nobody - not even an Owner - edits or deletes an entry.
     match /audit/{id} {
       allow read: if managesPeople();
-      allow create: if active()
+      allow create: if !frozen() && active()
         && request.resource.data.by == request.auth.uid
         && request.resource.data.at == request.time;
       allow update, delete: if false;
+    }
+
+    // #endregion
+
+    // #region The new layout: companies/{cid}/...
+    //
+    // Every rule here means exactly what the matching top-level rule means; only the place
+    // the membership is read from changes. ponytail: two copies on purpose. The top-level
+    // rules are deleted in the release after every phone has moved.
+
+    function companyIn(cid) {
+      return /databases/$(database)/documents/companies/$(cid);
+    }
+
+    function memberIn(cid, uid) {
+      return /databases/$(database)/documents/companies/$(cid)/members/$(uid);
+    }
+
+    function meIn(cid) {
+      return get(memberIn(cid, request.auth.uid)).data;
+    }
+
+    function activeIn(cid) {
+      return signedIn() && exists(memberIn(cid, request.auth.uid)) && meIn(cid).status == 'active';
+    }
+
+    function roleOf(cid, roles) {
+      return activeIn(cid) && meIn(cid).role in roles;
+    }
+
+    function isOwnerIn(cid)        { return roleOf(cid, ['OWNER']); }
+    function managesPeopleIn(cid)  { return roleOf(cid, ['OWNER', 'ADMIN']); }
+    function editsCatalogueIn(cid) { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER', 'STAFF']); }
+    function seesPricesIn(cid)     { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT']); }
+    function seesWorkshopIn(cid)   { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER']); }
+
+    function canAssignIn(cid, targetRole, newRole) {
+      return knownRole(newRole)
+        && (isOwnerIn(cid)
+            || (activeIn(cid) && meIn(cid).role == 'ADMIN' && !topRole(targetRole) && !topRole(newRole)));
+    }
+
+    // While the move is under way, and only until it finishes, the Owner of the old layout
+    // may read and write anything under companies/main. Nobody else uses it before then.
+    function copying(cid) {
+      return cid == 'main' && isOwner() && !moved();
+    }
+
+    function ownerAfterIn(cid, uid) {
+      let m = getAfter(memberIn(cid, uid)).data;
+      return m.role == 'OWNER' && m.status == 'active';
+    }
+
+    function ownersStepIn(cid, before, after) {
+      return before == after
+        || (after.size() == before.size() + 1
+            && after.hasAll(before)
+            && ownerAfterIn(cid, after.removeAll(before)[0]))
+        || (after.size() == before.size() - 1
+            && before.hasAll(after)
+            && !ownerAfterIn(cid, before.removeAll(after)[0]));
+    }
+
+    function ownersAfterIn(cid) {
+      return getAfter(companyIn(cid)).data.owners;
+    }
+
+    function joiningAsOwnerIn(cid, before, after) {
+      let mine = getAfter(memberIn(cid, request.auth.uid)).data;
+      let invite = get(invitePath(mine.inviteKey)).data;
+      let replaced = mine.get('replaces', null);
+      let expected = (replaced == null ? before : before.removeAll([replaced])).concat([request.auth.uid]);
+      return !(request.auth.uid in before)
+        && inviteKeyIsMine(mine.inviteKey)
+        && invite.role == 'OWNER'
+        && ownerAfterIn(cid, request.auth.uid)
+        && after.size() == expected.size()
+        && after.hasAll(expected);
+    }
+
+    function acceptingInviteIn(cid) {
+      let key = myInviteKey();
+      let invite = get(invitePath(key)).data;
+      return moved()
+        && inviteKeyIsMine(key)
+        && exists(invitePath(key))
+        && invite.expiresAt > request.time
+        && request.resource.data.role == invite.role
+        && request.resource.data.get('replaces', null) == invite.get('replaces', null)
+        && !existsAfter(invitePath(key))
+        && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfterIn(cid)));
+    }
+
+    match /companies/{cid} {
+      allow read: if activeIn(cid) || copying(cid);
+      allow create, update: if copying(cid);
+
+      allow update: if moved() && isOwnerIn(cid)
+        && changed().hasOnly(['owners', 'name'])
+        && request.resource.data.owners.size() > 0
+        && ownersStepIn(cid, resource.data.owners, request.resource.data.owners);
+
+      allow update: if moved() && signedIn()
+        && changed().hasOnly(['owners'])
+        && joiningAsOwnerIn(cid, resource.data.owners, request.resource.data.owners);
+
+      // The copy itself.
+      match /{collection}/{id} {
+        allow read, create, update: if copying(cid);
+      }
+
+      match /members/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || managesPeopleIn(cid));
+
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.status == 'active'
+          && acceptingInviteIn(cid);
+
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeIn(cid)
+          && changed().hasOnly(['displayName', 'contact']);
+
+        allow update: if signedIn()
+          && request.auth.uid != uid
+          && changed().hasOnly(['role', 'status', 'changedBy', 'changedAt'])
+          && request.resource.data.changedBy == request.auth.uid
+          && request.resource.data.status in ['active', 'suspended', 'removed']
+          && canAssignIn(cid, resource.data.role, request.resource.data.role)
+          && ((request.resource.data.role == 'OWNER' && request.resource.data.status == 'active')
+                == (uid in ownersAfterIn(cid)));
+
+        allow update: if signedIn()
+          && request.auth.uid != uid
+          && changed().hasOnly(['status', 'replacedBy'])
+          && request.resource.data.status == 'replaced'
+          && request.resource.data.replacedBy == request.auth.uid
+          && getAfter(memberIn(cid, request.auth.uid)).data.replaces == uid
+          && !(uid in ownersAfterIn(cid));
+
+        allow delete: if false;
+      }
+
+      match /designs/{id} {
+        allow read: if activeIn(cid);
+        allow create, update: if editsCatalogueIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /batches/{id} {
+        allow read: if activeIn(cid);
+        allow create, update: if editsCatalogueIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /orders/{id} {
+        allow read: if activeIn(cid);
+        allow create, update: if editsCatalogueIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /catalogue/{doc} {
+        allow read: if activeIn(cid);
+        allow write: if editsCatalogueIn(cid);
+      }
+
+      match /settings/{doc} {
+        allow read: if activeIn(cid);
+        allow write: if managesPeopleIn(cid);
+      }
+
+      match /designPrices/{id} {
+        allow read: if seesPricesIn(cid);
+        allow create, update: if seesPricesIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /batchCosts/{id} {
+        allow read: if seesPricesIn(cid);
+        allow create, update: if seesPricesIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /orderPrices/{id} {
+        allow read: if seesPricesIn(cid);
+        allow create, update: if seesPricesIn(cid) && stampedByMe();
+        allow delete: if false;
+      }
+
+      match /designWorkshop/{id} {
+        allow read, create, update: if seesWorkshopIn(cid);
+        allow delete: if false;
+      }
+
+      match /karigars/{id} {
+        allow read, create, update: if seesWorkshopIn(cid);
+        allow delete: if false;
+      }
+
+      match /jobWork/{id} {
+        allow read, create, update: if seesWorkshopIn(cid);
+        allow delete: if false;
+      }
+
+      match /workshop/{doc} {
+        allow read, write: if seesWorkshopIn(cid);
+      }
+
+      match /history/{id} {
+        allow read: if (resource.data.kind == 'stock' && activeIn(cid))
+          || (resource.data.kind == 'price' && seesPricesIn(cid))
+          || (resource.data.kind == 'workshop' && seesWorkshopIn(cid));
+        allow create: if activeIn(cid)
+          && request.resource.data.by == request.auth.uid
+          && ((request.resource.data.kind == 'stock' && editsCatalogueIn(cid))
+              || (request.resource.data.kind == 'price' && seesPricesIn(cid))
+              || (request.resource.data.kind == 'workshop' && seesWorkshopIn(cid)));
+        allow update, delete: if false;
+      }
+
+      match /audit/{id} {
+        allow read: if managesPeopleIn(cid);
+        allow create: if activeIn(cid)
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
     }
 
     // #endregion
