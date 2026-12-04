@@ -80,3 +80,13 @@ test('those who add photos may list the folder to tidy old versions; others may 
   await assertFails(listAll(ref(st('viewer'), 'media')));
   await assertFails(listAll(ref(st('stranger'), 'media')));
 });
+
+test('after the move, membership is read from companies/main first', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'companies/main/members/newcomer'), { role: 'STAFF', status: 'active' });
+    // Paused after the move: the old record still says active, the new one wins.
+    await setDoc(doc(ctx.firestore(), 'companies/main/members/staff'), { role: 'STAFF', status: 'suspended' });
+  });
+  await assertSucceeds(getBytes(ref(st('newcomer'), 'media/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('staff'), 'media/img_d1_1.enc')));
+});
