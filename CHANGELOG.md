@@ -13,6 +13,22 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-04 12:00:00] - Session buyers-spec
+**In plain English:** Wrote down the agreed plan for opening the app to customers. Each customer shop gets an invited login. It sees only the designs you tick (no prices, no stock) and sends order requests, which you accept or decline. Every business becomes its own company in the app, so customer shops can later become suppliers with their own buyers. Nothing in the app has changed yet.
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Buyer and seller logins now; customers as suppliers (traders: no karigars, own designs, returns) later.
+- **Specialist Personas Invoked:** Enterprise database architect, security auditor, product designer.
+- **The Strategy:** Multi-company Firestore layout (`companies/{cid}/...`), a buyer-safe `shopCatalogue` copy because rules cannot hide fields, order requests accepted through the existing `placeOrder`, and a reversible, rehearsed data move.
+
+### 2. Surgical Technical Modifications
+- **Modified Files:** `docs/superpowers/specs/2026-12-04-buyers-and-companies-design.md` (new).
+- **Irreversible Actions:** None.
+
+### 3. Verification & Validation
+- **Execution Commands & Diagnostics:** Spec self-review: invite expiry (7 days, `InviteStore.DAYS_VALID`) and the order write path (`DataRepository.placeOrder`) checked against the code.
+- **Next Sprint Phase:** Owner reviews the spec; then the implementation plan, stage 1 (companies and data move).
+
 ## [2026-12-01 22:10:00] - Session versions-sweep
 **In plain English:** Checked every version in the project again, not just the app's libraries. The app's libraries, Gradle and Android SDK were already the newest. Three things were behind and are now current: the tools that test the cloud security rules (Firebase 11 to 13.4), the Java level the app is compiled for (17 to 21, the newest Android supports), and the CodeQL label in the security scan. All rule tests pass.
 
