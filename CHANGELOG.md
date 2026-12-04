@@ -14,7 +14,7 @@ The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
 ## [2026-12-04 12:00:00] - Session buyers-spec
-**In plain English:** Wrote down the agreed plan for opening the app to customers. Each customer shop gets an invited login. It sees only the designs you tick (no prices, no stock) and sends order requests, which you accept or decline. Every business becomes its own company in the app, so customer shops can later become suppliers with their own buyers. Nothing in the app has changed yet.
+**In plain English:** Wrote down the agreed plan for opening the app to customers. Each customer shop gets an invited login. It sees only the designs you tick (no prices, no stock) and sends order requests, which you accept or decline. Every business becomes its own company in the app, so customer shops can later become suppliers with their own buyers. Revised the same day: you choose which designs each buyer sees. Dispatched orders land in the buyer's own inventory, and traders become suppliers with their own prices (shown to their buyers only if they choose) and their own per-buyer choices. Nothing in the app has changed yet.
 
 ### 1. Intent, Roles, & Context
 - **The Problem:** Buyer and seller logins now; customers as suppliers (traders: no karigars, own designs, returns) later.
