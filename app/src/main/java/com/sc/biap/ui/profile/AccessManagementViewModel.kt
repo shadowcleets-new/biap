@@ -54,7 +54,7 @@ class AccessManagementViewModel : ViewModel() {
             _uiState.update { it.copy(isLoading = true, error = null) }
             val level = AccessLevelStore.current()
             val members = if (level.level.canManageAccess) AccessLevelStore.members() else emptyList()
-            val invites = if (level.level.canManageAccess) InviteStore.pending() else emptyList()
+            val invites = if (level.level.canManageAccess) InviteStore.pending().filter { it.kind == "staff" } else emptyList()
             val activity = if (level.level.canManageAccess) com.sc.biap.data.company.Audit.recent() else emptyList()
             _uiState.update {
                 it.copy(
@@ -133,7 +133,7 @@ class AccessManagementViewModel : ViewModel() {
                 _uiState.update { it.copy(isInviting = false, error = error) }
                 return@launch
             }
-            val invites = InviteStore.pending()
+            val invites = InviteStore.pending().filter { it.kind == "staff" }
             val stored = invites.firstOrNull { it.key == key } ?: InviteStore.Invite(key, level, "", replaces)
             _uiState.update {
                 it.copy(

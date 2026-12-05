@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 // #endregion
 
 object CompanyRoot {
-    // ponytail: one company until stage 3 brings buyer shops and userCompanies.
+    // ponytail: one supplier company ("main") until traders become suppliers in stage 6.
     const val CID = "main"
     const val LEGACY_COMPANY = "company/main"
     const val MOVED_TO = "companies/$CID"
@@ -28,28 +28,69 @@ object CompanyRoot {
     /** "" before the move, "companies/main/" after, null while not yet known or signed out. */
     val prefix: StateFlow<String?> = _prefix.asStateFlow()
 
-    private var listener: ListenerRegistration? = null
+    private val _isShop = MutableStateFlow(false)
 
-    /** Follows company/main.movedTo live, so every phone switches the moment the move finishes. */
+    /** True when the signed-in person belongs to a buyer shop rather than the main company. */
+    val isShop: StateFlow<Boolean> = _isShop.asStateFlow()
+
+    private var listeners = listOf<ListenerRegistration>()
+    private var movedTo: String? = null
+    private var shop: String? = null
+    private var movedKnown = false
+    private var shopKnown = false
+
+    /**
+     * Follows, live, where this person's company lives: users/{uid}.company names a buyer
+     * shop (stage 3); otherwise company/main.movedTo says whether the main company has moved.
+     */
     @Synchronized
-    fun follow(signedIn: Boolean) {
-        listener?.remove()
-        listener = null
-        if (!signedIn) {
+    fun follow(uid: String?) {
+        listeners.forEach { it.remove() }
+        listeners = emptyList()
+        movedTo = null
+        shop = null
+        movedKnown = false
+        shopKnown = false
+        if (uid == null) {
             _prefix.value = null
+            _isShop.value = false
             return
         }
-        listener = FirebaseFirestore.getInstance().document(LEGACY_COMPANY).addSnapshotListener { snap, error ->
-            if (error != null) {
-                Log.w("CompanyRoot", "company/main unreadable: ${error.message}")
-                return@addSnapshotListener
+        val db = FirebaseFirestore.getInstance()
+        listeners = listOf(
+            db.document(LEGACY_COMPANY).addSnapshotListener { snap, error ->
+                if (error != null) {
+                    Log.w("CompanyRoot", "company/main unreadable: ${error.message}")
+                    return@addSnapshotListener
+                }
+                movedTo = snap?.getString("movedTo")
+                movedKnown = true
+                publish()
+            },
+            db.document("users/$uid").addSnapshotListener { snap, error ->
+                if (error != null) {
+                    Log.w("CompanyRoot", "users/$uid unreadable: ${error.message}")
+                    return@addSnapshotListener
+                }
+                shop = snap?.getString("company")
+                shopKnown = true
+                publish()
             }
-            // A company that does not exist yet is the old layout: "Set up" creates it there.
-            _prefix.value = prefixFor(snap?.getString("movedTo"))
-        }
+        )
     }
 
-    fun prefixFor(movedTo: String?): String = if (movedTo.isNullOrBlank()) "" else "$movedTo/"
+    // Only once both have answered: a buyer must never be shown the main company first.
+    private fun publish() {
+        if (!movedKnown || !shopKnown) return
+        _isShop.value = !shop.isNullOrBlank()
+        _prefix.value = prefixFor(movedTo, shop)
+    }
+
+    fun prefixFor(movedTo: String?, shop: String? = null): String = when {
+        !shop.isNullOrBlank() -> "companies/$shop/"
+        movedTo.isNullOrBlank() -> ""
+        else -> "$movedTo/"
+    }
 
     fun path(relative: String, prefix: String = _prefix.value.orEmpty()): String = prefix + relative
 

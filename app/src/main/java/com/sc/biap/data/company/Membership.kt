@@ -50,8 +50,19 @@ sealed interface MemberState {
     }
 }
 
-/** An invite waiting for the signed-in person. */
-data class Invite(val key: String, val role: AccessLevel, val replaces: String?, val invitedByName: String)
+/** An invite waiting for the signed-in person. A buyer invite founds their shop. */
+data class Invite(
+    val key: String,
+    val role: AccessLevel,
+    val replaces: String?,
+    val invitedByName: String,
+    val kind: String = "staff",
+    val cid: String? = null,
+    val buyerShopName: String? = null,
+    val supplierName: String? = null
+) {
+    val isBuyer: Boolean get() = kind == "buyer"
+}
 
 const val STATUS_ACTIVE = "active"
 // #endregion
@@ -195,6 +206,43 @@ object Membership {
         }
     }
 
+    /**
+     * Accept a buyer invite: found this person's shop and link it to the supplier, in one
+     * batch that firestore.rules checks against the invite. users/{uid} then points
+     * CompanyRoot at the shop, and the app opens the buyer's view.
+     */
+    suspend fun acceptBuyerInvite(invite: Invite): String? {
+        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
+        val supplier = invite.cid
+        val shopName = invite.buyerShopName
+        if (supplier == null || shopName.isNullOrBlank()) return "That invite is incomplete. Ask for a new one."
+        return try {
+            val shop = db.collection("companies").document().id
+            val now = FieldValue.serverTimestamp()
+            db.batch().apply {
+                set(
+                    db.document("companies/$shop"),
+                    mapOf("name" to shopName, "kind" to "TRADER", "createdBy" to user.uid, "createdAt" to now, "owners" to listOf(user.uid), "inviteKey" to invite.key)
+                )
+                set(
+                    db.document("companies/$shop/members/${user.uid}"),
+                    identity(user) + mapOf("role" to AccessLevel.OWNER.name, "status" to STATUS_ACTIVE, "joinedVia" to "buyer-invite")
+                )
+                set(
+                    db.document("companies/$supplier/buyers/$shop"),
+                    mapOf("name" to shopName, "status" to "active", "inviteKey" to invite.key, "joinedBy" to user.uid, "joinedAt" to now)
+                )
+                set(db.document("companies/$shop/suppliers/$supplier"), mapOf("name" to invite.supplierName.orEmpty(), "since" to now))
+                set(db.document("users/${user.uid}"), mapOf("company" to shop))
+                delete(db.document("invites/${invite.key}"))
+            }.commit().await()
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "buyer accept failed: ${e.message}")
+            "That invite could not be used. It may have expired - ask for a new one."
+        }
+    }
+
     private suspend fun findInvite(user: FirebaseUser): Invite? {
         val keys = buildList {
             user.phoneNumber?.takeIf { it.isNotBlank() }?.let { add("phone:$it") }
@@ -209,7 +257,11 @@ object Membership {
                 key = key,
                 role = AccessLevel.fromName(snap.getString("role")),
                 replaces = snap.getString("replaces"),
-                invitedByName = snap.getString("invitedByName").orEmpty()
+                invitedByName = snap.getString("invitedByName").orEmpty(),
+                kind = snap.getString("kind") ?: "staff",
+                cid = snap.getString("cid"),
+                buyerShopName = snap.getString("buyerShopName"),
+                supplierName = snap.getString("supplierName")
             )
         }
         return null

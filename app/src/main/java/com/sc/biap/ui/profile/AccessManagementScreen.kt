@@ -85,6 +85,7 @@ private val LockedIconSize = 18.dp
 fun AccessManagementScreen(
     onBack: () -> Unit,
     onMoveCompany: () -> Unit = {},
+    onBuyers: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: AccessManagementViewModel = viewModel { AccessManagementViewModel() }
 ) {
@@ -255,6 +256,26 @@ fun AccessManagementScreen(
                                     Text("Company move", style = MaterialTheme.typography.bodyMediumStrong)
                                     Text(
                                         "One step before buyer logins: move your records to their new place.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (companyPrefix == com.sc.biap.data.company.CompanyRoot.MOVED_TO + "/") {
+                        item {
+                            Card(
+                                onClick = onBuyers,
+                                shape = AtelierShapes.CornerLarge,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(AtelierSpacing.Base)) {
+                                    Text("Buyers", style = MaterialTheme.typography.bodyMediumStrong)
+                                    Text(
+                                        "Invite shops and choose which designs each one sees.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -306,6 +306,12 @@ This is the riskiest part, so it's built to be reversible and rehearsed first.
    - photos stay in `media/` until stage 2
    - the frozen old layout replaces the Firestore export as the backup
    - team phones must be updated before the move
+2. *Stages 2 and 3 were built together (docs/superpowers/plans/2026-12-05-stage2-3-buyers.md).* The differences from this spec:
+   - Owner, Admin and Manager choose what buyers see.
+   - `users/{uid}.company` instead of `userCompanies`, with no switcher.
+   - Photos shown to buyers are copied to `shop/main/`, because live Storage rules may read only 2 records per check.
+   - A read-only buyer catalogue arrives early, in stage 3.
+   - A shop adding its own people, and a second supplier, wait for stage 6.
 2. **Visibility:** "Who can see this" on each design, "Designs this buyer sees", the
    `shopCatalogue` sync, and the storage rules.
 3. **Buyers:** invites, joining, and the Buyers screen.

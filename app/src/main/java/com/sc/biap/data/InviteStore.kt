@@ -34,7 +34,10 @@ object InviteStore {
         val level: AccessLevel,
         val invitedByName: String,
         /** The member a re-invite brings back, or null for someone new. */
-        val replaces: String? = null
+        val replaces: String? = null,
+        /** "staff" or "buyer" (a shop invited to see chosen designs). */
+        val kind: String = "staff",
+        val buyerShopName: String? = null
     ) {
         /** The number or email, as shown to people. */
         val contact: String get() = key.substringAfter(':')
@@ -93,6 +96,38 @@ object InviteStore {
         }
     }
 
+    /** A buyer shop's invite text. */
+    fun buyerMessageFor(invite: Invite, supplier: String): String = "${invite.invitedByName} has invited ${invite.buyerShopName} " +
+        "to see $supplier's catalogue on BIAP. Install the app and sign in " +
+        (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
+        " within $DAYS_VALID days to accept."
+
+    /** Invite a buyer shop to see the designs chosen for it. Null on success, else a reason. */
+    suspend fun inviteBuyer(key: String, shopName: String, supplierName: String): String? = withContext(Dispatchers.IO) {
+        val user = FirebaseAuth.getInstance().currentUser ?: return@withContext "You are not signed in."
+        if (shopName.isBlank()) return@withContext "Type the shop's name."
+        try {
+            invites.document(key).set(
+                mapOf(
+                    "kind" to "buyer",
+                    "cid" to com.sc.biap.data.company.CompanyRoot.CID,
+                    "buyerShopName" to shopName.trim(),
+                    "supplierName" to supplierName,
+                    "role" to AccessLevel.OWNER.name,
+                    "invitedBy" to user.uid,
+                    "invitedByName" to nameOf(user),
+                    "invitedAt" to FieldValue.serverTimestamp(),
+                    "expiresAt" to Timestamp(Date(System.currentTimeMillis() + DAYS_VALID * 86_400_000L))
+                )
+            ).await()
+            com.sc.biap.data.company.Audit.log("Invited the shop ${shopName.trim()} (${key.substringAfter(':')}) as a buyer")
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "could not create buyer invite: ${e.message}")
+            "The server refused that invite. ${e.localizedMessage.orEmpty()}".trim()
+        }
+    }
+
     /** Invites not yet used and not expired. */
     suspend fun pending(): List<Invite> = withContext(Dispatchers.IO) {
         try {
@@ -104,7 +139,9 @@ object InviteStore {
                         key = it.id,
                         level = AccessLevel.fromName(it.getString("role")),
                         invitedByName = it.getString("invitedByName").orEmpty(),
-                        replaces = it.getString("replaces")
+                        replaces = it.getString("replaces"),
+                        kind = it.getString("kind") ?: "staff",
+                        buyerShopName = it.getString("buyerShopName")
                     )
                 }.sortedBy { it.contact }
         } catch (e: Exception) {

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -169,6 +170,12 @@ fun DesignDetailScreen(
     // An Accountant edits prices only; everything else on the design stays as it is.
     val canEditDetails = com.sc.biap.ui.editsCatalogue()
     var sharing by remember { mutableStateOf(false) }
+
+    // Stages 2 and 3: which buyer shops see this design (Owner, Admin, Manager; after the move).
+    val shopEntries by com.sc.biap.data.company.ShopCatalogue.entries.collectAsStateWithLifecycle()
+    val shopBuyers by com.sc.biap.data.company.ShopCatalogue.buyers.collectAsStateWithLifecycle()
+    val companyPrefix by com.sc.biap.data.company.CompanyRoot.prefix.collectAsStateWithLifecycle()
+    var showWhoCanSee by remember { mutableStateOf(false) }
 
     // Edit states
     val editName = rememberTextFieldState()
@@ -558,6 +565,15 @@ fun DesignDetailScreen(
                         editName = editName,
                         editCategory = editCategory,
                         onShare = { sharing = true },
+                        buyersLabel = if (companyPrefix == com.sc.biap.data.company.CompanyRoot.MOVED_TO + "/") {
+                            when (val n = shopEntries[design.id]?.visibleTo?.size ?: 0) {
+                                0 -> "Buyers"
+                                else -> "Seen by $n"
+                            }
+                        } else {
+                            null
+                        },
+                        onBuyers = { showWhoCanSee = true },
                         onLabels = {
                             scope.launch {
                                 val sheet = QrLabels.sheetPdf(context, design)
@@ -565,6 +581,15 @@ fun DesignDetailScreen(
                             }
                         }
                     )
+
+                    if (showWhoCanSee) {
+                        com.sc.biap.ui.buyers.WhoCanSeeSheet(
+                            design = design,
+                            current = shopEntries[design.id]?.visibility ?: com.sc.biap.data.company.Visibility.NOBODY,
+                            buyers = shopBuyers,
+                            onDismiss = { showWhoCanSee = false }
+                        )
+                    }
 
                     if (sharing) {
                         ShareOptionsDialog(
@@ -1613,7 +1638,9 @@ private fun TitleCategoryCard(
     editName: TextFieldState,
     editCategory: TextFieldState,
     onShare: () -> Unit = {},
-    onLabels: () -> Unit = {}
+    onLabels: () -> Unit = {},
+    buyersLabel: String? = null,
+    onBuyers: () -> Unit = {}
 ) {
 // Product Title & Category Card
     if (isEditing) {
@@ -1677,6 +1704,13 @@ private fun TitleCategoryCard(
                         Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("QR labels")
+                    }
+                    if (buyersLabel != null) {
+                        FilledTonalButton(onClick = onBuyers, shapes = ButtonDefaults.shapes()) {
+                            Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(buyersLabel)
+                        }
                     }
                 }
             }

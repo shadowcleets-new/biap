@@ -267,6 +267,13 @@ fun MainNavigation() {
                     AccessManagementScreen(
                         onBack = { backStack.removeLastOrNull() },
                         onMoveCompany = { backStack.add(MoveCompany) },
+                        onBuyers = { backStack.add(Buyers) },
+                        modifier = Modifier.safeDrawingPadding()
+                    )
+                }
+                entry<Buyers> {
+                    com.sc.biap.ui.buyers.BuyersScreen(
+                        onBack = { backStack.removeLastOrNull() },
                         modifier = Modifier.safeDrawingPadding()
                     )
                 }
