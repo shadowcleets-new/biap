@@ -15,12 +15,12 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 # No longer capped by KSP: KSP2 (2.3.13+) runs outside the Kotlin compiler, and the
 # Kotlin 2.4.21 + KSP 2.3.13 pair built Room codegen green in CI (Dependabot PR #9).
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
 room = "2.8.5"
 # KSP versions its own way now (plain semver, no Kotlin prefix).
-ksp = "2.3.14"
+ksp = "2.3.15"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 androidxWork = "2.12.0"
