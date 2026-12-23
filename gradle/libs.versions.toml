@@ -15,7 +15,7 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 # Held at 2.4.x on 2026-12-22: CodeQL (2.27.7) cannot analyse Kotlin 2.5.0 yet, and KGP 2.5.0 is
 # not yet certified with AGP 9.5 / Gradle 9.9. Move when a CodeQL release supports it.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
 room = "2.8.5"
