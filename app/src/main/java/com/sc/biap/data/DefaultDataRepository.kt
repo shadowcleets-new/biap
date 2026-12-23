@@ -50,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -902,23 +903,41 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             dao.deleteDeletedDesignTombstone(design.id)
             triggerLocalBackup()
 
-            // A local photo with no remote pointer is one that has not been uploaded yet -
-            // either brand new, or a replacement (picking a new photo clears its ref).
-            // Hooked here rather than in each ViewModel so a save path added later cannot
-            // silently skip uploading. Sync does not come through here; it uses importData.
-            //
-            // Every photograph, not just the cover: a design saved with five new photos has
-            // five uploads to do, and the one that ran the cover alone would have left four
-            // of them existing only on this phone.
-            designWithTime.photos
-                .filter { !it.localPath.isNullOrBlank() && it.ref.isNullOrBlank() }
-                .forEach { photo ->
-                    val file = FileUtils.resolveImageFile(context, photo.localPath)
-                    if (file != null && file.exists()) {
-                        enqueueImageUpload(design.id, file.absolutePath)
-                    }
-                }
+            uploadNewPhotos(designWithTime)
         }
+    }
+
+    override suspend fun reuseDesign(id: String, draft: Design, mode: ReuseMode): ReuseResult = repositoryScope.async {
+        val dao = awaitDao() ?: return@async ReuseResult.Failed("Still opening your catalogue, try again in a moment")
+        try {
+            val now = System.currentTimeMillis()
+            val (before, after) = dao.changeDesign(id, signedInName()) { saved ->
+                DesignReuse.apply(saved, draft, mode, now)?.copy(updatedAt = now)
+            } ?: return@async ReuseResult.Failed("That design has changed or is gone. Close this and check it.")
+            triggerLocalBackup()
+            uploadNewPhotos(after)
+            ReuseResult.Done(DesignReuse.notice(before, after))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ReuseResult.Failed("Could not save the design")
+        }
+    }.await()
+
+    /**
+     * A local photo with no remote pointer is one that has not been uploaded yet - either brand
+     * new, or a replacement (picking a new photo clears its ref). Hooked at the save rather than
+     * in each ViewModel so a save path added later cannot silently skip uploading. Sync does not
+     * come through here; it uses importData.
+     */
+    private fun uploadNewPhotos(design: Design) {
+        design.photos
+            .filter { !it.localPath.isNullOrBlank() && it.ref.isNullOrBlank() }
+            .forEach { photo ->
+                val file = FileUtils.resolveImageFile(context, photo.localPath)
+                if (file != null && file.exists()) {
+                    enqueueImageUpload(design.id, file.absolutePath)
+                }
+            }
     }
 
     /**
@@ -1605,18 +1624,22 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     /** Appends one history entry, signed with whoever is signed in. No-op for no changes. */
     private suspend fun recordChange(dao: DesignDao, designId: String, lines: List<String>, at: Long) {
         if (lines.isEmpty()) return
-        val user = FirebaseAuth.getInstance().currentUser
         dao.insertDesignChanges(
             listOf(
                 DesignChangeEntity(
                     id = java.util.UUID.randomUUID().toString(),
                     designId = designId,
                     at = at,
-                    byName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email ?: user?.phoneNumber,
+                    byName = signedInName(),
                     summary = lines.joinToString("\n")
                 )
             )
         )
+    }
+
+    private fun signedInName(): String? {
+        val user = FirebaseAuth.getInstance().currentUser
+        return user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email ?: user?.phoneNumber
     }
 
     override fun deleteDesign(designId: String) {

@@ -55,7 +55,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -84,6 +83,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -100,6 +100,7 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.BiapMark
 import com.sc.biap.ui.auth.AuthBackButton
+import com.sc.biap.ui.components.MenuPopup
 import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.SmallAction
 import com.sc.biap.ui.main.rupees
@@ -240,12 +241,12 @@ fun ReadingTopBar(
                 Box {
                     var menuOpen by remember { mutableStateOf(false) }
                     BarAction(Icons.Default.MoreVert, "More actions", { menuOpen = true })
-                    DropdownMenuPopup(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    MenuPopup(expanded = menuOpen, onDismiss = { menuOpen = false }) {
                         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
                             DropdownMenuItem(
                                 text = { Text("Duplicate as a new colour") },
                                 shape = MenuDefaults.itemShape(0, 2).shape,
-                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                leadingIcon = { MenuIcon(Icons.Default.ContentCopy) },
                                 onClick = {
                                     menuOpen = false
                                     onDuplicate()
@@ -254,7 +255,7 @@ fun ReadingTopBar(
                             DropdownMenuItem(
                                 text = { Text("Archive") },
                                 shape = MenuDefaults.itemShape(1, 2).shape,
-                                leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                leadingIcon = { MenuIcon(Icons.Default.Archive) },
                                 onClick = {
                                     menuOpen = false
                                     onArchive()
@@ -264,9 +265,10 @@ fun ReadingTopBar(
                         Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                         DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
                             DropdownMenuItem(
-                                text = { Text("Reset all stock to 0", color = scheme.error) },
+                                text = { Text("Reset all stock to 0") },
                                 shape = MenuDefaults.itemShape(0, 1).shape,
-                                leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = scheme.error) },
+                                leadingIcon = { MenuIcon(Icons.Default.RestartAlt) },
+                                colors = MenuDefaults.itemColors(textColor = scheme.error, leadingIconColor = scheme.error),
                                 onClick = {
                                     menuOpen = false
                                     onResetStock()
@@ -278,6 +280,11 @@ fun ReadingTopBar(
             }
         }
     )
+}
+
+@Composable
+private fun MenuIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(MenuDefaults.LeadingIconSize))
 }
 
 /**

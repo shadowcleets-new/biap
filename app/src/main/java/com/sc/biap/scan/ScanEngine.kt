@@ -7,7 +7,8 @@
  *   plus each scan a person confirmed ("learned"). Photo fingerprints are cached by photo key,
  *   so only new or changed photos are fingerprinted again. Everything runs off the main thread
  *   and offline; nothing here touches the network except fetching a design photo this phone
- *   has never downloaded, the same way the catalogue does.
+ *   has never downloaded, the same way the catalogue does. The duplicate check asks for no
+ *   fetching at all, so it never touches the network and no photo leaves the phone for it.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -31,21 +32,24 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
 import com.sc.biap.data.Design
+import com.sc.biap.data.DuplicateCheck
 import com.sc.biap.util.DriveImageStore
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 // #endregion
 
 // #region 2. Engine
-class ScanEngine private constructor(private val context: Context) {
+class ScanEngine private constructor(private val context: Context) : PhotoSearch {
 
     private val lock = Mutex()
+    private val embedLock = Any()
     private val embedder: ImageEmbedder by lazy {
         ImageEmbedder.createFromOptions(
             context,
@@ -61,26 +65,35 @@ class ScanEngine private constructor(private val context: Context) {
     /**
      * Brings the reference fingerprints up to date with [designs]. Returns how many designs
      * have no usable photo and so cannot be found. [progress] gets (done, total) photos.
+     * With [fetch] off, a photo not already on this phone is skipped. Always pass every design:
+     * fingerprints of designs left out are dropped.
      */
-    suspend fun index(designs: List<Design>, progress: (Int, Int) -> Unit = { _, _ -> }): Int = withContext(Dispatchers.Default) {
+    suspend fun index(designs: List<Design>, fetch: Boolean = true, progress: (Int, Int) -> Unit = { _, _ -> }): Int = withContext(Dispatchers.Default) {
         lock.withLock {
             val all = loaded()
             val ids = designs.map { it.id }.toSet()
             val wanted = designs.flatMap { d -> d.photos.map { d.id to it } }
             val keys = wanted.map { (_, p) -> photoKey(p.ref, p.localPath) }.toSet()
             // A replaced photo or a deleted design takes its fingerprints with it.
-            all.removeAll { if (it.learned) it.designId !in ids else it.key !in keys }
+            var changed = all.removeAll { if (it.learned) it.designId !in ids else it.key !in keys }
             var done = 0
             for ((designId, photo) in wanted) {
                 val key = photoKey(photo.ref, photo.localPath)
                 if (all.none { it.key == key }) {
-                    val file = DriveImageStore.ensurePhotoLocal(context, photo.localPath, photo.ref)
+                    val file = if (fetch) {
+                        DriveImageStore.ensurePhotoLocal(context, photo.localPath, photo.ref)
+                    } else {
+                        DriveImageStore.localCopy(context, photo.localPath, photo.ref)
+                    }
                     val bitmap = file?.let { decode(it) }
-                    if (bitmap != null) all += Print(key, designId, embed(bitmap))
+                    if (bitmap != null) {
+                        all += Print(key, designId, embed(bitmap))
+                        changed = true
+                    }
                 }
                 progress(++done, wanted.size)
             }
-            save(all)
+            if (changed) save(all)
             designs.count { d -> all.none { it.designId == d.id } }
         }
     }
@@ -105,7 +118,64 @@ class ScanEngine private constructor(private val context: Context) {
         }
     }
 
-    private fun embed(bitmap: Bitmap): FloatArray = embedder.embed(BitmapImageBuilder(bitmap).build()).embeddingResult().embeddings()[0].floatEmbedding()
+    // The model is not safe to run from two threads at once.
+    private fun embed(bitmap: Bitmap): FloatArray = synchronized(embedLock) {
+        embedder.embed(BitmapImageBuilder(bitmap).build()).embeddingResult().embeddings()[0].floatEmbedding()
+    }
+
+    // #endregion
+
+    // #region Duplicate check
+    // Only whole-design photos count here, never learned scans, and nothing is learned.
+
+    override suspend fun similar(paths: List<String>, designs: List<Design>): PhotoScores = withContext(Dispatchers.Default) {
+        val refs = cataloguePrints(designs)
+        val queries = paths.flatMap { path -> DriveImageStore.localCopy(context, path, null)?.let { decode(it) }?.let(::queries).orEmpty() }
+        val covered = refs.map { it.designId }.toSet()
+        PhotoScores(DuplicateScores.best(queries, refs), designs.count { it.id !in covered })
+    }
+
+    /** The closest photo score of every two designs, keyed by [DuplicateCheck.pairKey]. */
+    suspend fun pairScores(designs: List<Design>): PhotoScores = withContext(Dispatchers.Default) {
+        val refs = cataloguePrints(designs)
+        val covered = refs.map { it.designId }.toSet()
+        PhotoScores(DuplicateScores.pairs(refs), designs.count { it.id !in covered })
+    }
+
+    /**
+     * For each design, how close the nearest different design comes to its cover photo, measured
+     * the way a new photo is. Designs with the same name are left out: they may well be one.
+     */
+    suspend fun nearestOthers(designs: List<Design>, progress: (Int, Int) -> Unit): List<Float> = withContext(Dispatchers.Default) {
+        val refs = cataloguePrints(designs)
+        designs.mapIndexedNotNull { i, design ->
+            ensureActive()
+            val cover = design.photos.firstOrNull()?.let { DriveImageStore.localCopy(context, it.localPath, it.ref) }?.let { decode(it) }
+            val same = DuplicateCheck.lookalikes(design.name, designs).prompt.map { it.id }.toSet() + design.id
+            val nearest = cover?.let { DuplicateScores.best(queries(it), refs.filterNot { p -> p.designId in same }).values.maxOrNull() }
+            progress(i + 1, designs.size)
+            nearest
+        }
+    }
+
+    /** A design photographed again: its own score and the best other one. Nothing is kept. */
+    suspend fun reshot(uri: Uri, designId: String, designs: List<Design>): Reshot? = withContext(Dispatchers.Default) {
+        val refs = cataloguePrints(designs)
+        val photo = decode(uri) ?: return@withContext null
+        val scores = DuplicateScores.best(queries(photo), refs)
+        val own = scores[designId] ?: return@withContext null
+        Reshot(own, scores.filterKeys { it != designId }.values.maxOrNull())
+    }
+
+    private suspend fun cataloguePrints(designs: List<Design>): List<Print> {
+        index(designs, fetch = false)
+        return lock.withLock { loaded().filterNot { it.learned } }
+    }
+
+    private fun queries(photo: Bitmap): List<FloatArray> {
+        val c = Matching.centre(photo.width, photo.height)
+        return listOf(embed(photo), embed(Bitmap.createBitmap(photo, c.left, c.top, c.width, c.height)))
+    }
 
     // #endregion
 

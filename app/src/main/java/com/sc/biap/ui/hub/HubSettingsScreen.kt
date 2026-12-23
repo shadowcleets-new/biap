@@ -45,6 +45,7 @@ import com.sc.biap.data.HouseSizes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.SmallAction
@@ -88,6 +89,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     ScreenScaffold(
+        maxContentWidth = FormMaxWidth,
         modifier = modifier,
         title = "Sizes",
         onBack = onBack,

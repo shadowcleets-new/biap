@@ -136,6 +136,8 @@ dependencies {
 
     // Core Android dependencies
     implementation(libs.androidx.core.ktx)
+    // The system splash screen on Android 7-11; Android 12 and up has it built in.
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
 

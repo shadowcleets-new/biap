@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="Theme.Biap" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- What the system shows while MainActivity starts; it then switches to Theme.Biap. -->
+    <style name="Theme.Biap.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Biap</item>
+        <!-- Keeps the mark when a widget or another app opens BIAP (Android 13 and up). -->
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    </style>
 </resources>

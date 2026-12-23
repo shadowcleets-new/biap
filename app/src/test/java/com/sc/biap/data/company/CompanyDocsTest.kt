@@ -140,4 +140,68 @@ class CompanyDocsTest {
         assertTrue(back.designs.isEmpty())
         assertEquals(50L, back.deletedDesigns["d1"])
     }
+
+    /** What a round does with one design record: this phone has [mine], the company has [theirs]. */
+    private fun merged(mine: Design, theirs: Design): Design {
+        fun docs(d: Design) = CompanyDocs.toDocs(data.copy(designs = listOf(d)), settings, owner, "u1", emptyMap())
+        val base = docs(design)
+        val local = docs(mine)
+        val remote = docs(theirs)
+        val result = remote.mapValues { (path, r) ->
+            when (val decision = ThreeWay.decide(base[path], local[path], r, CompanyDocs.COUNTERS)) {
+                is ThreeWay.Decision.Merge -> decision.merged
+                is ThreeWay.Decision.SendLocal -> decision.local
+                else -> r
+            }
+        }
+        return CompanyDocs.fromDocs(result, data.copy(designs = listOf(mine)), owner).designs.single()
+    }
+
+    @Test fun aCoverChangedOnAnotherPhoneReplacesThisPhonesOldFile() {
+        val theirs = design.copy(imageRef = "img_d1_3.enc", imageUpdatedAt = 20, updatedAt = 20)
+        val back = merged(mine = design.copy(name = "Green Patti 2", updatedAt = 30), theirs = theirs)
+        assertEquals("Green Patti 2", back.name)
+        assertEquals("img_d1_3.enc", back.imageRef)
+        assertEquals(null, back.imagePath)
+        assertEquals("/local/2.jpg", back.extraImages.single().localPath)
+    }
+
+    @Test fun anUntouchedCoverKeepsThisPhonesFile() {
+        val back = merged(mine = design, theirs = design.copy(name = "Renamed", updatedAt = 20))
+        assertEquals("/local/cover.jpg", back.imagePath)
+    }
+
+    @Test fun aCoverBeingReplacedElsewhereDoesNotKeepTheOldFile() {
+        // The other phone has picked a new photo and not uploaded it yet: no key.
+        val back = merged(mine = design, theirs = design.copy(imageRef = null, imageUpdatedAt = 20, updatedAt = 20))
+        assertEquals(null, back.imagePath)
+    }
+
+    @Test fun aCoverNotYetUploadedIsNeverDropped() {
+        val pending = design.copy(imagePath = "/local/new.jpg", imageRef = null, imageUpdatedAt = 30, updatedAt = 30)
+        assertEquals("/local/new.jpg", merged(mine = pending, theirs = design).imagePath)
+        // Even when the other phone saved a different cover later: the upload still needs this file.
+        val theirs = design.copy(imageRef = "img_d1_3.enc", imageUpdatedAt = 40, updatedAt = 40)
+        assertEquals("/local/new.jpg", merged(mine = pending, theirs = theirs).imagePath)
+    }
+
+    @Test fun severalExtrasNotYetUploadedEachKeepTheirOwnFile() {
+        val extras = design.extraImages + DesignPhoto(localPath = "/local/a.jpg") + DesignPhoto(localPath = "/local/b.jpg")
+        val mine = design.copy(extraImages = extras, extraImagesUpdatedAt = 30, updatedAt = 30)
+        val back = merged(mine = mine, theirs = design.copy(name = "Renamed", updatedAt = 20))
+        assertEquals(extras.map { it.localPath }, back.extraImages.map { it.localPath })
+    }
+
+    @Test fun photosSwappedOnAnotherPhoneKeepTheirFiles() {
+        val theirs = design.copy(
+            imageRef = "img_d1_2.enc",
+            imageUpdatedAt = 20,
+            extraImages = listOf(DesignPhoto(ref = "img_d1_1.enc")),
+            extraImagesUpdatedAt = 20,
+            updatedAt = 20
+        )
+        val back = merged(mine = design, theirs = theirs)
+        assertEquals("/local/2.jpg", back.imagePath)
+        assertEquals("/local/cover.jpg", back.extraImages.single().localPath)
+    }
 }

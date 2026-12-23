@@ -64,6 +64,7 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SmallAction
 // #endregion
@@ -103,6 +104,7 @@ fun BusinessHubScreen(
     val piecesOut = outWithKarigars.sumOf { it.pieces }
 
     ScreenScaffold(
+        maxContentWidth = FormMaxWidth,
         modifier = modifier,
         // As a tab, the app's own header and bottom bar already account for the system bars.
         contentWindowInsets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,

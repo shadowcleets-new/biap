@@ -2,6 +2,10 @@ package com.sc.biap.ui.components
 
 // #region Imports
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.delete
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 // #endregion
 
 // #region Pure rules
@@ -20,6 +24,13 @@ object InputFilters {
     /** Digits only, cut to [max]. For fields where a long paste should still land. */
     fun digitsTruncated(text: String, max: Int): String = text.filter(Char::isDigit).take(max)
 
+    /** How many zeros at the start stand before another digit: "03" has one, "0.5" none. */
+    fun leadingZeros(text: CharSequence): Int {
+        var count = 0
+        while (count + 1 < text.length && text[count] == '0' && text[count + 1].isDigit()) count++
+        return count
+    }
+
     /** Exactly one leading '+', then up to three digits. */
     fun dialCode(text: String): String = "+" + digitsTruncated(text, 3)
 
@@ -36,6 +47,22 @@ object InputFilters {
 // #endregion
 
 // #region Compose adapter
+
+/**
+ * Drops leading zeros as something is typed. A plain deletion is left alone: taking the "1"
+ * off "100" to type "2" must still end at 200.
+ */
+val DropLeadingZeros = InputTransformation {
+    if (length >= originalText.length) delete(0, InputFilters.leadingZeros(asCharSequence()))
+}
+
+/** Clears what a deletion can leave behind ("00"), once the field loses the cursor. */
+fun Modifier.dropLeadingZerosOnLeave(state: TextFieldState): Modifier = onFocusChanged {
+    if (!it.hasFocus) {
+        val zeros = InputFilters.leadingZeros(state.text)
+        if (zeros > 0) state.edit { delete(0, zeros) }
+    }
+}
 
 /** Applies a [InputFilters] rule: replaces the edit with the cleaned text, or reverts it. */
 fun filterInput(rule: (String) -> String?): InputTransformation = InputTransformation {

@@ -92,7 +92,7 @@ Static read only: nothing was built or run. The code was being edited during the
 - [x] ui/design/DesignDetailScreen.kt:1279 - filled dialog confirm; `OutlinedTextField` (1261-1268) - R27, R41
 - [x] ui/design/DesignDetailScreen.kt:1320 - "Remove Size XXL?": raw size, title case - R52, R56
 - [x] ui/design/DesignDetailScreen.kt:1335 - destructive confirms as red text buttons (1335, 1801, 1841) - R38
-- [ ] ui/design/DesignDetailScreen.kt:1410 - multi-field karigar picker is a dialog; differs from create's free text - R32, R46 Partly: now a sheet with multi-select rows. Left: the new-design form still takes typed names; picking there needs the Workshop list in its view model, a behaviour change.
+- [x] ui/design/DesignDetailScreen.kt:1410 - multi-field karigar picker is a dialog; differs from create's free text - R32, R46 Fixed: one sheet with multi-select rows (ui/design/KarigarPicker.kt), used by new design and edit.
 - [x] ui/design/DesignDetailScreen.kt:1537 - card coloured `surface` on the page - R14
 - [ ] ui/design/DesignDetailScreen.kt:1829 - "Delete permanently?" has no error icon or `errorContainer` confirm (deleting a design must first become "Move to bin" with Undo; this confirm then belongs to "Delete forever") - R37, R38, R125 Partly: confirm is now "Delete forever" with error icon and filled button (R37, R38). Open: "Move to bin" (R125) is not built.
 - [x] ui/design/DesignDetailScreen.kt:1870 - small `TopAppBar` with styled title - R1, R3
@@ -121,7 +121,7 @@ Static read only: nothing was built or run. The code was being edited during the
 - [x] ui/design/AddDesignScreen.kt:396 - hand-built top bar with 44dp Save (420) - R1, R6, R63
 - [x] ui/design/AddDesignScreen.kt:634 - price prefills as "1150.0" (also 645) - R57
 - [x] ui/design/AddDesignScreen.kt:664 - size token shows the raw size - R56
-- [ ] ui/design/AddDesignScreen.kt:731 - karigars typed as free text here, picked from a list on edit - R46 Left: picking from the Workshop list needs that list in the new-design view model, a behaviour change.
+- [x] ui/design/AddDesignScreen.kt:731 - karigars typed as free text here, picked from a list on edit - R46 Fixed: the Workshop list is picked in ui/design/KarigarPicker.kt, shared with edit.
 - [x] ui/design/AddDesignScreen.kt:743 - "Add Karigar" and "No Karigars" (749), "Field Name" (982) - R52, R53
 - [x] ui/design/AddDesignScreen.kt:945 - "Remove" names no object; "Add" read twice (1042) - R61
 - [x] ui/design/AddDesignScreen.kt:1068 - red text confirms (1068, 1142) - R38
@@ -299,9 +299,9 @@ Static read only: nothing was built or run. The code was being edited during the
 ## Official-guidance rules (R76 on)
 Checked by reading and searching the source on 2026-12-23; nothing run.
 
-- [ ] ui/main/MainScreen.kt:158 - baseline `NavigationBar` at every width, no rail at 840dp and up - R76 Partly: now ShortNavigationBar, horizontal items at 600-839dp. Open: no rail at 840dp and up, because the tab screen sits in the narrow list pane there and a rail would squeeze the rows; a rail belongs outside the pane scaffold in Navigation.kt.
+- [x] ui/main/MainScreen.kt:158 - baseline `NavigationBar` at every width, no rail at 840dp and up - R76 Fixed: ShortNavigationBar below 840dp (horizontal items from 600dp), WideNavigationRail at 840dp and up, outside the list-detail panes (ui/main/MainTabs.kt, Navigation.kt). Seen on an API 36 emulator.
 - [x] ui/main/MainScreen.kt:834 - re-tapping the current tab does not scroll to top (`onSelect = { tab = it }`) - R77 Fixed: Inventory, Orders and Supplier scroll to top; the Workshop menu is three rows.
-- [ ] ui/main/SplashScreen.kt:56 - second, app-drawn splash (Navigation.kt:178); no `core-splashscreen` - R84 Left: removing the branded launch screen and adding core-splashscreen changes startup, so it is the owner's call.
+- [x] ui/main/SplashScreen.kt:56 - second, app-drawn splash (Navigation.kt:178); no `core-splashscreen` - R84 Fixed: screen deleted, system splash through `core-splashscreen`, held until the first real screen. Seen in light and dark on an API 36 emulator; not tried on Android 7-11.
 - [x] app/src/main/res/values/themes.xml - window theme is `Material.Light` only, so launch is light in dark mode (device) - R84 Fixed: values-night added (check launch on a phone).
 - [x] ui/main/MainScreen.kt:369 - notification permission asked at first launch with no reason given - R85 Fixed: asked when something is first low, after a dialog that gives the reason.
 - [x] ui/auth/AuthPieces.kt:211 - `TextObfuscationMode.Hidden` ignores the phone setting (also ui/main/SyncPassphraseDialog.kt:68, 83; ui/settings/PassphraseDialogs.kt:196) - R87
@@ -320,7 +320,7 @@ Checked by reading and searching the source on 2026-12-23; nothing run.
 - [x] ui/profile/AccessManagementScreen.kt:354 - period after a lone sentence (also 356; ui/settings/ArchivedDesignsScreen.kt:120) - R55
 - [x] App-wide - many other lone sentences end with a period (e.g. MainActivity.kt:580, ui/hub/BusinessHubMenu.kt:131); fix when touching the line - R55 Fixed: swept every screen and every message shown on screen.
 
-- [ ] ui/design/DetailPieces.kt:232 - baseline `DropdownMenu` (also ui/main/AccountMenu.kt:90, custom content inside), not the expressive vertical menu - R90 Left for the account menu: its rows already use the expressive menu shapes in a custom container; the design overflow is open. Design overflow is now the expressive vertical menu. Left: the account menu already uses the expressive item shapes in a custom container.
+- [x] ui/design/DetailPieces.kt:232 - baseline `DropdownMenu` (also ui/main/AccountMenu.kt:90, custom content inside), not the expressive vertical menu - R90 Fixed: both use the material3 1.5.0 expressive menu (`MenuPopup` in ui/components: popup, groups, items); account menu rows are now Material's own items.
 - [x] ui/orders/OrdersList.kt:116 - no hoisted list state or `SaveableStateProvider`, so switching tabs loses the Orders scroll position (MainScreen.kt:879) - R77 Fixed: SaveableStateProvider per tab and a hoisted list state.
 - [x] ui/ - no connectivity check anywhere, so online-only actions (team invite at ui/profile/AccessManagementViewModel.kt:124, shop invite in ui/buyers/BuyersScreen.kt) never say the phone is offline (device) - R113 Fixed: both invites say the phone is offline (util/Network.kt).
 
@@ -333,7 +333,7 @@ Check on a phone: every pushed screen under the status bar, navigation bar, keyb
 
 ## Required features not built yet
 - [ ] ui/design/DesignDetailViewModel.kt:252 - delete is immediate and permanent: no bin, Undo, Restore or 30-day purge - R125-R131 Not built: a feature, outside a visual and wording pass.
-- [ ] ui/design/AddDesignScreen.kt:247 - a new design saves with no name or photo duplicate check - R132-R135 Not built: a feature, outside a visual and wording pass.
+- [ ] ui/design/AddDesignScreen.kt:247 - a new design saves with no name or photo duplicate check - R132-R135 Partly: the name check, its sheet and on-device photo matching are built (ui/design/DuplicateSheet.kt, scan/DuplicateScores.kt); photos only list designs until thresholds are measured. Left: measuring them, and the bin with its "Restore".
 - [ ] ui/main/CatalogueList.kt:376 - only an "Archived" chip: no "In stock"/"Out of stock" views, no connected button group - R136-R140 Not built: a feature (stock views), outside a visual and wording pass.
 
 ## App-wide (not listed line by line)
@@ -354,6 +354,7 @@ Check on a phone: every pushed screen under the status bar, navigation bar, keyb
 - [ ] Light, dark, AMOLED - R24 - not done: no device or emulator was used.
 - [ ] Font scale 1.3 and 2.0, landscape - R64 - not done: no device or emulator was used.
 - [ ] Predictive back, insets, 600dp width, 3-button navigation - R68, R71, R72, R73 - not done: no device or emulator was used.
+- R72, R82, R83 (2026-12-24, API 36 emulator, light theme, resized window only): 800x1280dp, 1280x800dp, 841x701dp (unfolded) and 914x411dp (phone landscape) seen; no real fold hinge, split screen, mouse, keyboard or stylus.
 
 ## Decided by the owner (defaults accepted)
 Names: "Inventory", "Workshop", "Out of stock", "backup passphrase", "Team access"; sentence-case titles. Screen margin 16dp. The Hindi voice prompts stay. Removing a size with stock or price typed keeps its confirm.

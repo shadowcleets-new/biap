@@ -16,10 +16,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,8 +32,12 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.scene.SceneDecoratorStrategy
+import androidx.navigation3.scene.SceneDecoratorStrategyScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
+import com.sc.biap.ui.FirstContent
 import com.sc.biap.ui.PerformanceProfile
 import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.design.AddDesignScreen
@@ -38,7 +46,9 @@ import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.hub.KarigarActivitiesScreen
 import com.sc.biap.ui.hub.WorkManagementScreen
 import com.sc.biap.ui.main.MainScreen
-import com.sc.biap.ui.main.SplashScreen
+import com.sc.biap.ui.main.MainTabState
+import com.sc.biap.ui.main.WithNavigationRail
+import com.sc.biap.ui.main.rememberMainTabState
 import com.sc.biap.ui.orders.NewOrderScreen
 import com.sc.biap.ui.profile.AccessManagementScreen
 import com.sc.biap.ui.profile.MoveCompanyScreen
@@ -49,11 +59,13 @@ import com.sc.biap.ui.settings.SettingsScreen
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun MainNavigation() {
-    val backStack = rememberNavBackStack(Splash)
+    val backStack = rememberNavBackStack(Main)
     val profile = rememberPerformanceProfile()
     // On a tablet or an unfolded foldable the catalogue (list) and the open design (detail) sit
     // side by side; on a phone this resolves to one screen at a time, exactly as before.
-    val listDetail = rememberListDetailSceneStrategy<NavKey>()
+    val listDetail = rememberListDetailSceneStrategy<NavKey>(directive = paneDirective())
+    val tabs = rememberMainTabState()
+    val rail = remember(tabs) { NavigationRailDecorator(tabs) }
 
     // A widget, shortcut or quick action link arriving while another screen is open. Screens
     // that open on top are pushed here; the rest belong to the catalogue, so plain screens
@@ -63,7 +75,7 @@ fun MainNavigation() {
     val locked by com.sc.biap.security.AppLock.isLocked.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(link, locked, backStack.lastOrNull()) {
         val uri = link ?: return@LaunchedEffect
-        if (locked || Main !in backStack) return@LaunchedEffect
+        if (locked) return@LaunchedEffect
         val top = backStack.last()
         val pushed: NavKey? = when (uri.lastPathSegment) {
             "add" -> AddDesign
@@ -83,6 +95,16 @@ fun MainNavigation() {
         }
     }
 
+    // The same key twice would share one screen's state, so an earlier copy moves up instead.
+    fun openOnce(key: DesignDetail) {
+        backStack.remove(key)
+        backStack.add(key)
+    }
+
+    // MainScreen ends the splash once the catalogue is read. Restored onto another screen,
+    // that screen is the first content.
+    if (backStack.lastOrNull() != Main) FirstContent.Ready()
+
     val motion = MaterialTheme.motionScheme
     val slide = motion.defaultSpatialSpec<IntOffset>()
     val swipe = motion.defaultEffectsSpec<IntOffset>()
@@ -93,6 +115,7 @@ fun MainNavigation() {
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
         sceneStrategies = listOf(listDetail),
+        sceneDecoratorStrategies = listOf(rail),
         // Scope ViewModels to the NAV ENTRY, not the Activity.
         //
         // NavDisplay's default is listOf(rememberSaveableStateHolderNavEntryDecorator()) only -
@@ -160,30 +183,27 @@ fun MainNavigation() {
         },
         entryProvider =
             entryProvider {
-                entry<Splash> {
-                    SplashScreen(
-                        onSplashComplete = {
-                            backStack.removeLastOrNull()
-                            backStack.add(Main)
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
                 entry<Main>(
                     metadata = ListDetailSceneStrategy.listPane(
                         detailPlaceholder = { DetailPlaceholder() }
-                    )
+                    ) + (HAS_RAIL to true)
                 ) {
                     MainScreen(
                         onItemClick = { navKey -> backStack.add(navKey) },
                         // MainScreen manages its own insets so the list can scroll behind the floating
                         // bottom navigation bar while the header and horizontal cutouts stay safe.
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        tabs = tabs
                     )
                 }
                 entry<AddDesign> {
                     AddDesignScreen(
-                        onBack = { backStack.removeLastOrNull() }
+                        onBack = { backStack.removeLastOrNull() },
+                        onOpenDesign = { openOnce(DesignDetail(it)) },
+                        onReused = { id, notice ->
+                            backStack.removeLastOrNull()
+                            openOnce(DesignDetail(id, notice = notice))
+                        }
                     )
                 }
                 entry<NewOrder> { key ->
@@ -202,7 +222,9 @@ fun MainNavigation() {
                     SettingsScreen(
                         onBack = { backStack.removeLastOrNull() },
                         onArchived = { backStack.add(ArchivedDesigns) },
-                        onSizes = { backStack.add(HubSettings) }
+                        onSizes = { backStack.add(HubSettings) },
+                        onDuplicates = { backStack.add(PossibleDuplicates) },
+                        onScannerCheck = { backStack.add(ScannerCheck) }
                     )
                 }
                 entry<FindByPhoto> {
@@ -216,6 +238,15 @@ fun MainNavigation() {
                         onBack = { backStack.removeLastOrNull() },
                         onOpenDesign = { backStack.add(DesignDetail(it)) }
                     )
+                }
+                entry<PossibleDuplicates> {
+                    com.sc.biap.ui.settings.DuplicatesScreen(
+                        onBack = { backStack.removeLastOrNull() },
+                        onOpenDesign = { openOnce(DesignDetail(it)) }
+                    )
+                }
+                entry<ScannerCheck> {
+                    com.sc.biap.ui.settings.ScannerCheckScreen(onBack = { backStack.removeLastOrNull() })
                 }
                 entry<BusinessHub> {
                     WorkshopOnly(onLeave = { backStack.removeLastOrNull() }) {
@@ -270,11 +301,52 @@ fun MainNavigation() {
                         startEditing = key.startEditing,
                         openSize = key.openSize,
                         onBack = { backStack.removeLastOrNull() },
-                        onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) }
+                        onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) },
+                        onViewDesign = { openOnce(DesignDetail(it)) },
+                        notice = key.notice
                     )
                 }
             }
     )
+}
+
+/**
+ * The library's own directive, minus moving focus into a pane when the panes change: unfolding
+ * or turning the phone put the cursor in the search field and raised the keyboard.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun paneDirective(): PaneScaffoldDirective {
+    val default = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    return PaneScaffoldDirective(
+        maxHorizontalPartitions = default.maxHorizontalPartitions,
+        horizontalPartitionSpacerSize = default.horizontalPartitionSpacerSize,
+        maxVerticalPartitions = default.maxVerticalPartitions,
+        verticalPartitionSpacerSize = default.verticalPartitionSpacerSize,
+        defaultPanePreferredWidth = default.defaultPanePreferredWidth,
+        defaultPanePreferredHeight = default.defaultPanePreferredHeight,
+        excludedBounds = default.excludedBounds,
+        shouldAutoFocusCurrentDestination = false
+    )
+}
+
+private const val HAS_RAIL = "com.sc.biap.navigationRail"
+
+/**
+ * Puts the navigation rail beside the whole scene that holds the main screen, so it is outside
+ * the list-detail panes and moves with them. Screens that open on top have none, like the bar.
+ */
+private class NavigationRailDecorator(private val tabs: MainTabState) : SceneDecoratorStrategy<NavKey> {
+    override fun SceneDecoratorStrategyScope<NavKey>.decorateScene(scene: Scene<NavKey>): Scene<NavKey> = if (scene.entries.any { HAS_RAIL in it.metadata }) RailScene(scene, tabs) else scene
+}
+
+/** A data class, so NavDisplay sees the same scene again after recomposing. */
+private data class RailScene(private val scene: Scene<NavKey>, private val tabs: MainTabState) : Scene<NavKey> {
+    override val key get() = scene.key
+    override val entries get() = scene.entries
+    override val previousEntries get() = scene.previousEntries
+    override val metadata get() = scene.metadata
+    override val content: @Composable () -> Unit = { WithNavigationRail(tabs) { scene.content() } }
 }
 
 /** A shop has no workshop: a route to one, however it was reached, closes at once. */

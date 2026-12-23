@@ -43,6 +43,7 @@ import com.sc.biap.data.company.MemberState
 import com.sc.biap.data.company.Membership
 import com.sc.biap.data.company.STATUS_REMOVED
 import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.FirstContent
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.LeaveShopDialog
 import kotlinx.coroutines.Job
@@ -53,6 +54,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun CompanyGate(content: @Composable () -> Unit) {
     val state by Membership.state.collectAsStateWithLifecycle()
+    // An active member's first content is the catalogue, which says so itself.
+    val current = state
+    if (current != MemberState.Unknown && !(current is MemberState.Member && current.isActive)) FirstContent.Ready()
     when (val s = state) {
         is MemberState.Member -> if (s.isActive) {
             val isShop by com.sc.biap.data.company.CompanyRoot.isShop.collectAsStateWithLifecycle()

@@ -65,6 +65,7 @@ object Matching {
     /** Two windows sharing more than this much area are the same garment. */
     private const val SAME_GARMENT = 0.25f
     private val SCALES = floatArrayOf(0.8f, 0.6f, 0.45f)
+    private const val CENTRE = 0.7f
 
     /** The whole frame, then square windows at each scale, half-overlapping. */
     fun windows(width: Int, height: Int): List<Box> = buildList {
@@ -84,6 +85,13 @@ object Matching {
                 y += step
             }
         }
+    }
+
+    /** The middle of the frame, where a garment photographed with some room around it sits. */
+    fun centre(width: Int, height: Int): Box {
+        val w = (width * CENTRE).toInt()
+        val h = (height * CENTRE).toInt()
+        return Box((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
     }
 
     /** Every design that has a print, best score first. Vectors are L2-normalised, so a dot product is the cosine. */

@@ -18,10 +18,9 @@
  * 5. PHOTO
  * 6. BASIC DETAILS
  * 7. SIZES, STOCK & PRICING
- * 8. KARIGARS
- * 9. ATTRIBUTES & CUSTOM FIELDS
- * 10. DIALOGS
- * 11. HELPER UTILITIES
+ * 8. ATTRIBUTES & CUSTOM FIELDS
+ * 9. DIALOGS
+ * 10. HELPER UTILITIES
  */
 package com.sc.biap.ui.design
 
@@ -55,6 +54,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -72,8 +72,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -85,7 +85,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -119,6 +118,8 @@ import com.sc.biap.data.GarmentPiece
 import com.sc.biap.data.GarmentPieces
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.suggestValues
+import com.sc.biap.scan.DuplicateMemory
+import com.sc.biap.scan.ScanEngine
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.horizontalFadingEdges
@@ -128,8 +129,13 @@ import com.sc.biap.ui.auth.AuthField
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.ChoiceList
 import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.DropLeadingZeros
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.InputFilters
+import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.SmallAction
+import com.sc.biap.ui.components.contentWidth
+import com.sc.biap.ui.components.dropLeadingZerosOnLeave
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.ui.components.showUndo
@@ -140,18 +146,18 @@ import kotlinx.coroutines.launch
 
 // #region 2. Local Constants & Geometry
 
-private val RemoveIconSize = 18.dp
 private val ChipIconSize = 16.dp
 
 /** Input ceilings, kept together so the limits are reviewable at a glance. */
 private const val MAX_NAME_LENGTH = 80
 private const val MAX_CATEGORY_LENGTH = 80
 private const val MAX_SIZE_LABEL_LENGTH = 10
-private const val MAX_KARIGAR_NAME_LENGTH = 50
 private const val MAX_FIELD_NAME_LENGTH = 50
 private const val MAX_FIELD_VALUE_LENGTH = 200
 private const val MAX_STOCK_DIGITS = 6
 private const val MAX_FIELD_LINES = 4
+
+private val SaveSpinnerSize = 24.dp
 
 /** A three-piece outfit is described garment by garment; "General" holds the rest. */
 private val ScopeLabels = listOf("Top", "Bottom", "Dupatta", "General")
@@ -180,17 +186,26 @@ private val DefaultAttributeFields = setOf(
 @Composable
 private fun defaultAddDesignViewModel(): AddDesignViewModel {
     val context = LocalContext.current.applicationContext
-    return viewModel { AddDesignViewModel(DefaultDataRepository.getInstance(context)) }
+    return viewModel {
+        val memory = DuplicateMemory(context)
+        AddDesignViewModel(DefaultDataRepository.getInstance(context), ScanEngine.get(context)) { memory.thresholds }
+    }
 }
 
 @Composable
 fun AddDesignScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens a design this one looks like, leaving the form underneath. */
+    onOpenDesign: (String) -> Unit = {},
+    /** The typed details went to an existing design: show it, with what changed. */
+    onReused: (designId: String, notice: String) -> Unit = { _, _ -> },
     viewModel: AddDesignViewModel = defaultAddDesignViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val vocabulary by viewModel.vocabulary.collectAsStateWithLifecycle()
+    val hubKarigars by viewModel.hubKarigars.collectAsStateWithLifecycle()
+    val workshop = com.sc.biap.ui.seesWorkshop()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -200,6 +215,7 @@ fun AddDesignScreen(
     }
 
     var showSourceSelector by remember { mutableStateOf(false) }
+    var showKarigarPicker by rememberSaveable { mutableStateOf(false) }
     var showUnsavedChangesDialog by remember { mutableStateOf(false) }
 
     // Survives process death: the camera can evict us while it is in the foreground,
@@ -256,11 +272,19 @@ fun AddDesignScreen(
         }
     }
 
+    LaunchedEffect(state.reused) {
+        state.reused?.let {
+            viewModel.onReuseNavigationHandled()
+            onReused(it.designId, it.notice)
+        }
+    }
+
     Scaffold(
         topBar = {
             AddDesignTopBar(
                 canSave = state.name.isNotBlank(),
-                sectionCount = if (com.sc.biap.ui.isShop()) 4 else 5,
+                saving = state.saving,
+                sectionCount = if (workshop) 5 else 4,
                 sectionsFilled = listOf(
                     state.photoPaths.isNotEmpty(),
                     state.name.isNotBlank(),
@@ -281,6 +305,7 @@ fun AddDesignScreen(
                 .padding(paddingValues)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .contentWidth(FormMaxWidth)
                 .padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
@@ -311,6 +336,7 @@ fun AddDesignScreen(
                         }
                     )
                 }
+                if (state.photoPaths.isNotEmpty()) SimilarList(state.similar, state.notCompared, viewModel::lookAt)
             }
 
             FormSection(
@@ -324,7 +350,8 @@ fun AddDesignScreen(
             ) {
                 BasicDetailsCard(
                     name = viewModel.nameField,
-                    category = viewModel.categoryField
+                    category = viewModel.categoryField,
+                    onNameLeft = viewModel::checkDuplicates
                 )
             }
 
@@ -342,26 +369,22 @@ fun AddDesignScreen(
                 )
             }
 
-            if (com.sc.biap.ui.seesWorkshop()) {
+            if (workshop) {
                 FormSection(
                     number = 4,
                     title = "Karigars",
                     status = if (state.karigars.isEmpty()) "None" else "${state.karigars.size} assigned",
                     done = state.karigars.isNotEmpty()
                 ) {
-                    KarigarAssignmentCard(
-                        karigars = state.karigars,
-                        onAddKarigar = viewModel::addKarigar,
-                        onRemoveKarigar = { name ->
-                            viewModel.removeKarigar(name)
-                            offerUndo("$name removed") { viewModel.addKarigar(name) }
-                        }
-                    )
+                    KarigarNames(state.karigars, hubKarigars)
+                    FilledTonalButton(onClick = { showKarigarPicker = true }, shapes = ButtonDefaults.shapes()) {
+                        Text("Choose karigars")
+                    }
                 }
             }
 
             FormSection(
-                number = if (com.sc.biap.ui.isShop()) 4 else 5,
+                number = if (workshop) 5 else 4,
                 title = "Attributes",
                 status = if (attributesFilled == 0) "Optional" else "$attributesFilled filled",
                 done = attributesFilled > 0
@@ -382,6 +405,47 @@ fun AddDesignScreen(
                 )
             }
         }
+    }
+
+    if (showKarigarPicker) {
+        KarigarPickerSheet(
+            assigned = state.karigars,
+            hubKarigars = hubKarigars,
+            onAddToHub = viewModel::addKarigarToHub,
+            onDone = viewModel::setKarigars,
+            onDismiss = { showKarigarPicker = false }
+        )
+    }
+
+    state.duplicates?.let { prompt ->
+        DuplicateSheet(
+            matches = prompt.matches,
+            draft = remember(state) { viewModel.draft() },
+            createLabel = if (prompt.fromSave) "Create new anyway" else "Keep typing",
+            busy = state.reusing,
+            picked = prompt.picked,
+            onDismiss = viewModel::dismissDuplicates,
+            onReuse = viewModel::reuse,
+            onCreate = viewModel::createAnyway,
+            onOpen = { id ->
+                viewModel.dismissDuplicates()
+                onOpenDesign(id)
+            }
+        )
+    }
+    state.reuseError?.let { SaveFailedDialog(it, viewModel::clearReuseError) }
+    if (state.uncompared) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissUncompared,
+            title = { Text("Save without comparing photos?") },
+            text = { Text("The photo check is still running. Wait a little, then save again to compare") },
+            confirmButton = {
+                TextButton(onClick = viewModel::saveUncompared, shapes = ButtonDefaults.shapes()) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissUncompared, shapes = ButtonDefaults.shapes()) { Text("Wait") }
+            }
+        )
     }
 
     if (showUnsavedChangesDialog) {
@@ -428,6 +492,7 @@ fun AddDesignScreen(
 @Composable
 private fun AddDesignTopBar(
     canSave: Boolean,
+    saving: Boolean,
     sectionsFilled: Int,
     sectionCount: Int,
     onBack: () -> Unit,
@@ -438,7 +503,13 @@ private fun AddDesignTopBar(
             title = { Text("New design") },
             navigationIcon = { AuthBackButton(onBack) },
             actions = {
-                Button(onClick = onSave, enabled = canSave, shapes = ButtonDefaults.shapes()) { Text("Save") }
+                Button(onClick = onSave, enabled = canSave && !saving, shapes = ButtonDefaults.shapes()) {
+                    if (saving) {
+                        LoadingIndicator(Modifier.size(SaveSpinnerSize).semantics { contentDescription = "Comparing photos" })
+                    } else {
+                        Text("Save")
+                    }
+                }
             }
         )
         // The rail and the Save button say the same thing two ways: how much is filled in,
@@ -474,11 +545,17 @@ private fun AddDesignTopBar(
 internal fun BasicDetailsCard(
     name: TextFieldState,
     category: TextFieldState,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    onNameLeft: () -> Unit = {}
 ) {
+    var nameHadFocus by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
         AuthField(
             state = name,
+            modifier = Modifier.onFocusChanged {
+                if (nameHadFocus && !it.hasFocus) onNameLeft()
+                nameHadFocus = it.hasFocus
+            },
             label = "Design name / code",
             required = true,
             inputTransformation = InputTransformation.maxLengthReject(MAX_NAME_LENGTH),
@@ -638,7 +715,7 @@ internal fun SizeStockPriceRow(
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh
 ) {
     // One field per size, kept across edits so typing never resets the cursor.
-    val stockField = remember(inventory.size) { TextFieldState(inventory.stock.toString()) }
+    val stockField = remember(inventory.size) { TextFieldState(stockFieldText(inventory.stock)) }
     val priceField = remember(inventory.size) { TextFieldState(priceFieldText(inventory.price)) }
     // What this row last wrote. An incoming value equal to it is our own edit coming back a
     // frame late, and must not overwrite newer typing.
@@ -650,7 +727,7 @@ internal fun SizeStockPriceRow(
         if (inventory.stock.toLong() != pushed[0] &&
             (stockField.text.toString().toIntOrNull() ?: 0) != inventory.stock
         ) {
-            stockField.setTextAndPlaceCursorAtEnd(inventory.stock.toString())
+            stockField.setTextAndPlaceCursorAtEnd(stockFieldText(inventory.stock))
         }
     }
     LaunchedEffect(inventory.price) {
@@ -690,8 +767,8 @@ internal fun SizeStockPriceRow(
             AuthField(
                 state = stockField,
                 label = "Stock",
-                modifier = Modifier.weight(1f),
-                inputTransformation = filterInput { InputFilters.digitsUpTo(it, MAX_STOCK_DIGITS) },
+                modifier = Modifier.weight(1f).dropLeadingZerosOnLeave(stockField),
+                inputTransformation = DropLeadingZeros.then(filterInput { InputFilters.digitsUpTo(it, MAX_STOCK_DIGITS) }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 container = container
             )
@@ -710,8 +787,8 @@ internal fun SizeStockPriceRow(
                 state = priceField,
                 label = "Price",
                 prefix = "₹",
-                modifier = Modifier.weight(1f),
-                inputTransformation = filterInput(InputFilters::price),
+                modifier = Modifier.weight(1f).dropLeadingZerosOnLeave(priceField),
+                inputTransformation = DropLeadingZeros.then(filterInput(InputFilters::price)),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 container = container
             )
@@ -719,83 +796,14 @@ internal fun SizeStockPriceRow(
     }
 }
 
+/** Stock as its field shows it: blank when there is none, so typing 3 never makes "03". */
+private fun stockFieldText(stock: Int): String = if (stock == 0) "" else stock.toString()
+
 /** A stored price as its field shows it: blank when unpriced, never "1150.0". */
 private fun priceFieldText(paise: Long): String = if (paise == 0L) "" else FileUtils.formatPrice(paise)
 // #endregion
 
-// #region 8. Karigars
-
-@Composable
-private fun KarigarAssignmentCard(
-    karigars: List<String>,
-    onAddKarigar: (String) -> Unit,
-    onRemoveKarigar: (String) -> Unit
-) {
-    val newKarigarName = rememberTextFieldState()
-
-    val commit = {
-        val entered = newKarigarName.text.toString()
-        if (entered.isNotBlank()) {
-            onAddKarigar(entered.trim())
-            newKarigarName.clearText()
-        }
-    }
-
-    SectionCard {
-        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-            AuthField(
-                state = newKarigarName,
-                label = "Karigar name",
-                inputTransformation = InputTransformation.maxLengthReject(MAX_KARIGAR_NAME_LENGTH),
-                supportingText = "For example, Master Salim",
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                onKeyboardAction = { commit() },
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                trailingIcon = {
-                    IconButton(onClick = commit) {
-                        Icon(Icons.Default.Add, contentDescription = "Add karigar")
-                    }
-                }
-            )
-
-            if (karigars.isEmpty()) {
-                Text(
-                    "No karigars assigned yet",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = AtelierSpacing.Micro)
-                )
-            } else {
-                val scrollState = rememberScrollState()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalFadingEdges(scrollState)
-                        .horizontalScroll(scrollState)
-                        .padding(vertical = AtelierSpacing.Micro),
-                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    karigars.forEach { karigar ->
-                        InputChip(
-                            selected = false,
-                            // One target and one focus stop: tapping the name removes it, with Undo.
-                            onClick = { onRemoveKarigar(karigar) },
-                            label = { Text(karigar, style = MaterialTheme.typography.labelLarge) },
-                            trailingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(RemoveIconSize)) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .semantics { contentDescription = "Remove $karigar" }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-// #endregion
-
-// #region 9. Attributes & Custom Fields
+// #region 8. Attributes & Custom Fields
 
 /** Attributes by garment plus the composer for a new one, the same on new and edit. */
 @Composable
@@ -1056,7 +1064,7 @@ private fun CustomFieldComposer(
 }
 // #endregion
 
-// #region 10. Dialogs
+// #region 9. Dialogs
 
 @Composable
 internal fun DiscardChangesDialog(
@@ -1164,7 +1172,7 @@ internal fun CustomSizeDialog(
 }
 // #endregion
 
-// #region 11. Helper Utilities
+// #region 10. Helper Utilities
 
 /** [this] with [key] put back where it was, so Undo does not move a field to the end. */
 internal fun Map<String, String>.withFieldAt(key: String, value: String, index: Int): Map<String, String> {

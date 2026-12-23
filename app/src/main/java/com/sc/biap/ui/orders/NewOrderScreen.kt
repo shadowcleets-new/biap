@@ -93,7 +93,9 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.contentWidth
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.design.DiscardChangesDialog
 import com.sc.biap.ui.main.CatalogueSearchField
@@ -221,6 +223,7 @@ fun NewOrderScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
+                .contentWidth(FormMaxWidth)
         ) {
             CatalogueSearchField(
                 state = viewModel.queryField,
@@ -554,6 +557,7 @@ private fun OrderTotalBar(
             .fillMaxWidth()
             .background(scheme.surfaceContainer)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .contentWidth(FormMaxWidth)
             .padding(AtelierSpacing.Base),
         verticalAlignment = Alignment.CenterVertically
     ) {

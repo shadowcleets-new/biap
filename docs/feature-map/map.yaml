@@ -289,6 +289,30 @@ nodes:
     kind: job
     name: 'ThreeWay - take theirs / send ours / merge; COUNTERS stock.* and remaining add up'
     code: ["app/src/main/java/com/sc/biap/data/company/ThreeWay.kt::object ThreeWay", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::val COUNTERS"]
+  sync.duplicateNames:
+    kind: job
+    name: 'DuplicateCheck - typed name against every design, archived included; strong or weak match; only reports shown by ui.duplicateSheet'
+    code: ["app/src/main/java/com/sc/biap/data/DuplicateCheck.kt::object DuplicateCheck"]
+    links: {reads: [val.design.name, val.archived]}
+  sync.duplicatePhotos:
+    kind: job
+    name: 'Photo duplicate check - new photos against saved fingerprints, on the phone, no downloads; lists only until thresholds are set; says how many designs could not be compared'
+    code: ["app/src/main/java/com/sc/biap/scan/DuplicateScores.kt::object DuplicateScores", "app/src/main/java/com/sc/biap/scan/ScanEngine.kt::override suspend fun similar"]
+    links: {reads: [val.design.photos, store.scanPrints, store.duplicateMemory], writes: [store.scanPrints]}
+  store.duplicateMemory:
+    kind: store
+    name: 'Duplicate check thresholds, re-shot scores and pairs kept apart, on this phone only'
+    code: ["app/src/main/java/com/sc/biap/scan/DuplicateMemory.kt::class DuplicateMemory"]
+  screen.duplicates:
+    kind: screen
+    name: 'Settings > Possible duplicates - saved designs with a matching name or photo; open, or Not a duplicate'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/DuplicatesScreen.kt::fun DuplicatesScreen"]
+    links: {reads: [val.design.name, val.design.photos, val.archived, store.scanPrints, store.duplicateMemory], writes: [store.duplicateMemory, store.scanPrints], opens: [screen.designDetail]}
+  screen.scannerCheck:
+    kind: screen
+    name: 'Settings > Scanner check - measures scores on the phone and sets the photo thresholds'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/ScannerCheckScreen.kt::fun ScannerCheckScreen"]
+    links: {reads: [val.design.photos, store.scanPrints], writes: [store.duplicateMemory, store.scanPrints]}
   sync.base:
     kind: store
     name: 'files/company/<uid>.base.json - last agreed version of every record'
@@ -422,6 +446,23 @@ nodes:
     name: 'Weekly stock check (Mondays 10 am)'
     code: ["app/src/main/java/com/sc/biap/reminders/WeeklyReminder.kt::object WeeklyReminder"]
     links: {feeds: [out.weeklyNotification]}
+  rule.launchSplash:
+    kind: rule
+    name: 'Launch: the system splash with the BIAP mark stays until the first real screen is ready, 5 seconds at most'
+    code:
+      - "app/src/main/java/com/sc/biap/ui/FirstContent.kt::object FirstContent"
+      - "app/src/main/java/com/sc/biap/MainActivity.kt::setKeepOnScreenCondition"
+      - "app/src/main/res/values/themes.xml::Theme.Biap.Splash"
+    links: {reads: [setting.appLock]}
+  rule.wideWindows:
+    kind: rule
+    name: 'Wide windows: navigation rail beside the main screen at 840dp and up (bar below that), list-detail panes, content capped at 840dp for lists and 640dp for forms'
+    code:
+      - "app/src/main/java/com/sc/biap/ui/main/MainTabs.kt::fun WithNavigationRail"
+      - "app/src/main/java/com/sc/biap/Navigation.kt::private class NavigationRailDecorator"
+      - "app/src/main/java/com/sc/biap/Navigation.kt::private fun paneDirective"
+      - "app/src/main/java/com/sc/biap/ui/components/Adaptive.kt::fun Modifier.contentWidth"
+    links: {reads: [perm.seesWorkshop, perm.shopHasNoWorkshop]}
   setting.appLock:
     kind: setting
     name: 'Require unlock (fingerprint) - app lock'
@@ -486,12 +527,27 @@ nodes:
     links: {sits_on: [screen.catalogue], reads: [val.stock, setting.lowAt]}
   screen.addDesign:
     kind: screen
-    name: 'New design - photos, name, category, sizes/stock/price, karigars, attributes'
+    name: 'New design - photos, name, category, sizes/stock/price, karigars, attributes; Save waits up to 2 s for the photo check, then asks before saving without it'
     code: ["app/src/main/java/com/sc/biap/ui/design/AddDesignScreen.kt::fun AddDesignScreen"]
     links:
       writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.history]
       reads: [setting.houseSizes]
       gated_by: [perm.shopHasNoWorkshop, perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]
+  ui.karigarPicker:
+    kind: control
+    name: 'Assign karigars - pick from the Workshop list or add a name (which joins the list); New design and Edit design; work written on the design adds its karigars'
+    code: ["app/src/main/java/com/sc/biap/ui/design/KarigarPicker.kt::fun KarigarPickerSheet"]
+    links: {sits_on: [screen.addDesign, screen.designDetail], writes: [val.design.karigars, val.karigar], reads: [val.karigar, val.customFields], gated_by: [perm.seesWorkshop]}
+  ui.duplicateSheet:
+    kind: screen
+    name: 'Looks like one you have - up to 3 same-name or close-photo designs, and the similar list under the photos; New design: update it, use the new photo on it, create anyway, open; Edit design (photo added): open or keep here'
+    code: ["app/src/main/java/com/sc/biap/ui/design/DuplicateSheet.kt::fun DuplicateSheet"]
+    links: {sits_on: [screen.addDesign, screen.designDetail], reads: [val.design.name, val.design.photos, val.stock, val.price, val.archived], opens: [screen.designDetail], gated_by: [perm.editsCatalogue, perm.seesPrices]}
+  ctl.reuseDesign:
+    kind: control
+    name: 'Update this design / Use new photo - adds typed stock, fills blanks, appends or replaces photos, restores archived; one transaction with history'
+    code: ["app/src/main/java/com/sc/biap/data/DesignReuse.kt::object DesignReuse", "app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun changeDesign"]
+    links: {sits_on: [ui.duplicateSheet], writes: [val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.archived, val.history], gated_by: [perm.editsCatalogue]}
   screen.designDetail:
     kind: screen
     name: 'Design page - matrix, edit (Accountant: prices only), archive, duplicate, delete, share, QR, history, insights'

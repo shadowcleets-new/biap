@@ -49,6 +49,7 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,6 +135,7 @@ fun MoveCompanyScreen(
         )
     }
     ScreenScaffold(
+        maxContentWidth = FormMaxWidth,
         title = "Company move",
         onBack = onBack,
         modifier = modifier
