@@ -22,8 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.util.ShareOptions
 
 /**
@@ -53,8 +53,8 @@ fun rememberShareOptionsState(): ShareOptionsState {
 
 @Composable
 fun ShareOptionSwitches(state: ShareOptionsState) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OptionRow("Prices", "The price range for the sizes in stock.", state.prices) { state.prices = it }
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        OptionRow("Prices", "The price range for the sizes in stock", state.prices) { state.prices = it }
         OptionRow("Stock counts", "How many of each size. Off shows only which sizes are available.", state.stockCounts) { state.stockCounts = it }
     }
 }
@@ -86,7 +86,7 @@ private fun OptionRow(label: String, help: String, checked: Boolean, onChange: (
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

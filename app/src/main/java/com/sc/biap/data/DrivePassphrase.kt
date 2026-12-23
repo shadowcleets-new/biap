@@ -42,7 +42,7 @@ internal class DrivePassphrase(
         new: CharArray
     ): String? = withContext(Dispatchers.IO) {
         if (new.size < SyncPassphrase.MIN_LENGTH) {
-            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
+            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters"
         }
         val token = authManager.getAccessToken()
             ?: return@withContext "Could not reach Google Drive. Check your connection."
@@ -51,17 +51,17 @@ internal class DrivePassphrase(
             ?: return@withContext "No backup found on Drive yet. Sync once first."
 
         val envelope = drive.downloadFile(token, keyFileId)?.trim()
-            ?: return@withContext "Could not read the backup key from Drive."
+            ?: return@withContext "Could not read the backup key from Drive"
 
         val syncKey = SyncPassphrase.unwrap(envelope, current)
         if (syncKey == null || !EncryptionUtils.isValidKey(syncKey)) {
-            return@withContext "That is not your current passphrase."
+            return@withContext "That is not your current passphrase"
         }
 
         val rewrapped = SyncPassphrase.wrap(syncKey, new)
         // Existing id passed deliberately: this REPLACES the envelope rather than adding one.
         if (drive.uploadFile(token, rewrapped, keyFileId, DefaultDataRepository.KEY_FILE_WRAPPED) == null) {
-            return@withContext "Could not save the new passphrase to Drive."
+            return@withContext "Could not save the new passphrase to Drive"
         }
 
         PassphraseStore.save(context, new)
@@ -90,10 +90,10 @@ internal class DrivePassphrase(
      */
     suspend fun reset(new: CharArray): String? = withContext(Dispatchers.IO) {
         if (new.size < SyncPassphrase.MIN_LENGTH) {
-            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters."
+            return@withContext "Use at least ${SyncPassphrase.MIN_LENGTH} characters"
         }
         if (catalogue().designs.isEmpty()) {
-            return@withContext "There are no designs on this phone to back up."
+            return@withContext "There are no designs on this phone to back up"
         }
         val token = authManager.getAccessToken()
             ?: return@withContext "Could not reach Google Drive. Check your connection."
@@ -109,7 +109,7 @@ internal class DrivePassphrase(
                 DefaultDataRepository.KEY_FILE_WRAPPED
             ) == null
         ) {
-            return@withContext "Could not save the new key to Drive."
+            return@withContext "Could not save the new key to Drive"
         }
 
         // Re-encrypt this device's catalogue under the new key and overwrite the data file
@@ -117,11 +117,11 @@ internal class DrivePassphrase(
         val payload = json.encodeToString(catalogue())
         val encrypted = runCatching { EncryptionUtils.encryptWithKey(payload, freshKey) }
             .getOrNull()
-            ?: return@withContext "Could not encrypt the catalogue."
+            ?: return@withContext "Could not encrypt the catalogue"
 
         val dataFileId = drive.searchFile(token)
         if (drive.uploadFile(token, encrypted, dataFileId, "bi_data.json.enc") == null) {
-            return@withContext "Could not upload the new backup."
+            return@withContext "Could not upload the new backup"
         }
 
         // Any plaintext key left by an ancient build would now unlock nothing, but leaving

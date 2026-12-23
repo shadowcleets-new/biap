@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,10 +42,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withResumed
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.titleMediumStrong
 
 private val LockIconSize = 48.dp
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BiometricGate(content: @Composable () -> Unit) {
     val isLocked by AppLock.isLocked.collectAsStateWithLifecycle()
@@ -157,16 +158,16 @@ private fun LockCover() {
                 modifier = Modifier.size(LockIconSize),
                 tint = MaterialTheme.colorScheme.primary
             )
-            Text("BIAP is locked", style = MaterialTheme.typography.titleMediumStrong)
+            Text("BIAP is locked", style = MaterialTheme.typography.titleMediumEmphasized)
             Text(
-                lastError ?: "Unlock with your fingerprint, face or screen lock.",
+                lastError ?: "Unlock with your fingerprint, face or screen lock",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             // A tap here means no prompt is on screen (it would be covering this button), so
             // any stale "already prompting" state is cleared rather than trusted.
-            Button(onClick = {
+            Button(shapes = ButtonDefaults.shapes(), onClick = {
                 prompting = false
                 showPrompt()
             }) { Text("Unlock") }

@@ -22,7 +22,6 @@
 package com.sc.biap.ui.hub
 
 // #region Imports
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -44,33 +43,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -84,11 +87,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -97,10 +103,20 @@ import com.sc.biap.data.Karigar
 import com.sc.biap.data.LIKELY_MERGE_SCORE
 import com.sc.biap.data.mergeCandidateScore
 import com.sc.biap.data.rankMergeTargets
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.components.AtelierSheet
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.itemMotion
+import com.sc.biap.ui.components.showUndo
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 // #endregion
-
-private val ChipRadius = 20.dp
 
 /** How deep the scroll-on-drag zone reaches in from the top and bottom of the board. */
 private val EdgeScrollZone = 96.dp
@@ -108,6 +124,8 @@ private val EdgeScrollZone = 96.dp
 /** The most the board moves in one frame at the very edge - about 540dp a second at 60Hz. */
 private val EdgeScrollMaxStep = 9.dp
 private val DropZoneMinHeight = 72.dp
+private val DropZoneBorder = 2.dp
+private val DragShadow = 8.dp
 
 // #region 1. Screen
 
@@ -117,6 +135,7 @@ fun defaultBusinessHubViewModel(): BusinessHubViewModel {
     return viewModel { BusinessHubViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KarigarActivitiesScreen(
     onBack: () -> Unit,
@@ -157,6 +176,8 @@ fun KarigarActivitiesScreen(
     var removing by remember { mutableStateOf<Karigar?>(null) }
     var removingActivity by remember { mutableStateOf<String?>(null) }
     var merging by remember { mutableStateOf<Karigar?>(null) }
+    var mergingInto by remember { mutableStateOf<Pair<Karigar, Karigar>?>(null) }
+    var opened by remember { mutableStateOf<String?>(null) }
 
     fun zoneAt(point: Offset): String? = dropZones.entries.firstOrNull { it.value.contains(point) }?.key
 
@@ -197,19 +218,13 @@ fun KarigarActivitiesScreen(
         }
     }
 
-    Scaffold(
+    val scope = rememberCoroutineScope()
+
+    ScreenScaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Karigars & Activities") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
+        title = "Karigars & activities",
+        onBack = onBack
     ) { padding ->
         Box(
             modifier = Modifier
@@ -220,76 +235,89 @@ fun KarigarActivitiesScreen(
                     containerSize = it.size
                 }
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 32.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "pool") {
-                    KarigarPool(
-                        karigars = state.karigars,
-                        dragging = dragging,
-                        onDragStart = { karigar, origin ->
-                            dragging = karigar
-                            dragPosition = origin
-                        },
-                        onDrag = { delta ->
-                            dragPosition += delta
-                            hovered = zoneAt(dragPosition)
-                        },
-                        onDragEnd = {
-                            val target = zoneAt(dragPosition)
-                            val picked = dragging
-                            if (target != null && picked != null) viewModel.assign(picked.id, target)
-                            dragging = null
-                            hovered = null
-                        },
-                        onDragCancel = {
-                            dragging = null
-                            hovered = null
-                        },
-                        onRename = { renaming = it },
-                        onRemove = { removing = it },
-                        onMerge = { merging = it },
-                        onAdd = { addKarigarOpen = true }
-                    )
-                }
-
-                item(key = "activities-heading") {
-                    HubSectionHeading(
-                        title = "Activities",
-                        hint = "Hold a name above, then drag it onto the work they do.",
-                        onAdd = { addActivityOpen = true }
-                    )
-                }
-
-                items(state.activities.size, key = { state.activities[it] }) { index ->
-                    val activity = state.activities[index]
-                    ActivityDropZone(
-                        activity = activity,
-                        assigned = state.assignedBy[activity].orEmpty(),
-                        isHovered = hovered == activity,
-                        isDragging = dragging != null,
-                        onBounds = { dropZones[activity] = it },
-                        onUnassign = { karigar -> viewModel.unassign(karigar.id, activity) },
-                        onRemoveActivity = { removingActivity = activity }
-                    )
-                }
-
-                if (state.activities.isEmpty()) {
-                    item(key = "no-activities") {
-                        Text(
-                            "No activities yet. Add one to start assigning work.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp)
+            if (!state.loaded) {
+                LoadingState()
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = AtelierSpacing.Base,
+                        end = AtelierSpacing.Base,
+                        top = AtelierSpacing.Compact,
+                        bottom = AtelierSpacing.Double
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
+                ) {
+                    item(key = "pool") {
+                        KarigarPool(
+                            karigars = state.karigars,
+                            dragging = dragging,
+                            onDragStart = { karigar, origin ->
+                                dragging = karigar
+                                dragPosition = origin
+                            },
+                            onDrag = { delta ->
+                                dragPosition += delta
+                                hovered = zoneAt(dragPosition)
+                            },
+                            onDragEnd = {
+                                val target = zoneAt(dragPosition)
+                                val picked = dragging
+                                if (target != null && picked != null) viewModel.assign(picked.id, target)
+                                dragging = null
+                                hovered = null
+                            },
+                            onDragCancel = {
+                                dragging = null
+                                hovered = null
+                            },
+                            onOpen = { opened = it.id },
+                            onAdd = { addKarigarOpen = true }
                         )
+                    }
+
+                    item(key = "activities-heading") {
+                        HubSectionHeading(
+                            title = "Activities",
+                            hint = "Hold a name above, then drag it onto the work they do",
+                            onAdd = { addActivityOpen = true },
+                            addLabel = "Add activity"
+                        )
+                    }
+
+                    items(state.activities.size, key = { state.activities[it] }) { index ->
+                        val activity = state.activities[index]
+                        Box(itemMotion()) {
+                            ActivityDropZone(
+                                activity = activity,
+                                assigned = state.assignedBy[activity].orEmpty(),
+                                isHovered = hovered == activity,
+                                isDragging = dragging != null,
+                                onBounds = { dropZones[activity] = it },
+                                onUnassign = { karigar ->
+                                    viewModel.unassign(karigar.id, activity)
+                                    scope.launch {
+                                        snackbars.showUndo("${karigar.name} unassigned from $activity") { viewModel.assign(karigar.id, activity) }
+                                    }
+                                },
+                                onRemoveActivity = { removingActivity = activity }
+                            )
+                        }
+                    }
+
+                    if (state.activities.isEmpty()) {
+                        item(key = "no-activities") {
+                            EmptyState(
+                                Icons.Default.Build,
+                                "No activities yet",
+                                "Add an activity to start assigning work",
+                                modifier = Modifier.fillMaxWidth(),
+                                actionLabel = "Add activity",
+                                onAction = { addActivityOpen = true },
+                                scrollable = false
+                            )
+                        }
                     }
                 }
             }
@@ -310,10 +338,10 @@ fun KarigarActivitiesScreen(
             //    error changed depending on whose name you picked up.
             dragging?.let { karigar ->
                 Surface(
-                    shape = RoundedCornerShape(ChipRadius),
+                    shape = CircleShape,
                     color = scheme.primary,
                     contentColor = scheme.onPrimary,
-                    shadowElevation = 8.dp,
+                    shadowElevation = DragShadow,
                     modifier = Modifier
                         .onGloballyPositioned { previewSize = it.size }
                         .offset {
@@ -325,10 +353,10 @@ fun KarigarActivitiesScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 12.dp, end = 15.dp, top = 10.dp, bottom = 10.dp)
+                        modifier = Modifier.padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
                     ) {
-                        KarigarIcon(modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(7.dp))
+                        KarigarIcon(modifier = Modifier.size(AtelierSpacing.Base))
+                        Spacer(Modifier.width(AtelierSpacing.Compact))
                         Text(karigar.name, style = MaterialTheme.typography.labelLarge)
                     }
                 }
@@ -378,112 +406,86 @@ fun KarigarActivitiesScreen(
         )
     }
 
+    state.karigars.firstOrNull { it.id == opened }?.let { karigar ->
+        KarigarSheet(
+            karigar = karigar,
+            activities = state.activities,
+            canMerge = state.karigars.size > 1,
+            onAssign = { activity, on -> if (on) viewModel.assign(karigar.id, activity) else viewModel.unassign(karigar.id, activity) },
+            onRename = {
+                opened = null
+                renaming = karigar
+            },
+            onMerge = {
+                opened = null
+                merging = karigar
+            },
+            onRemove = {
+                opened = null
+                removing = karigar
+            },
+            onDismiss = { opened = null }
+        )
+    }
+
     removing?.let { karigar ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Remove ${karigar.name}?") },
-            // Says what it does NOT touch, because removing someone from the Hub sounds
+        DangerDialog(
+            title = "Remove ${karigar.name}?",
+            // Says what it does NOT touch, because removing someone from the Workshop sounds
             // like it might rewrite the designs they are named on. It does not.
-            text = {
-                Text(
-                    "They come off the Hub and stop being assigned automatically. " +
-                        "Designs they are already named on keep their name."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeKarigar(karigar.id)
-                    removing = null
-                }) {
-                    Text("Remove")
-                }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }
+            body = "They come off the Workshop list and stop being assigned automatically. " +
+                "Designs they are already named on keep their name.",
+            verb = "Remove",
+            onDismiss = { removing = null },
+            onConfirm = {
+                viewModel.removeKarigar(karigar.id)
+                removing = null
+            }
         )
     }
 
     merging?.let { from ->
         // Ranked, not alphabetical. Merging is nearly always a short form onto a full one,
-        // and the answer being eleven names down a scrollable dialog is how it felt the
-        // first time. The likely one now sits at the top, called out.
+        // and the answer being eleven names down a long list is how it felt the
+        // first time. The likely one sits at the top, called out.
         val others = remember(from.id, state.karigars) {
             rankMergeTargets(from.name, state.karigars.filter { it.id != from.id })
         }
-        val likely = others.filter { mergeCandidateScore(from.name, it.name) >= LIKELY_MERGE_SCORE }
-        AlertDialog(
-            onDismissRequest = { merging = null },
-            title = { Text("Merge ${from.name} into") },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        "Pick the name to keep. Every design saying ${from.name} will say that " +
-                            "name instead, and ${from.name} comes off the Hub. Nothing is deleted " +
-                            "from a design.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    others.forEachIndexed { index, into ->
-                        // One heading above the likely ones and one above the rest, so the
-                        // top of the list is obviously a suggestion and not just an order.
-                        if (index == 0 && likely.isNotEmpty()) {
-                            MergeGroupLabel("LIKELY THE SAME PERSON")
-                        }
-                        if (index == likely.size && likely.isNotEmpty()) {
-                            Spacer(Modifier.height(10.dp))
-                            MergeGroupLabel("EVERYONE ELSE")
-                        }
-                        val isLikely = index < likely.size
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isLikely) scheme.secondaryContainer else Color.Transparent
-                                )
-                                .clickable {
-                                    viewModel.mergeKarigar(from.id, into.id)
-                                    merging = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 13.dp)
-                        ) {
-                            KarigarIcon(
-                                modifier = Modifier.size(18.dp),
-                                tint = if (isLikely) scheme.onSecondaryContainer else scheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                into.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (isLikely) scheme.onSecondaryContainer else scheme.onSurface
-                            )
-                        }
-                    }
-                }
+        MergeSheet(
+            from = from,
+            others = others,
+            onPick = { into ->
+                merging = null
+                mergingInto = from to into
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { merging = null }) { Text("Cancel") } }
+            onDismiss = { merging = null }
+        )
+    }
+
+    mergingInto?.let { (from, into) ->
+        DangerDialog(
+            title = "Merge ${from.name} into ${into.name}?",
+            body = "Every design saying ${from.name} will say ${into.name} instead, and ${from.name} " +
+                "comes off the Workshop list. This cannot be undone.",
+            verb = "Merge",
+            onDismiss = { mergingInto = null },
+            onConfirm = {
+                viewModel.mergeKarigar(from.id, into.id)
+                mergingInto = null
+            }
         )
     }
 
     removingActivity?.let { activity ->
-        AlertDialog(
-            onDismissRequest = { removingActivity = null },
-            title = { Text("Remove $activity?") },
-            text = { Text("Anyone assigned to it is unassigned. Nobody is removed from the Hub.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeActivity(activity)
-                    removingActivity = null
-                }) {
-                    Text("Remove")
-                }
-            },
-            dismissButton = { TextButton(onClick = { removingActivity = null }) { Text("Cancel") } }
+        DangerDialog(
+            title = "Remove $activity?",
+            body = "Anyone assigned to it is unassigned. Nobody is removed from the Workshop list.",
+            verb = "Remove",
+            onDismiss = { removingActivity = null },
+            onConfirm = {
+                viewModel.removeActivity(activity)
+                removingActivity = null
+            }
         )
     }
     // #endregion
@@ -494,23 +496,24 @@ fun KarigarActivitiesScreen(
 // #region 2. The board
 
 @Composable
-internal fun HubSectionHeading(title: String, hint: String? = null, onAdd: (() -> Unit)? = null) {
+internal fun HubSectionHeading(title: String, hint: String? = null, onAdd: (() -> Unit)? = null, addLabel: String? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            SectionHeader(title)
             hint?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = AtelierSpacing.Base)
                 )
             }
         }
         onAdd?.let {
-            IconButton(onClick = it) { Icon(Icons.Default.Add, contentDescription = "Add $title") }
+            IconButton(onClick = it) { Icon(Icons.Default.Add, contentDescription = addLabel) }
         }
     }
 }
@@ -523,25 +526,27 @@ private fun KarigarPool(
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
-    onRename: (Karigar) -> Unit,
-    onRemove: (Karigar) -> Unit,
-    onMerge: (Karigar) -> Unit,
+    onOpen: (Karigar) -> Unit,
     onAdd: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Column {
-        HubSectionHeading("Karigars", "Tap a name to rename or remove.", onAdd)
-        Spacer(Modifier.height(8.dp))
+        HubSectionHeading("Karigars", "Tap a name to assign, rename or remove", onAdd, "Add karigar")
+        Spacer(Modifier.height(AtelierSpacing.Compact))
         if (karigars.isEmpty()) {
-            Text(
-                "Nobody on the list yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant
+            EmptyState(
+                Icons.Default.Groups,
+                "No karigars yet",
+                "Add the people who work for you",
+                modifier = Modifier.fillMaxWidth(),
+                actionLabel = "Add karigar",
+                onAction = onAdd,
+                scrollable = false
             )
         } else {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 karigars.forEach { karigar ->
@@ -553,9 +558,7 @@ private fun KarigarPool(
                         onDrag = onDrag,
                         onDragEnd = onDragEnd,
                         onDragCancel = onDragCancel,
-                        onRename = onRename,
-                        onRemove = onRemove,
-                        onMerge = onMerge
+                        onOpen = onOpen
                     )
                 }
             }
@@ -563,6 +566,7 @@ private fun KarigarPool(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActivityDropZone(
     activity: String,
@@ -583,39 +587,37 @@ private fun ActivityDropZone(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = AtelierShapes.CornerMedium,
         color = if (isHovered) scheme.primaryContainer else scheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = DropZoneMinHeight)
             .onGloballyPositioned { onBounds(Rect(it.positionInRoot(), it.size.toSize())) }
-            .border(2.dp, border, RoundedCornerShape(20.dp))
+            .border(DropZoneBorder, border, AtelierShapes.CornerMedium)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(AtelierSpacing.Cozy)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ActivityIcon(
                     activity = activity,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(AtelierSpacing.Large),
                     tint = if (isHovered) scheme.onPrimaryContainer else scheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(AtelierSpacing.Compact))
                 Text(
                     activity,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = if (isHovered) scheme.onPrimaryContainer else scheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onRemoveActivity, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onRemoveActivity) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Remove $activity",
-                        modifier = Modifier.size(18.dp),
                         tint = scheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(AtelierSpacing.Compact))
             if (assigned.isEmpty()) {
                 Text(
                     if (isDragging) "Drop here" else "Nobody assigned",
@@ -624,8 +626,8 @@ private fun ActivityDropZone(
                 )
             } else {
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
                 ) {
                     assigned.forEach { karigar ->
                         AssignedChip(karigar.name) { onUnassign(karigar) }
@@ -649,21 +651,19 @@ private fun DraggableKarigarChip(
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
-    onRename: (Karigar) -> Unit,
-    onRemove: (Karigar) -> Unit,
-    onMerge: (Karigar) -> Unit
+    onOpen: (Karigar) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     var origin by remember { mutableStateOf(Offset.Zero) }
-    var menuOpen by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(ChipRadius),
+        shape = CircleShape,
         // The chip stays in place and dims while its copy is dragged, so the pool does not
         // reflow mid-gesture and move every other name out from under the finger.
         color = if (isBeingDragged) scheme.surfaceContainerHighest else scheme.secondaryContainer,
         contentColor = if (isBeingDragged) scheme.onSurfaceVariant else scheme.onSecondaryContainer,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(karigar.id) {
                 detectDragGesturesAfterLongPress(
@@ -680,107 +680,50 @@ private fun DraggableKarigarChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(ChipRadius))
-                .clickable { menuOpen = true }
-                .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = "Assign or edit", role = Role.Button) { onOpen(karigar) }
+                .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
         ) {
             // A person, where the drag handle used to be. The hint above the activities
             // already says these can be dragged, and a name reads better with a face on it
             // than with a grab dot.
-            KarigarIcon(modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
+            KarigarIcon(modifier = Modifier.size(AtelierSpacing.Base))
+            Spacer(Modifier.width(AtelierSpacing.Compact))
             Text(karigar.name, style = MaterialTheme.typography.labelLarge)
             // A tick once this person has work, so the pool answers "who have I not placed
             // yet" without reading every activity card below. Deliberately an addition
             // rather than a dimming: they are still draggable onto a second activity, and
             // greying them out would say the opposite.
             if (isAssigned && !isBeingDragged) {
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = "Already assigned",
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
+                Spacer(Modifier.width(AtelierSpacing.Compact))
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Assigned",
+                    modifier = Modifier.size(AtelierSpacing.Base)
+                )
             }
         }
     }
-
-    if (menuOpen) {
-        AlertDialog(
-            onDismissRequest = { menuOpen = false },
-            title = { Text(karigar.name) },
-            text = {
-                Text(
-                    if (karigar.activities.isEmpty()) {
-                        "Not assigned to anything yet."
-                    } else {
-                        "Assigned to: " + karigar.activities.joinToString(", ")
-                    }
-                )
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        menuOpen = false
-                        onMerge(karigar)
-                    }) { Text("Merge") }
-                    TextButton(onClick = {
-                        menuOpen = false
-                        onRename(karigar)
-                    }) { Text("Rename") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    menuOpen = false
-                    onRemove(karigar)
-                }) { Text("Remove") }
-            }
-        )
-    }
 }
 
-@Composable
-private fun MergeGroupLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.1.sp,
-        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
-    )
-}
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AssignedChip(name: String, onRemove: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(ChipRadius),
+        shape = CircleShape,
         color = scheme.tertiaryContainer,
         contentColor = scheme.onTertiaryContainer
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = AtelierSpacing.Cozy)
         ) {
-            KarigarIcon(modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            KarigarIcon(modifier = Modifier.size(AtelierSpacing.Base))
+            Spacer(Modifier.width(AtelierSpacing.Compact))
             Text(name, style = MaterialTheme.typography.labelLarge)
-            IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Unassign $name",
-                    modifier = Modifier.size(16.dp)
-                )
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Default.Close, contentDescription = "Unassign $name")
             }
         }
     }
@@ -788,8 +731,108 @@ private fun AssignedChip(name: String, onRemove: () -> Unit) {
 
 // #endregion
 
-// #region 4. Dialogs
+// #region 4. Sheets and dialogs
 
+/** Everything that can be done with one person, including what a drag does. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun KarigarSheet(
+    karigar: Karigar,
+    activities: List<String>,
+    canMerge: Boolean,
+    onAssign: (activity: String, on: Boolean) -> Unit,
+    onRename: () -> Unit,
+    onMerge: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    AtelierSheet(onDismiss) {
+        Text(
+            karigar.name,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            modifier = Modifier.semantics { heading() }
+        )
+        if (activities.isNotEmpty()) {
+            SectionHeader("Work they do")
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                activities.forEachIndexed { i, activity ->
+                    val on = activity in karigar.activities
+                    SegmentedListItem(
+                        checked = on,
+                        onCheckedChange = { onAssign(activity, it) },
+                        shapes = ListItemDefaults.segmentedShapes(i, activities.size),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = scheme.surfaceContainerHighest,
+                            selectedContainerColor = scheme.secondaryContainer
+                        ),
+                        trailingContent = { Checkbox(checked = on, onCheckedChange = null) }
+                    ) { Text(activity, style = MaterialTheme.typography.titleMediumEmphasized) }
+                }
+            }
+        }
+        val actions = listOfNotNull(
+            "Rename" to onRename,
+            ("Merge with another name" to onMerge).takeIf { canMerge },
+            "Remove" to onRemove
+        )
+        Column(
+            modifier = Modifier.padding(top = AtelierSpacing.Cozy),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            actions.forEachIndexed { i, (label, action) ->
+                val destructive = i == actions.lastIndex
+                SegmentedListItem(
+                    onClick = action,
+                    shapes = ListItemDefaults.segmentedShapes(i, actions.size),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = if (destructive) scheme.errorContainer else scheme.surfaceContainerHighest
+                    )
+                ) {
+                    Text(label, style = MaterialTheme.typography.titleMediumEmphasized, color = if (destructive) scheme.onErrorContainer else scheme.onSurface)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MergeSheet(from: Karigar, others: List<Karigar>, onPick: (Karigar) -> Unit, onDismiss: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val (likely, rest) = others.partition { mergeCandidateScore(from.name, it.name) >= LIKELY_MERGE_SCORE }
+    AtelierSheet(onDismiss) {
+        Text(
+            "Merge ${from.name} into",
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            "Pick the name to keep",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant
+        )
+        // One heading above the likely ones and one above the rest, so the top of the list
+        // is obviously a suggestion and not just an order.
+        listOf("Likely the same person" to likely, "Everyone else" to rest)
+            .filter { it.second.isNotEmpty() }
+            .forEach { (title, names) ->
+                if (likely.isNotEmpty()) SectionHeader(title)
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    names.forEachIndexed { i, into ->
+                        SegmentedListItem(
+                            onClick = { onPick(into) },
+                            shapes = ListItemDefaults.segmentedShapes(i, names.size),
+                            colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerHighest),
+                            leadingContent = { KarigarIcon(modifier = Modifier.size(AtelierSpacing.Large)) }
+                        ) { Text(into.name, style = MaterialTheme.typography.titleMediumEmphasized) }
+                    }
+                }
+            }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NameDialog(
     title: String,
@@ -799,25 +842,29 @@ private fun NameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var text by remember { mutableStateOf(initial) }
+    val field = rememberTextFieldState(initial)
+    val text = field.text.toString()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(label) },
-                singleLine = true
+            AuthField(
+                state = field,
+                label = label,
+                required = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                onKeyboardAction = { if (text.isNotBlank()) onConfirm(text) },
+                container = MaterialTheme.colorScheme.surfaceContainerHighest
             )
         },
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(text) },
-                enabled = text.isNotBlank()
+                enabled = text.isNotBlank(),
+                shapes = ButtonDefaults.shapes()
             ) { Text(confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } }
     )
 }
 

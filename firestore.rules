@@ -278,6 +278,7 @@ service cloud.firestore {
         && inviteKeyIsMine(key)
         && exists(invitePath(key))
         && invite.expiresAt > request.time
+        && mayStillGive(get(memberPath(invite.invitedBy)).data, invite.role)
         && request.resource.data.role == invite.role
         && request.resource.data.get('replaces', null) == invite.get('replaces', null)
         // Used up in the same batch: a grant must not outlive its use and follow a recycled
@@ -285,6 +286,18 @@ service cloud.firestore {
         && !existsAfter(invitePath(key))
         // Joining as an Owner by invite also joins company/main.owners.
         && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfter()));
+    }
+
+    // An invite is only as good as its sender: it dies when they are paused, removed or
+    // demoted below what it grants.
+    function mayStillGive(sender, role) {
+      return sender.status == 'active'
+        && (sender.role == 'OWNER' || (sender.role == 'ADMIN' && !topRole(role)));
+    }
+
+    // No invite may be open-ended (the app gives 7 days).
+    function shortLived(expiresAt) {
+      return expiresAt > request.time && expiresAt < request.time + duration.value(8, 'd');
     }
 
     // Invites stay top-level in both layouts: they are filed by phone or email, before the
@@ -314,7 +327,7 @@ service cloud.firestore {
         && request.resource.data.get('kind', 'staff') == 'staff'
         && request.resource.data.invitedBy == request.auth.uid
         && canAssignNow('VIEWER', request.resource.data.role)
-        && request.resource.data.expiresAt > request.time
+        && shortLived(request.resource.data.expiresAt)
         && (request.resource.data.get('replaces', null) == null
             || canAssignNow(memberRoleNow(request.resource.data.replaces), request.resource.data.role));
 
@@ -322,14 +335,47 @@ service cloud.firestore {
       allow create, update: if moved()
         && !midMove()
         && request.resource.data.kind == 'buyer'
-        && managesPeopleIn(request.resource.data.cid)
+        && request.resource.data.cid == 'main'
+        && managesPeopleIn('main')
         && request.resource.data.invitedBy == request.auth.uid
-        && request.resource.data.expiresAt > request.time
+        && shortLived(request.resource.data.expiresAt)
         && request.resource.data.buyerShopName is string
         && request.resource.data.buyerShopName.size() > 0;
 
       // Withdrawn by a manager, or used up by the invitee as they join.
       allow delete: if managesPeopleNow() || (signedIn() && inviteKeyIsMine(key));
+    }
+
+    // A shop's own invites, to its employees. Kept apart from invites so the manufacturer never
+    // sees a shop's people and a shop never touches the manufacturer's. Filed under
+    // "{shop}_{phone or email key}", so one shop's invite can never hold back another's. No Owner
+    // (a shop has one, its founder) and no re-invite. The joining screen shows companyName and
+    // invitedByContact, so both must be real.
+    function shopInvitePath(id) {
+      return /databases/$(database)/documents/shopInvites/$(id);
+    }
+
+    function writesShopInvite(id) {
+      let data = request.resource.data;
+      return data.cid is string
+        && data.cid != 'main'
+        && id == data.cid + '_' + data.key
+        && data.keys().hasOnly(['cid', 'key', 'companyName', 'role', 'invitedBy', 'invitedByName', 'invitedByContact', 'invitedAt', 'expiresAt'])
+        && managesPeopleIn(data.cid)
+        && canAssignIn(data.cid, 'VIEWER', data.role)
+        && data.role != 'OWNER'
+        && data.companyName == get(companyIn(data.cid)).data.name
+        && data.invitedBy == request.auth.uid
+        && (inviteKeyIsMine('phone:' + data.invitedByContact) || inviteKeyIsMine('email:' + data.invitedByContact))
+        && shortLived(data.expiresAt);
+    }
+
+    match /shopInvites/{id} {
+      // The invited person asks where('key', '==', <their phone or email>); a shop asks
+      // where('cid', '==', <its own id>).
+      allow read, delete: if signedIn()
+        && (inviteKeyIsMine(resource.data.key) || managesPeopleIn(resource.data.cid));
+      allow create, update: if writesShopInvite(id);
     }
 
     // #endregion
@@ -478,6 +524,8 @@ service cloud.firestore {
     function editsCatalogueIn(cid) { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER', 'STAFF']); }
     function seesPricesIn(cid)     { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT']); }
     function seesWorkshopIn(cid)   { return roleOf(cid, ['OWNER', 'ADMIN', 'MANAGER']); }
+    // Only the manufacturer has a workshop; a shop has no karigars, job work or batch costs.
+    function hasWorkshop(cid)      { return cid == 'main'; }
 
     function canAssignIn(cid, targetRole, newRole) {
       return knownRole(newRole)
@@ -515,7 +563,8 @@ service cloud.firestore {
       let invite = get(invitePath(mine.inviteKey)).data;
       let replaced = mine.get('replaces', null);
       let expected = (replaced == null ? before : before.removeAll([replaced])).concat([request.auth.uid]);
-      return !(request.auth.uid in before)
+      return cid == 'main'
+        && !(request.auth.uid in before)
         && inviteKeyIsMine(mine.inviteKey)
         && invite.role == 'OWNER'
         && ownerAfterIn(cid, request.auth.uid)
@@ -523,18 +572,43 @@ service cloud.firestore {
         && after.hasAll(expected);
     }
 
+    // The manufacturer's people join through invites; a shop's employees through shopInvites,
+    // and only into the shop that wrote theirs.
     function acceptingInviteIn(cid) {
       let key = myInviteKey();
-      let invite = get(invitePath(key)).data;
+      let path = cid == 'main' ? invitePath(key) : shopInvitePath(cid + '_' + key);
+      let invite = get(path).data;
       return moved()
         && invite.get('kind', 'staff') == 'staff'
         && inviteKeyIsMine(key)
-        && exists(invitePath(key))
+        && exists(path)
         && invite.expiresAt > request.time
+        && mayStillGive(get(memberIn(cid, invite.invitedBy)).data, invite.role)
         && request.resource.data.role == invite.role
         && request.resource.data.get('replaces', null) == invite.get('replaces', null)
-        && !existsAfter(invitePath(key))
-        && ((invite.role == 'OWNER') == (request.auth.uid in ownersAfterIn(cid)));
+        && !existsAfter(path)
+        && (cid == 'main'
+            ? (invite.role == 'OWNER') == (request.auth.uid in ownersAfterIn(cid))
+            // users/{uid} is written in the same batch: one login belongs to one shop.
+            : invite.cid == cid
+              && invite.role != 'OWNER'
+              && getAfter(userDoc(request.auth.uid)).data.company == cid);
+    }
+
+    // A shop's pause, removal and restore also set users/{uid}.blocked in the same batch: the
+    // storage rule for the supplier's photos reads only that.
+    function blockedInStep(cid, uid) {
+      return cid == 'main'
+        || !existsAfter(userDoc(uid))
+        || getAfter(userDoc(uid)).data.company != cid
+        || getAfter(userDoc(uid)).data.get('blocked', false) == (request.resource.data.status != 'active');
+    }
+
+    // Joining a shop as an employee, in the batch that creates the member record.
+    function joiningShop(shop) {
+      return shop != 'main'
+        && !exists(memberIn(shop, request.auth.uid))
+        && existsAfter(memberIn(shop, request.auth.uid));
     }
 
     // #region Buyer shops and the shop catalogue (stages 2 and 3)
@@ -570,24 +644,60 @@ service cloud.firestore {
         && exists(invitePath(key))
         && invite.get('kind', 'staff') == 'buyer'
         && invite.expiresAt > request.time
+        && mayStillGive(get(memberIn(invite.cid, invite.invitedBy)).data, 'VIEWER')
         && !existsAfter(invitePath(key));
     }
 
-    // Creating a new buyer shop, in the same batch that founds it.
+    // Creating a new buyer shop, in the same batch that founds it. users/{uid} names one shop,
+    // so one batch, and one invite, can found only one.
     function foundingShop(shop) {
       return signedIn()
         && !exists(companyIn(shop))
-        && getAfter(companyIn(shop)).data.createdBy == request.auth.uid;
+        && getAfter(companyIn(shop)).data.createdBy == request.auth.uid
+        && getAfter(userDoc(request.auth.uid)).data.company == shop;
     }
 
-    // users/{uid}: which buyer shop a login belongs to. Written once, when founding it.
+    // The asker's record there, before this write, says removed.
+    function removedFrom(cid) {
+      return exists(memberIn(cid, request.auth.uid)) && meIn(cid).status == 'removed';
+    }
+
+    // users/{uid}: which buyer shop a login belongs to. Written when founding or joining it.
+    // The shop's Owner or Admin then changes only 'blocked'. The person may move it to another
+    // company only once the shop has removed them, or they have left.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['company'])
-        && foundingShop(request.resource.data.company);
-      allow update, delete: if false;
+        && (foundingShop(request.resource.data.company) || joiningShop(request.resource.data.company));
+      // blocked always says what the member record says, so an Admin cannot block the Owner.
+      allow update: if signedIn()
+        && request.auth.uid != uid
+        && changed().hasOnly(['blocked'])
+        && resource.data.company != 'main'
+        && managesPeopleIn(resource.data.company)
+        && request.resource.data.blocked
+             == (getAfter(memberIn(resource.data.company, uid)).data.status != 'active');
+      // Moving on to another shop, in the batch that founds or joins it.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['company'])
+        && request.resource.data.company != resource.data.company
+        && removedFrom(resource.data.company)
+        && (foundingShop(request.resource.data.company) || joiningShop(request.resource.data.company));
+      // Leaving: blocked stays on for as long as the record points at the shop left.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && changed().hasOnly(['blocked'])
+        && request.resource.data.blocked == true
+        && getAfter(memberIn(resource.data.company, uid)).data.status != 'active';
+      // Moving on to the manufacturer, which keeps no users record, in the batch that joins it.
+      allow delete: if signedIn()
+        && request.auth.uid == uid
+        && removedFrom(resource.data.company)
+        && !exists(memberIn('main', uid))
+        && getAfter(memberIn('main', uid)).data.status == 'active';
     }
 
     // #endregion
@@ -600,7 +710,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && cid != 'main'
         && request.resource.data.kind == 'TRADER'
-        && request.resource.data.createdBy == request.auth.uid
+        && foundingShop(cid)
         && request.resource.data.owners == [request.auth.uid]
         && buyerInviteUsed(request.resource.data.inviteKey);
 
@@ -638,6 +748,16 @@ service cloud.firestore {
           && activeIn(cid)
           && changed().hasOnly(['displayName', 'contact']);
 
+        // Leaving a shop: anyone but its Owner may remove themselves, paused or not.
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && cid != 'main'
+          && resource.data.role != 'OWNER'
+          && changed().hasOnly(['status', 'changedBy', 'changedAt'])
+          && request.resource.data.status == 'removed'
+          && request.resource.data.changedBy == request.auth.uid
+          && blockedInStep(cid, uid);
+
         allow update: if signedIn()
           && request.auth.uid != uid
           && changed().hasOnly(['role', 'status', 'changedBy', 'changedAt'])
@@ -645,7 +765,10 @@ service cloud.firestore {
           && request.resource.data.status in ['active', 'suspended', 'removed']
           && canAssignIn(cid, resource.data.role, request.resource.data.role)
           && ((request.resource.data.role == 'OWNER' && request.resource.data.status == 'active')
-                == (uid in ownersAfterIn(cid)));
+                == (uid in ownersAfterIn(cid)))
+          // A shop has one Owner, its founder.
+          && (cid == 'main' || request.resource.data.role != 'OWNER' || resource.data.role == 'OWNER')
+          && blockedInStep(cid, uid);
 
         allow update: if signedIn()
           && request.auth.uid != uid
@@ -693,8 +816,8 @@ service cloud.firestore {
       }
 
       match /batchCosts/{id} {
-        allow read: if seesPricesIn(cid);
-        allow create, update: if seesPricesIn(cid) && stampedByMe();
+        allow read: if hasWorkshop(cid) && seesPricesIn(cid);
+        allow create, update: if hasWorkshop(cid) && seesPricesIn(cid) && stampedByMe();
         allow delete: if false;
       }
 
@@ -705,33 +828,33 @@ service cloud.firestore {
       }
 
       match /designWorkshop/{id} {
-        allow read, create, update: if seesWorkshopIn(cid);
+        allow read, create, update: if hasWorkshop(cid) && seesWorkshopIn(cid);
         allow delete: if false;
       }
 
       match /karigars/{id} {
-        allow read, create, update: if seesWorkshopIn(cid);
+        allow read, create, update: if hasWorkshop(cid) && seesWorkshopIn(cid);
         allow delete: if false;
       }
 
       match /jobWork/{id} {
-        allow read, create, update: if seesWorkshopIn(cid);
+        allow read, create, update: if hasWorkshop(cid) && seesWorkshopIn(cid);
         allow delete: if false;
       }
 
       match /workshop/{doc} {
-        allow read, write: if seesWorkshopIn(cid);
+        allow read, write: if hasWorkshop(cid) && seesWorkshopIn(cid);
       }
 
       match /history/{id} {
         allow read: if (resource.data.kind == 'stock' && activeIn(cid))
           || (resource.data.kind == 'price' && seesPricesIn(cid))
-          || (resource.data.kind == 'workshop' && seesWorkshopIn(cid));
+          || (resource.data.kind == 'workshop' && hasWorkshop(cid) && seesWorkshopIn(cid));
         allow create: if activeIn(cid)
           && request.resource.data.by == request.auth.uid
           && ((request.resource.data.kind == 'stock' && editsCatalogueIn(cid))
               || (request.resource.data.kind == 'price' && seesPricesIn(cid))
-              || (request.resource.data.kind == 'workshop' && seesWorkshopIn(cid)));
+              || (request.resource.data.kind == 'workshop' && hasWorkshop(cid) && seesWorkshopIn(cid)));
         allow update, delete: if false;
       }
 
@@ -755,6 +878,10 @@ service cloud.firestore {
           && changed().hasOnly(['status', 'changedBy', 'changedAt'])
           && request.resource.data.changedBy == request.auth.uid
           && request.resource.data.status in ['active', 'removed'];
+        // The shop's Owner renames it here too, in the batch that renames the shop.
+        allow update: if isOwnerIn(shop)
+          && changed().hasOnly(['name'])
+          && request.resource.data.name == getAfter(companyIn(shop)).data.name;
         allow delete: if false;
       }
 
@@ -776,6 +903,22 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['name', 'category', 'sizes', 'photos', 'allBuyers', 'visibleTo', 'updatedAt', 'updatedBy']);
         allow delete: if sharesIn(cid);
       }
+    }
+
+    // #endregion
+
+    // #region App updates
+
+    // Any active person anywhere in the project: the main company's staff, or a member of a
+    // shop. Written only from the owner's computer, which bypasses these rules.
+    function mayGetUpdates() {
+      return signedIn() && (moved()
+        ? (activeIn('main') || (myShop() != '' && activeIn(myShop())))
+        : active());
+    }
+
+    match /releases/{release} {
+      allow read: if mayGetUpdates();
     }
 
     // #endregion

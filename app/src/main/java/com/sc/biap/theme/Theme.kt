@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -168,6 +170,7 @@ fun BiapTheme(
         // rather than a choice.
         motionScheme = MotionScheme.expressive(),
         typography = Typography,
+        shapes = MaterialShapeScale,
         content = content
     )
 }
@@ -181,12 +184,31 @@ fun BiapTheme(
  * shorter side, so it stays a pill at any height.
  */
 object AtelierShapes {
-    val CornerSmall = RoundedCornerShape(12.dp)
-    val CornerMedium = RoundedCornerShape(20.dp)
-    val CornerLarge = RoundedCornerShape(28.dp)
-    val CornerExtraLarge = RoundedCornerShape(36.dp)
+    val CornerSmall = RoundedCornerShape(AtelierCorners.Small)
+    val CornerMedium = RoundedCornerShape(AtelierCorners.Medium)
+    val CornerLarge = RoundedCornerShape(AtelierCorners.Large)
+    val CornerExtraLarge = RoundedCornerShape(AtelierCorners.ExtraLarge)
     val Pill = RoundedCornerShape(percent = 50)
 }
+
+/** A corner that is being animated between two [AtelierCorners]. */
+fun atelierShape(radius: Dp) = RoundedCornerShape(radius)
+
+/** The radii behind [AtelierShapes], for a corner that animates between two of them. */
+object AtelierCorners {
+    val Small = 12.dp
+    val Medium = 20.dp
+    val Large = 28.dp
+    val ExtraLarge = 36.dp
+}
+
+/** [AtelierShapes] handed to Material, so sheets, dialogs, cards and menus follow the same scale. */
+private val MaterialShapeScale = Shapes(
+    small = AtelierShapes.CornerSmall,
+    medium = AtelierShapes.CornerMedium,
+    large = AtelierShapes.CornerLarge,
+    extraLarge = AtelierShapes.CornerExtraLarge
+)
 
 /**
  * Whether the device is in battery saver, kept live.

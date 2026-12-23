@@ -4,6 +4,7 @@
  */
 package com.sc.biap.data.company
 
+import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.Batch
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
@@ -90,6 +91,43 @@ class CompanyDocsTest {
         assertTrue(back.karigars.isEmpty())
         assertEquals(0L, back.orders.single().lines.single().unitPrice)
         assertEquals("Stock L: 5 → 3", back.designHistory.single().summary)
+    }
+
+    @Test fun aShopOwnerHasNoWorkshopOrBatchCostRecordsButKeepsPrices() {
+        val shop = capsFor(AccessLevel.OWNER, shop = true)
+        val barred = listOf("designWorkshop", "karigars", "jobWork", "workshop", "batchCosts")
+        val docs = CompanyDocs.toDocs(data, settings, shop, "u3", emptyMap())
+        assertTrue(docs.keys.none { it.substringBefore('/') in barred })
+        assertTrue(barred.none { it in CompanyDocs.readable(shop) || CompanyDocs.writable("$it/x", shop) })
+        assertEquals(setOf("history/c1-stock", "history/c1-price"), docs.keys.filter { it.startsWith("history/") }.toSet())
+        assertTrue(docs.containsKey("designPrices/d1"))
+        assertTrue(docs.containsKey("orderPrices/o1"))
+
+        // Rows an older build left on the phone go when the shop's copy is rebuilt.
+        val back = CompanyDocs.fromDocs(docs, data, shop)
+        assertTrue(back.karigars.isEmpty() && back.jobWork.isEmpty() && back.designs.single().karigars.isEmpty())
+        assertEquals(0L, back.batches.single().price)
+        assertEquals(99500L, back.designs.single().sizeInventories.first().price)
+        assertEquals(99500L, back.orders.single().lines.single().unitPrice)
+    }
+
+    @Test fun theMainCompanyKeepsItsCapabilities() {
+        assertEquals(owner, capsFor(AccessLevel.OWNER, shop = false))
+        assertEquals(staff, capsFor(AccessLevel.STAFF, shop = false))
+        assertTrue("batchCosts" in CompanyDocs.readable(owner))
+    }
+
+    @Test fun aRoundEndsWhenTheAccountOrCompanyChanges() {
+        val main = "companies/main/"
+        assertTrue(CompanySync.stillSame("u1", main, "u1", main))
+        assertFalse(CompanySync.stillSame("u1", main, "u2", main))
+        assertFalse(CompanySync.stillSame("u1", main, null, null))
+        assertFalse(CompanySync.stillSame("u1", main, "u1", "companies/shopA/"))
+    }
+
+    @Test fun aShopRoleDescriptionNeverMentionsAWorkshop() {
+        assertTrue(AccessLevel.entries.none { it.describe(shop = true).contains("workshop") })
+        assertTrue(AccessLevel.entries.all { it.describe(shop = false) == it.description })
     }
 
     @Test fun aDesignEditedAfterItsDeletionStays() {

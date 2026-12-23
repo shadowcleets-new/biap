@@ -37,6 +37,21 @@ object AccountLinker {
 
     private const val TAG = "AccountLinker"
 
+    /** A sentence for the screen; the exception itself only goes to the log. */
+    fun plainReason(e: Exception, fallback: String): String = when (e) {
+        is FirebaseAuthUserCollisionException -> "That account already exists. Sign in instead"
+
+        is com.google.firebase.auth.FirebaseAuthWeakPasswordException -> "That password is too short. Use at least 6 characters"
+
+        is com.google.firebase.auth.FirebaseAuthInvalidUserException,
+        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+        -> "Those sign-in details were not accepted. Check them and try again"
+
+        is com.google.firebase.FirebaseNetworkException -> "You are offline. Connect to the internet and try again"
+
+        else -> fallback
+    }
+
     /**
      * Link [credential] to the signed-in user, or sign in with it when nobody is signed in.
      *
@@ -54,7 +69,7 @@ object AccountLinker {
                 .addOnSuccessListener { onResult(null) }
                 .addOnFailureListener { e ->
                     Log.w(TAG, "sign-in failed: ${e.message}")
-                    onResult(e.localizedMessage ?: "Sign-in failed")
+                    onResult(plainReason(e, "Sign-in failed. Check your connection and try again"))
                 }
             return
         }
@@ -78,7 +93,7 @@ object AccountLinker {
                         "This ${describe(credential.provider)} is already registered to a " +
                             "different BIAP account. Sign out first to use it."
 
-                    else -> e.localizedMessage ?: "Could not add this sign-in method"
+                    else -> plainReason(e, "Could not add this sign-in method. Try again")
                 }
                 Log.w(TAG, "link failed for ${credential.provider}: ${e.message}")
                 onResult(message)

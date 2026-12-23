@@ -22,7 +22,6 @@
 package com.sc.biap.ui.auth
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,13 +29,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -48,9 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.BiapMark
 
 // Spec geometry from the design. Intrinsic sizes, so they stay literal rather than being
@@ -58,11 +64,10 @@ import com.sc.biap.ui.BiapMark
 private val IdentityBadge = 88.dp
 private val MarkInBadge = 44.dp
 private val HeroHeight = 116.dp
-private val HeroRadius = 36.dp
 private val HeroChevron = 56.dp
 private val TileHeight = 176.dp
-private val TileRadius = 32.dp
 private val TileGlyph = 52.dp
+private val GlyphIconSize = 24.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -89,18 +94,18 @@ fun AuthChoiceScreen(
                 BiapMark(
                     size = MarkInBadge,
                     color = scheme.onPrimaryContainer,
-                    showNodes = false
+                    showNodes = false,
+                    description = null
                 )
             }
 
-            Spacer(Modifier.size(20.dp))
+            Spacer(Modifier.size(AtelierSpacing.Large))
 
             Column {
                 Text(
                     text = "BIAP",
                     style = MaterialTheme.typography.displaySmallEmphasized,
-                    color = scheme.onSurface,
-                    letterSpacing = (-1.5).sp
+                    color = scheme.onSurface
                 )
                 Text(
                     text = "Atelier operations",
@@ -110,57 +115,60 @@ fun AuthChoiceScreen(
             }
         }
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(AtelierSpacing.Double))
 
         Text(
-            text = "Sign in to\nthe workshop.",
+            text = "Sign in to\nthe workshop",
             style = MaterialTheme.typography.headlineMediumEmphasized,
             color = scheme.onSurface
         )
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(AtelierSpacing.Large))
 
         // --- the one saturated moment --------------------------------------
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(HeroHeight)
-                .clip(RoundedCornerShape(HeroRadius))
-                .background(scheme.primary)
-                .clickable(onClick = onGoogleSelected)
-                .padding(horizontal = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Card(
+            onClick = onGoogleSelected,
+            shape = AtelierShapes.CornerExtraLarge,
+            colors = CardDefaults.cardColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
+            modifier = Modifier.fillMaxWidth().semantics { role = Role.Button }
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "RECOMMENDED",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onPrimary.copy(alpha = 0.8f),
-                    letterSpacing = 1.6.sp
-                )
-                Text(
-                    text = "Continue with Google",
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    color = scheme.onPrimary
-                )
-            }
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(HeroChevron)
-                    .clip(CircleShape)
-                    .background(scheme.onPrimary.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .heightIn(min = HeroHeight)
+                    .padding(AtelierSpacing.Large),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = scheme.onPrimary
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Recommended",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onPrimary
+                    )
+                    Text(
+                        text = "Continue with Google",
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        color = scheme.onPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(HeroChevron)
+                        .clip(CircleShape)
+                        .background(scheme.onPrimary.copy(alpha = 0.20f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = scheme.onPrimary
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(AtelierSpacing.Base))
 
         // --- the other way in ----------------------------------------------
         ChoiceTile(
@@ -177,18 +185,24 @@ fun AuthChoiceScreen(
                 Icons.Default.Phone,
                 contentDescription = null,
                 tint = scheme.onTertiaryContainer,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(GlyphIconSize)
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(AtelierSpacing.Large))
         Text(
             text = "Use the Google account or phone number your invite was sent to. There is no password to remember.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
         )
+        // Always here, signed in or not: if a version ever breaks sign-in, the updater
+        // (which needs a signed-in person) cannot fix it, but this link can.
+        val links = androidx.compose.ui.platform.LocalUriHandler.current
+        androidx.compose.material3.TextButton(shapes = ButtonDefaults.shapes(), onClick = { links.openUri(com.sc.biap.data.InviteStore.DOWNLOAD_LINK) }) {
+            Text("Get the latest version")
+        }
         if (showEmail) {
-            androidx.compose.material3.TextButton(onClick = onEmailSelected) {
+            androidx.compose.material3.TextButton(shapes = ButtonDefaults.shapes(), onClick = onEmailSelected) {
                 Text("Email (test accounts only)")
             }
         }
@@ -207,35 +221,40 @@ private fun ChoiceTile(
     glyphShape: androidx.compose.ui.graphics.Shape = CircleShape,
     glyph: @Composable () -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .height(TileHeight)
-            .clip(RoundedCornerShape(TileRadius))
-            .background(container)
-            .clickable(onClick = onClick)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+    Card(
+        onClick = onClick,
+        shape = AtelierShapes.CornerExtraLarge,
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
+        modifier = modifier.semantics { role = Role.Button }
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .size(TileGlyph)
-                .clip(glyphShape)
-                .background(glyphBackground),
-            contentAlignment = Alignment.Center
-        ) { glyph() }
+                .fillMaxWidth()
+                .heightIn(min = TileHeight)
+                .padding(AtelierSpacing.Large),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(TileGlyph)
+                    .clip(glyphShape)
+                    .background(glyphBackground),
+                contentAlignment = Alignment.Center
+            ) { glyph() }
 
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                color = onContainer
-            )
-            Text(
-                text = supporting,
-                style = MaterialTheme.typography.bodySmall,
-                color = onContainer.copy(alpha = 0.8f),
-                textAlign = TextAlign.Start
-            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = onContainer
+                )
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onContainer,
+                    textAlign = TextAlign.Start
+                )
+            }
         }
     }
 }

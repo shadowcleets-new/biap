@@ -5,9 +5,6 @@
 package com.sc.biap
 
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -15,7 +12,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -32,6 +31,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import com.sc.biap.ui.PerformanceProfile
+import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.design.AddDesignScreen
 import com.sc.biap.ui.design.DesignDetailScreen
 import com.sc.biap.ui.hub.BusinessHubScreen
@@ -83,6 +83,12 @@ fun MainNavigation() {
         }
     }
 
+    val motion = MaterialTheme.motionScheme
+    val slide = motion.defaultSpatialSpec<IntOffset>()
+    val swipe = motion.defaultEffectsSpec<IntOffset>()
+    val fade = motion.defaultEffectsSpec<Float>()
+    val quickFade = motion.fastEffectsSpec<Float>()
+
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
@@ -109,36 +115,18 @@ fun MainNavigation() {
         ),
         transitionSpec = {
             if (profile == PerformanceProfile.HIGH_FIDELITY) {
-                val springOffset = spring<IntOffset>(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-                val springFade = spring<Float>(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-                slideInHorizontally(animationSpec = springOffset) { it } + fadeIn(animationSpec = springFade) togetherWith
-                    slideOutHorizontally(animationSpec = springOffset) { -it } + fadeOut(animationSpec = springFade)
+                slideInHorizontally(animationSpec = slide) { it } + fadeIn(animationSpec = fade) togetherWith
+                    slideOutHorizontally(animationSpec = slide) { -it } + fadeOut(animationSpec = fade)
             } else {
-                fadeIn(animationSpec = tween(durationMillis = 150)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 150))
+                fadeIn(animationSpec = quickFade) togetherWith fadeOut(animationSpec = quickFade)
             }
         },
         popTransitionSpec = {
             if (profile == PerformanceProfile.HIGH_FIDELITY) {
-                val springOffset = spring<IntOffset>(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-                val springFade = spring<Float>(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-                slideInHorizontally(animationSpec = springOffset) { -it } + fadeIn(animationSpec = springFade) togetherWith
-                    slideOutHorizontally(animationSpec = springOffset) { it } + fadeOut(animationSpec = springFade)
+                slideInHorizontally(animationSpec = slide) { -it } + fadeIn(animationSpec = fade) togetherWith
+                    slideOutHorizontally(animationSpec = slide) { it } + fadeOut(animationSpec = fade)
             } else {
-                fadeIn(animationSpec = tween(durationMillis = 150)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 150))
+                fadeIn(animationSpec = quickFade) togetherWith fadeOut(animationSpec = quickFade)
             }
         },
         /**
@@ -157,19 +145,17 @@ fun MainNavigation() {
         predictivePopTransitionSpec = { edge ->
             if (profile == PerformanceProfile.HIGH_FIDELITY) {
                 val towardsThumb = if (edge == NavigationEvent.EDGE_LEFT) 1 else -1
-                // Effects spring, damping 1.0 - the incoming screen must not overshoot while a
+                // Effects spec (no overshoot): the incoming screen must not bounce while a
                 // finger is still deciding whether to commit.
-                val settle = spring<Float>(dampingRatio = 1f, stiffness = 1600f)
                 ContentTransform(
-                    targetContentEnter = fadeIn(animationSpec = settle),
-                    initialContentExit = scaleOut(targetScale = 0.9f, animationSpec = settle) +
-                        slideOutHorizontally(animationSpec = spring(dampingRatio = 1f, stiffness = 1600f)) {
+                    targetContentEnter = fadeIn(animationSpec = fade),
+                    initialContentExit = scaleOut(targetScale = 0.9f, animationSpec = fade) +
+                        slideOutHorizontally(animationSpec = swipe) {
                             (it * 0.12f).toInt() * towardsThumb
-                        } + fadeOut(animationSpec = settle)
+                        } + fadeOut(animationSpec = fade)
                 )
             } else {
-                fadeIn(animationSpec = tween(durationMillis = 150)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 150))
+                fadeIn(animationSpec = quickFade) togetherWith fadeOut(animationSpec = quickFade)
             }
         },
         entryProvider =
@@ -197,90 +183,84 @@ fun MainNavigation() {
                 }
                 entry<AddDesign> {
                     AddDesignScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<NewOrder> { key ->
                     NewOrderScreen(
                         orderId = key.orderId,
                         repeatOf = key.repeatOf,
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<Profile> {
                     ProfileScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<Settings> {
                     SettingsScreen(
                         onBack = { backStack.removeLastOrNull() },
                         onArchived = { backStack.add(ArchivedDesigns) },
-                        modifier = Modifier.safeDrawingPadding()
+                        onSizes = { backStack.add(HubSettings) }
                     )
                 }
                 entry<FindByPhoto> {
                     com.sc.biap.ui.scan.FindByPhotoScreen(
                         onBack = { backStack.removeLastOrNull() },
-                        onOpenDesign = { id, size -> backStack.add(DesignDetail(id, openSize = size)) },
-                        modifier = Modifier.safeDrawingPadding()
+                        onOpenDesign = { id, size -> backStack.add(DesignDetail(id, openSize = size)) }
                     )
                 }
                 entry<ArchivedDesigns> {
                     com.sc.biap.ui.settings.ArchivedDesignsScreen(
                         onBack = { backStack.removeLastOrNull() },
-                        onOpenDesign = { backStack.add(DesignDetail(it)) },
-                        modifier = Modifier.safeDrawingPadding()
+                        onOpenDesign = { backStack.add(DesignDetail(it)) }
                     )
                 }
                 entry<BusinessHub> {
-                    BusinessHubScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        onKarigarsAndActivities = { backStack.add(KarigarActivities) },
-                        onWorkManagement = { backStack.add(WorkManagement) },
-                        onSettings = { backStack.add(HubSettings) },
-                        modifier = Modifier.safeDrawingPadding()
-                    )
+                    WorkshopOnly(onLeave = { backStack.removeLastOrNull() }) {
+                        BusinessHubScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                            onKarigarsAndActivities = { backStack.add(KarigarActivities) },
+                            onWorkManagement = { backStack.add(WorkManagement) },
+                            onSettings = { backStack.add(HubSettings) }
+                        )
+                    }
                 }
                 entry<HubSettings> {
                     com.sc.biap.ui.hub.HubSettingsScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<KarigarActivities> {
-                    KarigarActivitiesScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
-                    )
+                    WorkshopOnly(onLeave = { backStack.removeLastOrNull() }) {
+                        KarigarActivitiesScreen(
+                            onBack = { backStack.removeLastOrNull() }
+                        )
+                    }
                 }
                 entry<WorkManagement> {
-                    WorkManagementScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
-                    )
+                    WorkshopOnly(onLeave = { backStack.removeLastOrNull() }) {
+                        WorkManagementScreen(
+                            onBack = { backStack.removeLastOrNull() }
+                        )
+                    }
                 }
                 entry<AccessManagement> {
                     AccessManagementScreen(
                         onBack = { backStack.removeLastOrNull() },
                         onMoveCompany = { backStack.add(MoveCompany) },
-                        onBuyers = { backStack.add(Buyers) },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBuyers = { backStack.add(Buyers) }
                     )
                 }
                 entry<Buyers> {
                     com.sc.biap.ui.buyers.BuyersScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<MoveCompany> {
                     MoveCompanyScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        modifier = Modifier.safeDrawingPadding()
+                        onBack = { backStack.removeLastOrNull() }
                     )
                 }
                 entry<DesignDetail>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
@@ -290,25 +270,25 @@ fun MainNavigation() {
                         startEditing = key.startEditing,
                         openSize = key.openSize,
                         onBack = { backStack.removeLastOrNull() },
-                        onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) },
-                        modifier = Modifier.safeDrawingPadding()
+                        onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) }
                     )
                 }
             }
     )
 }
 
+/** A shop has no workshop: a route to one, however it was reached, closes at once. */
+@Composable
+private fun WorkshopOnly(onLeave: () -> Unit, content: @Composable () -> Unit) {
+    if (com.sc.biap.ui.isShop()) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onLeave() }
+    } else {
+        content()
+    }
+}
+
 /** The empty right-hand pane on a wide screen, before any design is opened. */
 @Composable
 private fun DetailPlaceholder() {
-    androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = androidx.compose.ui.Alignment.Center
-    ) {
-        androidx.compose.material3.Text(
-            "Pick a design to see it here",
-            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    EmptyState(Icons.Default.Checkroom, "No design open", "Pick a design to see it here")
 }

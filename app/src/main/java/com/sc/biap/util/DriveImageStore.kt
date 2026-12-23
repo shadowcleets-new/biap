@@ -3,9 +3,10 @@
  * @description Design photos, stored beside the data they belong to.
  *
  * WHERE PHOTOS LIVE NOW:
- *   In the company's photo store (Firebase Storage, media/<key>), readable by company
- *   members only - karigar work photos and voice notes by Owner, Admin and Manager only.
- *   See storage.rules. They used to live encrypted in the Owner's private Google Drive,
+ *   In the company's photo store (Firebase Storage), readable by company members only:
+ *   media/<key> for the main company - karigar work photos and voice notes by Owner,
+ *   Admin and Manager only - and companies/<shop>/media/<key> for a buyer shop's design
+ *   photos. See storage.rules. They used to live encrypted in the Owner's private Google Drive,
  *   which nobody else in the company could reach.
  *
  *   A photo from before the company existed is fetched from that Drive on first use and
@@ -22,12 +23,18 @@ package com.sc.biap.util
 
 import android.content.Context
 import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageReference
 import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.data.company.CompanyRoot
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 object DriveImageStore {
 
@@ -45,6 +52,26 @@ object DriveImageStore {
 
     /** Decrypted voice notes fetched from Drive, kept so each one is downloaded once per device. */
     private const val VOICE_CACHE_DIR = "cloud_voice"
+
+    /** How long to wait to learn which company the signed-in person belongs to. */
+    private const val COMPANY_WAIT_MS = 15_000L
+
+    /** The photo folder for a company [prefix]. The main company keeps media/ in both layouts. */
+    internal fun mediaFolder(prefix: String): String = if (prefix.isEmpty() || prefix == CompanyRoot.MOVED_TO + "/") "media" else "${prefix}media"
+
+    /**
+     * The signed-in person's company photo folder, waiting a little for it to be known.
+     * Null when signed out, when the account is not [uid], or when the company is still unknown.
+     */
+    suspend fun companyFolder(context: Context, uid: String? = null): String? {
+        val now = FirebaseAuth.getInstance().currentUser?.uid ?: return null
+        if (uid != null && uid != now) return null
+        // The repository is what follows the company; a background start may not have one yet.
+        DefaultDataRepository.getInstance(context)
+        return withTimeoutOrNull(COMPANY_WAIT_MS) {
+            CompanyRoot.prefix.first { CompanyRoot.prefixOf(now) != null }
+        }?.let(::mediaFolder)
+    }
 
     /**
      * A fresh, never-reused name for a new version of a design's photo.
@@ -85,19 +112,19 @@ object DriveImageStore {
     fun isDriveKey(key: String): Boolean = (key.startsWith(PREFIX) || key.startsWith(VOICE_PREFIX)) && key.endsWith(SUFFIX)
 
     /**
-     * Upload [localFile] to the company's photo store under [key]. Returns true on success.
+     * Upload [localFile] to the company's photo [folder] under [key]. Returns true on success.
      *
      * The caller must only repoint a design's imageRef AFTER this returns true - that
      * ordering is what guarantees a failed upload leaves the previous photo reachable.
      */
-    suspend fun upload(context: Context, localFile: File, key: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun upload(localFile: File, folder: String, key: String): Boolean = withContext(Dispatchers.IO) {
         if (!localFile.exists()) {
             Log.w(TAG, "upload skipped, local file missing: ${localFile.name}")
             return@withContext false
         }
         return@withContext try {
             val type = if (isVoiceKey(key)) "audio/mp4" else "image/jpeg"
-            company(key).putFile(
+            company(folder, key).putFile(
                 android.net.Uri.fromFile(localFile),
                 com.google.firebase.storage.StorageMetadata.Builder().setContentType(type).build()
             ).await()
@@ -105,7 +132,7 @@ object DriveImageStore {
             true
         } catch (e: Exception) {
             // Already there counts as done: keys are write-once, so it is this same file.
-            if (existsInCompany(key)) {
+            if (existsInCompany(folder, key)) {
                 true
             } else {
                 Log.w(TAG, "upload failed for $key: ${e.message}")
@@ -131,23 +158,26 @@ object DriveImageStore {
         }
 
         // The company's photo store first - that is where every member's photos live.
-        try {
-            cached.parentFile?.mkdirs()
-            val temp = File(cached.parentFile, "${cached.name}.part")
-            company(key).getFile(temp).await()
-            if (!temp.renameTo(cached)) {
-                temp.copyTo(cached, overwrite = true)
-                temp.delete()
+        val folder = companyFolder(context)
+        if (folder != null) {
+            try {
+                cached.parentFile?.mkdirs()
+                val temp = File(cached.parentFile, "${cached.name}.part")
+                company(folder, key).getFile(temp).await()
+                if (!temp.renameTo(cached)) {
+                    temp.copyTo(cached, overwrite = true)
+                    temp.delete()
+                }
+                return@withContext cached
+            } catch (e: Exception) {
+                Log.i(TAG, "$key not in the company store yet: ${e.message}")
             }
-            return@withContext cached
-        } catch (e: Exception) {
-            Log.i(TAG, "$key not in the company store yet: ${e.message}")
         }
 
         // Not there yet: a photo from before the company existed, still in the Owner's own
         // Drive. Fetch it from there, then copy it across so everyone else can see it.
         val fromDrive = fetchFromDrive(context, key, cached)
-        if (fromDrive != null) upload(context, fromDrive, key)
+        if (fromDrive != null && folder != null) upload(fromDrive, folder, key)
         fromDrive
     }
 
@@ -193,22 +223,23 @@ object DriveImageStore {
      * Owner's Drive. Run once on the phone that set the company up. Returns how many moved.
      */
     suspend fun copyToCompany(context: Context, keys: Collection<String>): Int = withContext(Dispatchers.IO) {
+        val folder = companyFolder(context) ?: return@withContext 0
         var moved = 0
         for (key in keys.filter(::isDriveKey).distinct()) {
-            if (existsInCompany(key)) continue
+            if (existsInCompany(folder, key)) continue
             val local = cachedFile(context, key).takeIf { it.exists() && it.length() > 0 }
                 ?: fetchFromDrive(context, key, cachedFile(context, key))
-            if (local != null && upload(context, local, key)) moved++
+            if (local != null && upload(local, folder, key)) moved++
         }
         moved
     }
 
-    private suspend fun existsInCompany(key: String): Boolean = runCatching {
-        company(key).metadata.await()
+    private suspend fun existsInCompany(folder: String, key: String): Boolean = runCatching {
+        company(folder, key).metadata.await()
         true
     }.getOrDefault(false)
 
-    private fun company(key: String) = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("media/$key")
+    private fun company(folder: String, key: String): StorageReference = FirebaseStorage.getInstance().reference.child("$folder/$key")
 
     /**
      * Prune a design's photo history to the newest [keep] superseded versions.
@@ -236,7 +267,8 @@ object DriveImageStore {
         protectKeys: Set<String> = emptySet()
     ): Int = withContext(Dispatchers.IO) {
         return@withContext try {
-            val folder = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("media")
+            val path = companyFolder(context) ?: return@withContext 0
+            val folder = FirebaseStorage.getInstance().reference.child(path)
             val versions = folder.listAll().await().items.map { it.name }
                 .filter { it.startsWith("$PREFIX${designId}_") }
             val doomed = versionsToPrune(names = versions, keep = keep, protectNames = protectKeys)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dark window behind launch, so a phone in dark mode does not flash white. -->
+    <style name="Theme.Biap" parent="android:Theme.Material.NoActionBar" />
+</resources>

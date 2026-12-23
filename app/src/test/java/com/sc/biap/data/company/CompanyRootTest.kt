@@ -27,6 +27,7 @@ class CompanyRootTest {
     @Test fun aBuyerShopIsItsOwnCompany() {
         assertEquals("companies/s1/", CompanyRoot.prefixFor("companies/main", "s1"))
         assertEquals("companies/s1", CompanyRoot.companyDoc("companies/s1/"))
+        assertEquals("s1", CompanyRoot.idFor("companies/s1/"))
         assertEquals("companies/main/", CompanyRoot.prefixFor("companies/main", null))
     }
 }

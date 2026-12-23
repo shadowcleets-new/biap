@@ -23,13 +23,13 @@ import com.sc.biap.data.openLots
 import com.sc.biap.data.sizeDemand
 import com.sc.biap.data.suggestCut
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 // #endregion
@@ -43,28 +43,28 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
     private val _filter = MutableStateFlow<WorkKind?>(null)
     val filter: StateFlow<WorkKind?> = _filter.asStateFlow()
 
-    val state: StateFlow<WorkUiState> = repository.biData
-        .map { data ->
-            val now = System.currentTimeMillis()
-            val lots = openLots(data.jobWork, now)
-            WorkUiState(
-                lots = lots,
-                overdue = lots.count { it.isOverdue(now) },
-                countByKind = WorkKind.entries.associateWith { kind ->
-                    lots.count { it.kind == kind }
-                },
-                designsById = data.designs.associateBy { it.id },
-                karigars = data.karigars,
-                activities = data.activities.keys.sorted(),
-                // Judged separately from the open list: an approved sample is closed, so it
-                // would vanish from a screen built only out of what is still outstanding.
-                awaitingDecision = data.jobWork.filter {
-                    it.kind == WorkKind.SAMPLE &&
-                        it.outcome == SampleOutcome.PENDING &&
-                        it.receivedQuantity > 0
-                }
-            )
-        }
+    val state: StateFlow<WorkUiState> = combine(repository.biData, repository.isDatabaseReady) { data, ready ->
+        val now = System.currentTimeMillis()
+        val lots = openLots(data.jobWork, now)
+        WorkUiState(
+            loaded = ready,
+            lots = lots,
+            overdue = lots.count { it.isOverdue(now) },
+            countByKind = WorkKind.entries.associateWith { kind ->
+                lots.count { it.kind == kind }
+            },
+            designsById = data.designs.associateBy { it.id },
+            karigars = data.karigars,
+            activities = data.activities.keys.sorted(),
+            // Judged separately from the open list: an approved sample is closed, so it
+            // would vanish from a screen built only out of what is still outstanding.
+            awaitingDecision = data.jobWork.filter {
+                it.kind == WorkKind.SAMPLE &&
+                    it.outcome == SampleOutcome.PENDING &&
+                    it.receivedQuantity > 0
+            }
+        )
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkUiState())
 
@@ -81,40 +81,30 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
 
     // #region Doing things
 
-    fun startSample(
+    // Each add returns why it failed, or null, so its form stays open until the save is in.
+    suspend fun startSample(
         name: String,
         karigar: String,
         activity: String,
         note: String,
         photo: String?,
         voice: String?
-    ) {
-        viewModelScope.launch {
-            _message.value = repository.startSample(name, karigar, activity, note, photo, voice)
-        }
-    }
+    ): String? = viewModelScope.async {
+        repository.startSample(name, karigar, activity, note, photo, voice)
+    }.await()
 
-    fun startProduction(
+    suspend fun startProduction(
         designId: String,
         karigar: String,
         activity: String,
         quantities: Map<String, Int>,
         batchNumber: Int,
         note: String
-    ) {
-        viewModelScope.launch {
-            _message.value = repository.startProduction(
-                designId,
-                karigar,
-                activity,
-                quantities,
-                batchNumber,
-                note
-            )
-        }
-    }
+    ): String? = viewModelScope.async {
+        repository.startProduction(designId, karigar, activity, quantities, batchNumber, note)
+    }.await()
 
-    fun startAlteration(
+    suspend fun startAlteration(
         designId: String,
         size: String,
         karigar: String,
@@ -122,12 +112,9 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
         note: String,
         photo: String?,
         voice: String?
-    ) {
-        viewModelScope.launch {
-            _message.value =
-                repository.startAlteration(designId, size, karigar, quantity, note, photo, voice)
-        }
-    }
+    ): String? = viewModelScope.async {
+        repository.startAlteration(designId, size, karigar, quantity, note, photo, voice)
+    }.await()
 
     /**
      * What to make, per size, for a design about to be ordered.
@@ -185,6 +172,8 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
  * "needs you" and would otherwise disappear from the screen entirely.
  */
 data class WorkUiState(
+    /** False until the catalogue has opened, so "Nothing is out" never flashes first. */
+    val loaded: Boolean = false,
     val lots: List<WorkLot> = emptyList(),
     val overdue: Int = 0,
     val countByKind: Map<WorkKind, Int> = emptyMap(),

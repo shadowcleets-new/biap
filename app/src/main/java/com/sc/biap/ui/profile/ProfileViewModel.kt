@@ -36,6 +36,17 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
+    /** The last stored details, to go back to when an edit is thrown away. */
+    private var saved = UserProfile()
+
+    fun discard() {
+        _uiState.update { it.copy(draft = seedFromAccount(saved), isDirty = false) }
+    }
+
+    fun savedShown() {
+        _uiState.update { it.copy(savedAt = null) }
+    }
+
     /** After a sign-in method is linked. */
     fun refreshSignInMethods() {
         _uiState.update { it.copy(signInMethods = readSignInMethods()) }
@@ -44,6 +55,7 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
     init {
         viewModelScope.launch {
             repository.profile.collect { stored ->
+                saved = stored
                 _uiState.update { current ->
                     // An edit in progress must survive a sync landing underneath it; only
                     // adopt stored values while the form is untouched.
@@ -129,6 +141,7 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             repository.saveProfile(draft)
+            saved = draft
             _uiState.update {
                 it.copy(isSaving = false, isDirty = false, savedAt = System.currentTimeMillis())
             }

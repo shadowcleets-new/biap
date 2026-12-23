@@ -35,12 +35,12 @@ object StockLevel {
 
     fun load(context: android.content.Context) {
         _low.intValue = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getInt(KEY, DEFAULT).coerceIn(RANGE)
+            .getInt(CompanyPrefs.key(context, KEY), DEFAULT).coerceIn(RANGE)
     }
 
     fun set(context: android.content.Context, value: Int) {
         val v = value.coerceIn(RANGE)
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putInt(KEY, v).apply()
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putInt(CompanyPrefs.key(context, KEY), v).apply()
         _low.intValue = v
     }
 }

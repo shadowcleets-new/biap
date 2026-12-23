@@ -122,14 +122,7 @@ class KarigarAssignmentTest {
     }
 
     @Test
-    fun `the seeded lists are what the owner asked for`() {
-        assertEquals(11, DEFAULT_KARIGARS.size)
-        assertTrue("Deen Mohd." in DEFAULT_KARIGARS)
-        assertTrue("Umesh Devaliya" in DEFAULT_KARIGARS)
-        assertEquals(5, Activities.DEFAULTS.size)
-        assertEquals(
-            listOf("Making (Cutting/Stitching)", "Katha", "Embroidery", "Dyeing", "Printing"),
-            Activities.DEFAULTS
-        )
+    fun `the seeded activities are what the owner asked for`() {
+        assertEquals(listOf("Making (Cutting/Stitching)", "Katha", "Embroidery", "Dyeing", "Printing"), Activities.DEFAULTS)
     }
 }

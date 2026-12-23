@@ -85,6 +85,27 @@ describe('inviting a buyer shop', () => {
     await assertFails(joinBatch(as('thief', phone('+918')), 'thief', 'phone:+919', 'shopX'));
   });
 
+  test('one invite founds one shop, even within one batch', async () => {
+    await seedInvite('phone:+919', buyerInvite());
+    const db = as('newbie', phone('+919'));
+    const b = writeBatch(db);
+    for (const shop of ['shopOne', 'shopTwo']) {
+      b.set(doc(db, `companies/${shop}`), { name: 'Sharma Garments', kind: 'TRADER', createdBy: 'newbie', owners: ['newbie'], inviteKey: 'phone:+919' });
+      b.set(doc(db, `companies/${shop}/members/newbie`), { role: 'OWNER', status: 'active' });
+      b.set(doc(db, `${M}/buyers/${shop}`), { name: 'Sharma Garments', status: 'active', inviteKey: 'phone:+919' });
+    }
+    b.set(doc(db, 'users/newbie'), { company: 'shopOne' });
+    b.delete(doc(db, 'invites/phone:+919'));
+    await assertFails(b.commit());
+  });
+
+  test('a buyer invite from a removed Admin, or one with a long life, is worthless', async () => {
+    await assertFails(setDoc(doc(as('owner'), 'invites/phone:+911'), buyerInvite({ expiresAt: Timestamp.fromMillis(Date.now() + 30 * 864e5) })));
+    await seedInvite('phone:+919', buyerInvite({ invitedBy: 'admin' }));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `${M}/members/admin`), { role: 'ADMIN', status: 'removed' }));
+    await assertFails(joinBatch(as('newbie', phone('+919')), 'newbie', 'phone:+919', 'shopNew'));
+  });
+
   test('the shop name must be the invited one', async () => {
     await seedInvite('phone:+919', buyerInvite());
     await assertFails(joinBatch(as('newbie', phone('+919')), 'newbie', 'phone:+919', 'shopNew', 'Someone Else'));

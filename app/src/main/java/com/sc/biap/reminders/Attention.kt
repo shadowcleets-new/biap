@@ -22,10 +22,10 @@ object Attention {
         return repo.biData.value.designs.filterNot { it.isArchived }.summarise()
     }
 
-    /** "20 running low · 3 sold out" - the banner's second line. */
+    /** "20 running low · 3 out of stock" - the banner's second line. */
     fun detail(s: CatalogueSummary): String = buildList {
         if (s.designsLow > 0) add("${s.designsLow} running low")
-        if (s.designsOut > 0) add("${s.designsOut} sold out")
+        if (s.designsOut > 0) add("${s.designsOut} out of stock")
     }.joinToString(" · ")
 
     fun headline(s: CatalogueSummary): String = if (s.isClear) {

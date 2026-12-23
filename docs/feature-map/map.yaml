@@ -55,6 +55,15 @@ nodes:
       - "app/src/main/java/com/sc/biap/ui/Permissions.kt::fun seesPrices()"
       - "firestore.rules::function seesPrices()"
     links: {reads: [role.owner, role.admin, role.manager, role.accountant]}
+  perm.shopHasNoWorkshop:
+    kind: rule
+    name: 'A buyer shop has no workshop or batch costs: not synced, controls, routes and wording hidden'
+    code:
+      - "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::fun capsFor"
+      - "app/src/main/java/com/sc/biap/ui/Permissions.kt::val LocalIsShop"
+      - "app/src/main/java/com/sc/biap/Navigation.kt::private fun WorkshopOnly"
+      - "firestore.rules::function hasWorkshop"
+    links: {gated_by: [perm.seesWorkshop, perm.seesPrices]}
   perm.seesWorkshop:
     kind: rule
     name: 'May see karigars and their work (Owner, Admin, Manager)'
@@ -96,13 +105,13 @@ nodes:
     links: {reads: [perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople, perm.canAssign]}
   rule.storage:
     kind: rule
-    name: 'Storage rules - photos (members), workshop media (workshop roles); membership read from companies/main/members, falling back to members/ before the move; needs IAM role firebaserules.firestoreServiceAgent'
-    code: ["storage.rules::match /media/{key}", "storage.rules::function newMember", "storage.rules::function oldMember"]
-    links: {reads: [cloud.members]}
+    name: 'Storage rules - photos (members), workshop media (workshop roles); a shop''s design photos (that shop''s members); supplier photos refused to users.blocked; membership read from companies/main/members, falling back to members/ before the move; needs IAM role firebaserules.firestoreServiceAgent'
+    code: ["storage.rules::match /media/{key}", "storage.rules::match /companies/{cid}/media/{key}", "storage.rules::function newMember", "storage.rules::function oldMember", "storage.rules::match /shop/{cid}/{designId}/{file}"]
+    links: {reads: [cloud.members, cloud.buyers]}
   test.rules:
     kind: job
     name: 'Rule tests (48) - every role against every record'
-    code: ["firestore-tests/rules.test.js::describe('catalogue, prices and workshop'", "firestore-tests/storage.test.js::karigar work photos", "firestore-tests/storage.test.js::after the move, membership is read from companies/main first"]
+    code: ["firestore-tests/rules.test.js::describe('catalogue, prices and workshop'", "firestore-tests/storage.test.js::karigar work photos", "firestore-tests/storage.test.js::after the move, membership is read from companies/main first", "firestore-tests/storage.test.js::the main company is not reachable through the shop folders"]
     links: {reads: [rule.firestore, rule.storage]}
 
   # ---------------------------------------------------------------- company records (cloud)
@@ -123,7 +132,7 @@ nodes:
     links: {gated_by: [perm.canShare]}
   cloud.buyers:
     kind: cloud
-    name: 'companies/main/buyers + companies/<shop>/suppliers + users/{uid} - buyer shops and their link'
+    name: 'companies/main/buyers + companies/<shop>/suppliers + users/{uid} (shop, blocked) - buyer shops, their link and their logins'
     code: ["firestore.rules::match /buyers/{shop}", "firestore.rules::match /users/{uid}"]
     links: {gated_by: [perm.managesPeople]}
   sync.shopCatalogue:
@@ -136,6 +145,25 @@ nodes:
     name: 'Company root - which layout is live (company/main.movedTo); every Firestore path goes through it'
     code: ["app/src/main/java/com/sc/biap/data/company/CompanyRoot.kt::object CompanyRoot"]
     links: {reads: [cloud.company], feeds: [sync.engine, sync.membership]}
+  cloud.release:
+    kind: cloud
+    name: 'releases/android - the app version on offer (file, size, hash); written only by tools/publish_release.py'
+    code: ["firestore.rules::match /releases/{release}", "tools/publish_release.py::def go_live"]
+    links: {gated_by: [rule.activeAnywhere]}
+  rule.activeAnywhere:
+    kind: rule
+    name: 'Any active person, main company staff or shop member, may read the release record'
+    code: ["firestore.rules::function mayGetUpdates"]
+  job.appUpdate:
+    kind: job
+    name: 'AppUpdater - downloads the published version, checks hash and version, installs; every 6 h and when the record changes'
+    code: ["app/src/main/java/com/sc/biap/update/AppUpdater.kt::object AppUpdater", "app/src/main/java/com/sc/biap/update/Release.kt::fun isNewerThan"]
+    links: {reads: [cloud.release], opens: [screen.update]}
+  screen.update:
+    kind: screen
+    name: 'Update BIAP - covers the app when a newer version is downloaded; browser fallback if the install fails'
+    code: ["app/src/main/java/com/sc/biap/update/UpdateGate.kt::fun UpdateGate"]
+    links: {reads: [cloud.release]}
   cloud.members:
     kind: cloud
     name: 'members/{uid} - role, status (active/suspended/removed/replaced), name, contact'
@@ -146,6 +174,21 @@ nodes:
     name: 'invites/phone:+91.. or email:.. - role, 7-day expiry, replaces (re-invite)'
     code: ["firestore.rules::match /invites/{key}", "app/src/main/java/com/sc/biap/data/InviteStore.kt::DAYS_VALID"]
     links: {gated_by: [perm.canAssign]}
+  cloud.shopInvites:
+    kind: cloud
+    name: 'shopInvites/<shop>_<phone or email> - a shop''s employee invites: shop id and name, sender''s verified contact, role (never Owner), 7-day expiry; declined by the invitee'
+    code: ["firestore.rules::match /shopInvites/{id}", "app/src/main/java/com/sc/biap/data/InviteStore.kt::fun shopInviteId", "app/src/main/java/com/sc/biap/data/company/Membership.kt::suspend fun declineInvite"]
+    links: {gated_by: [perm.canAssign]}
+  ctl.leaveShop:
+    kind: control
+    name: 'Leave this shop - non-Owner, from Settings or the paused screen; frees the login for another invite, supplier photos blocked'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/ShopSettings.kt::fun LeaveShop", "app/src/main/java/com/sc/biap/data/company/Membership.kt::suspend fun leaveShop"]
+    links: {writes: [cloud.members, cloud.buyers]}
+  setting.company:
+    kind: setting
+    name: 'Which company the sizes made and low-stock level on this phone belong to (one value each per company)'
+    code: ["app/src/main/java/com/sc/biap/data/CompanyPrefs.kt::object CompanyPrefs"]
+    links: {feeds: [setting.houseSizes, setting.lowAt]}
   cloud.audit:
     kind: cloud
     name: 'audit - access changes; Owner/Admin read; nobody edits'
@@ -165,7 +208,7 @@ nodes:
     kind: cloud
     name: 'designWorkshop/{id} - karigars on a design'
     code: ["firestore.rules::match /designWorkshop/{id}"]
-    links: {gated_by: [perm.seesWorkshop]}
+    links: {gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop]}
   cloud.batches:
     kind: cloud
     name: 'batches/{id} - production run, pieces left (counter)'
@@ -175,7 +218,7 @@ nodes:
     kind: cloud
     name: 'batchCosts/{id} - what a run cost'
     code: ["firestore.rules::match /batchCosts/{id}"]
-    links: {gated_by: [perm.seesPrices]}
+    links: {gated_by: [perm.shopHasNoWorkshop, perm.seesPrices]}
   cloud.orders:
     kind: cloud
     name: 'orders/{id} - pieces only'
@@ -190,12 +233,12 @@ nodes:
     kind: cloud
     name: 'karigars/{id}'
     code: ["firestore.rules::match /karigars/{id}"]
-    links: {gated_by: [perm.seesWorkshop]}
+    links: {gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop]}
   cloud.jobWork:
     kind: cloud
     name: 'jobWork/{id} - pieces out with karigars, samples, alterations'
     code: ["firestore.rules::match /jobWork/{id}"]
-    links: {gated_by: [perm.seesWorkshop]}
+    links: {gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop]}
   cloud.activities:
     kind: cloud
     name: 'workshop/activities - activity names (embroidery, dyeing ...)'
@@ -218,9 +261,15 @@ nodes:
     links: {gated_by: [perm.seesPrices, perm.seesWorkshop]}
   cloud.media:
     kind: cloud
-    name: 'Storage media/{key} - design photos; job photos and voice notes'
-    code: ["storage.rules::match /media/{key}", "app/src/main/java/com/sc/biap/util/DriveImageStore.kt::child(\"media/$key\")"]
+    name: 'Storage media/{key} (main) and companies/<shop>/media/{key} - design photos; job photos and voice notes (main only)'
+    code: ["storage.rules::match /media/{key}", "storage.rules::match /companies/{cid}/media/{key}", "app/src/main/java/com/sc/biap/util/DriveImageStore.kt::fun mediaFolder"]
     links: {gated_by: [rule.storage]}
+
+  job.photoUpload:
+    kind: job
+    name: 'ImageUploadWorker - uploads for the account that queued it, after its company is known'
+    code: ["app/src/main/java/com/sc/biap/util/ImageUploadWorker.kt::class ImageUploadWorker", "app/src/main/java/com/sc/biap/util/DriveImageStore.kt::suspend fun companyFolder", "app/src/main/java/com/sc/biap/data/company/CompanyRoot.kt::fun prefixOf"]
+    links: {writes: [cloud.media, val.design.photos]}
 
   # ---------------------------------------------------------------- sync engine
   sync.engine:
@@ -228,14 +277,14 @@ nodes:
     name: 'CompanySync - live two-way sync; three-way merge; stock adds up; settles only on server confirm'
     code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::object CompanySync"]
     links:
-      reads: [store.room, sync.base, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.batches, cloud.batchCosts, cloud.orders, cloud.orderPrices, cloud.karigars, cloud.jobWork, cloud.activities, cloud.fields, cloud.settings, cloud.history]
+      reads: [perm.shopHasNoWorkshop, store.room, sync.base, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.batches, cloud.batchCosts, cloud.orders, cloud.orderPrices, cloud.karigars, cloud.jobWork, cloud.activities, cloud.fields, cloud.settings, cloud.history]
       writes: [store.room, sync.base, setting.houseSizes, setting.lowAt]
       feeds: [sync.mapping, sync.merge]
   sync.mapping:
     kind: job
     name: 'CompanyDocs - phone data <-> company records; decides what each role holds'
     code: ["app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::object CompanyDocs"]
-    links: {reads: [perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople]}
+    links: {reads: [perm.shopHasNoWorkshop, perm.seesPrices, perm.seesWorkshop, perm.editsCatalogue, perm.managesPeople]}
   sync.merge:
     kind: job
     name: 'ThreeWay - take theirs / send ours / merge; COUNTERS stock.* and remaining add up'
@@ -246,9 +295,9 @@ nodes:
     code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::.base.json"]
   sync.membership:
     kind: job
-    name: 'Membership - live role/status of the signed-in person; claim company; accept invite'
+    name: 'Membership - live role/status of the signed-in person; claim company; accept a company, buyer or shop-employee invite'
     code: ["app/src/main/java/com/sc/biap/data/company/Membership.kt::object Membership"]
-    links: {reads: [cloud.members, cloud.invites, cloud.company], writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], feeds: [screen.gate]}
+    links: {reads: [cloud.members, cloud.invites, cloud.shopInvites, cloud.company], writes: [cloud.members, cloud.company, cloud.invites, cloud.shopInvites, cloud.buyers, cloud.audit], feeds: [screen.gate]}
   job.wipeOnRemoval:
     kind: job
     name: 'Paused/removed -> phone deletes company data, cached photos, widget summary'
@@ -325,7 +374,7 @@ nodes:
     kind: value
     name: 'Batch price per piece'
     code: ["app/src/main/java/com/sc/biap/data/Batch.kt::val price: Long"]
-    links: {syncs_to: [cloud.batchCosts], gated_by: [perm.seesPrices]}
+    links: {syncs_to: [cloud.batchCosts], gated_by: [perm.shopHasNoWorkshop, perm.seesPrices]}
   val.order:
     kind: value
     name: 'Order - lines of design/size/quantity'
@@ -355,7 +404,7 @@ nodes:
   # ---------------------------------------------------------------- settings
   setting.houseSizes:
     kind: setting
-    name: 'Sizes you make (Business Hub > Settings)'
+    name: 'Sizes you make (Business Hub > Sizes)'
     code: ["app/src/main/java/com/sc/biap/data/HouseSizes.kt::object HouseSizes"]
     links: {syncs_to: [cloud.settings], gated_by: [perm.managesPeople]}
   setting.lowAt:
@@ -400,11 +449,11 @@ nodes:
     links: {reads: [sync.membership], writes: [cloud.company, cloud.members, cloud.invites], opens: [screen.catalogue]}
   screen.catalogue:
     kind: screen
-    name: 'Portfolio (catalogue) - search, filters, attention banner, size cells'
-    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun MainScreen", "app/src/main/java/com/sc/biap/ui/main/CatalogueRow.kt::onLongClickLabel = \"Change stock\""]
+    name: 'Inventory (catalogue) - search, filters, attention banner, size cells'
+    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun MainScreen", "app/src/main/java/com/sc/biap/ui/main/CatalogueRow.kt::onLongClickLabel = if (edits) \"Change stock\" else null"]
     links:
       reads: [val.design.name, val.design.photos, val.stock, val.price, val.archived, setting.lowAt]
-      opens: [screen.designDetail, screen.addDesign, screen.sizeSheet, screen.cataloguePdf, screen.accountMenu, screen.orders, screen.workshop]
+      opens: [screen.designDetail, screen.addDesign, screen.sizeSheet, screen.cataloguePdf, screen.accountMenu, screen.orders, screen.workshop, screen.buyerHome]
   ctl.stockNudge:
     kind: control
     name: 'Long-press a size -> One less / One more'
@@ -442,7 +491,7 @@ nodes:
     links:
       writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.history]
       reads: [setting.houseSizes]
-      gated_by: [perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]
+      gated_by: [perm.shopHasNoWorkshop, perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop]
   screen.designDetail:
     kind: screen
     name: 'Design page - matrix, edit (Accountant: prices only), archive, duplicate, delete, share, QR, history, insights'
@@ -451,7 +500,7 @@ nodes:
       writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.archived, val.history]
       reads: [val.history, val.order, val.batch, setting.houseSizes]
       opens: [screen.sizeSheet, out.shareCard, out.qrLabels]
-      gated_by: [perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop, perm.canShare]
+      gated_by: [perm.shopHasNoWorkshop, perm.editsCatalogue, perm.seesPrices, perm.seesWorkshop, perm.canShare]
   ctl.duplicate:
     kind: control
     name: 'Duplicate as a new colour'
@@ -474,7 +523,7 @@ nodes:
     links:
       writes: [val.batch, val.batch.cost, val.stock, val.jobWork]
       reads: [val.batch, val.jobWork, val.price]
-      gated_by: [perm.editsCatalogue, perm.seesWorkshop, perm.seesPrices]
+      gated_by: [perm.shopHasNoWorkshop, perm.editsCatalogue, perm.seesWorkshop, perm.seesPrices]
   ctl.voiceEntry:
     kind: control
     name: 'Bol kar bhariye - speak a send-out'
@@ -494,7 +543,7 @@ nodes:
     kind: screen
     name: 'Workshop tab / Business Hub - karigars & activities, work management, attribute spellings, settings'
     code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubMenu.kt::fun BusinessHubScreen"]
-    links: {opens: [screen.karigars, screen.workManagement, screen.hubSettings], gated_by: [perm.seesWorkshop]}
+    links: {opens: [screen.karigars, screen.workManagement, screen.hubSettings], gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop]}
   screen.karigars:
     kind: screen
     name: 'Karigars & activities - add, rename, merge, remove, assign activities'
@@ -507,19 +556,31 @@ nodes:
     links: {writes: [val.jobWork, val.stock], gated_by: [perm.seesWorkshop]}
   screen.hubSettings:
     kind: screen
-    name: 'Business Hub > Settings - sizes you make'
+    name: 'Business Hub > Sizes - sizes you make'
     code: ["app/src/main/java/com/sc/biap/ui/hub/HubSettingsScreen.kt::fun HubSettingsScreen"]
     links: {writes: [setting.houseSizes], gated_by: [perm.seesWorkshop]}
   screen.accountMenu:
     kind: screen
-    name: 'Account menu - sync, profile, Business Hub, PDF, Team Access, settings, sign out'
+    name: 'Account menu - sync, profile, Workshop, PDF, Team access, settings, sign out'
     code: ["app/src/main/java/com/sc/biap/ui/main/AccountMenu.kt::fun AccountMenu"]
-    links: {opens: [screen.profile, screen.workshop, screen.cataloguePdf, screen.teamAccess, screen.settings], gated_by: [perm.seesWorkshop, perm.canShare, perm.managesPeople]}
+    links: {opens: [screen.profile, screen.workshop, screen.cataloguePdf, screen.teamAccess, screen.settings], gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop, perm.canShare, perm.managesPeople]}
   screen.settings:
     kind: screen
     name: 'Settings - security, backup file, archived designs, running low, widget names, reminders, appearance'
     code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::fun SettingsScreen"]
-    links: {writes: [setting.appLock, setting.lowAt, setting.widgetNames, setting.weeklyReminder, setting.theme, store.backupFile], opens: [screen.archived]}
+    links: {writes: [setting.appLock, setting.lowAt, setting.widgetNames, setting.weeklyReminder, setting.theme, store.backupFile], opens: [screen.archived, screen.shopSettings]}
+  screen.shopSettings:
+    kind: screen
+    name: 'Settings > Your shop (shop only) - shop name (Owner), sizes made (Owner, Admin)'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/ShopSettings.kt::fun ShopSettings"]
+    links: {writes: [cloud.company], opens: [screen.hubSettings], gated_by: [perm.managesPeople]}
+  perm.shopNoImport:
+    kind: rule
+    name: 'A shop cannot import guest-workspace designs or restore a backup file (either could put the manufacturer catalogue into a shop)'
+    code:
+      - "app/src/main/java/com/sc/biap/data/DefaultDataRepository.kt::override suspend fun restoreBackupFile"
+      - "app/src/main/java/com/sc/biap/data/DefaultDataRepository.kt::override suspend fun mergeGuestData"
+    links: {gated_by: [perm.shopHasNoWorkshop]}
   screen.archived:
     kind: screen
     name: 'Settings > Archived designs - list and Restore'
@@ -533,8 +594,8 @@ nodes:
   screen.teamAccess:
     kind: screen
     name: 'Team Access - members, roles, pause/remove, re-invite, invites, activity log'
-    code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Team Access"]
-    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.audit], reads: [cloud.members, cloud.invites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign], opens: [screen.moveCompany, screen.buyers]}
+    code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementScreen.kt::Team access"]
+    links: {writes: [cloud.members, cloud.company, cloud.invites, cloud.shopInvites, cloud.buyers, cloud.audit], reads: [cloud.members, cloud.invites, cloud.shopInvites, cloud.audit], gated_by: [perm.managesPeople, perm.canAssign], opens: [screen.moveCompany, screen.buyers]}
   screen.moveCompany:
     kind: screen
     name: 'Company move (Owner) - freeze, copy, compare counts, finish; old layout kept as backup'
@@ -552,8 +613,8 @@ nodes:
     links: {sits_on: [screen.designDetail], writes: [cloud.shopCatalogue], gated_by: [perm.canShare]}
   screen.buyerHome:
     kind: screen
-    name: 'Buyer view - the supplier designs chosen for this shop, as catalogue rows; photos, name, category, sizes; no prices or stock'
-    code: ["app/src/main/java/com/sc/biap/ui/buyer/BuyerHomeScreen.kt::fun BuyerHomeScreen"]
+    name: 'Supplier tab (shop only, where Workshop sits) - the supplier designs chosen for this shop, as catalogue rows; photos, name, category, sizes; no prices or stock'
+    code: ["app/src/main/java/com/sc/biap/ui/buyer/BuyerHomeScreen.kt::fun SupplierTab"]
     links: {reads: [cloud.shopCatalogue, cloud.buyers]}
   screen.cataloguePdf:
     kind: screen
@@ -602,17 +663,17 @@ nodes:
   ctl.addBatch:
     kind: control
     name: 'Add batch (size sheet) - batch no., pieces, price per piece, note'
-    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Add batch for size $size"]
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Add batch for size $shown"]
     links: {sits_on: [screen.sizeSheet], writes: [val.batch, val.batch.cost, val.stock], gated_by: [perm.editsCatalogue, perm.seesPrices]}
   ctl.makeMore:
     kind: control
     name: 'Make more (size sheet) - commission a karigar for more pieces'
-    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Make more of size $size"]
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Make more of size ${SizeUtils.label(size)}"]
     links: {sits_on: [screen.sizeSheet], writes: [val.jobWork], reads: [val.karigar], gated_by: [perm.seesWorkshop]}
   ctl.sendOut:
     kind: control
     name: 'Send these pieces for work - karigar, activity, how many, note (or speak it)'
-    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Send size $size out"]
+    code: ["app/src/main/java/com/sc/biap/ui/design/SizeBatchSheet.kt::Send size ${SizeUtils.label(size)} out"]
     links: {sits_on: [screen.sizeSheet], writes: [val.jobWork, val.stock], reads: [val.karigar, cloud.activities], opens: [ctl.voiceEntry], gated_by: [perm.editsCatalogue, perm.seesWorkshop]}
   ctl.receiveWork:
     kind: control
@@ -683,7 +744,7 @@ nodes:
     kind: control
     name: 'Invite (Team Access) - phone or Google email, role, 7 days; message ready to send'
     code: ["app/src/main/java/com/sc/biap/ui/profile/AccessManagementViewModel.kt::fun invite(raw: String"]
-    links: {sits_on: [screen.teamAccess], writes: [cloud.invites, cloud.audit], gated_by: [perm.canAssign]}
+    links: {sits_on: [screen.teamAccess], writes: [cloud.invites, cloud.shopInvites, cloud.audit], gated_by: [perm.canAssign]}
   ctl.changeRole:
     kind: control
     name: 'Change someone''s role (Team Access) - Owner changes move the Owners list too'
@@ -693,7 +754,7 @@ nodes:
     kind: control
     name: 'Pause access / Give access again / Remove from company'
     code: ["app/src/main/java/com/sc/biap/data/AccessLevelStore.kt::suspend fun setStatus"]
-    links: {sits_on: [screen.teamAccess], writes: [cloud.members, cloud.company, cloud.audit], feeds: [job.wipeOnRemoval], gated_by: [perm.canAssign]}
+    links: {sits_on: [screen.teamAccess], writes: [cloud.members, cloud.company, cloud.buyers, cloud.audit], feeds: [job.wipeOnRemoval], gated_by: [perm.canAssign]}
   ctl.reinvite:
     kind: control
     name: 'Re-invite (new number or account) - same person, same role; old login retired'
@@ -713,14 +774,14 @@ nodes:
     kind: control
     name: 'Join as <role> (company gate) - uses the invite for this verified phone/email'
     code: ["app/src/main/java/com/sc/biap/data/company/Membership.kt::suspend fun acceptInvite"]
-    links: {sits_on: [screen.gate], writes: [cloud.members, cloud.invites, cloud.company, cloud.audit]}
+    links: {sits_on: [screen.gate], writes: [cloud.members, cloud.invites, cloud.shopInvites, cloud.buyers, cloud.company, cloud.audit]}
   ctl.syncNow:
     kind: control
-    name: 'Sync now (header button, pull to refresh, account menu)'
+    name: 'Sync now (pull to refresh, account menu)'
     code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::suspend fun syncNow"]
     links: {sits_on: [screen.catalogue, screen.accountMenu], feeds: [sync.engine]}
   ctl.backupFile:
     kind: control
     name: 'Backup file - export / restore an encrypted .biap (passphrase)'
-    code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::SectionLabel(\"Backup file\")"]
+    code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::SectionHeader(\"Backup file\")"]
     links: {sits_on: [screen.settings], writes: [store.backupFile, store.room]}

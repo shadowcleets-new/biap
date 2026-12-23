@@ -10,6 +10,7 @@ import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.AccessLevelStore
 import com.sc.biap.data.InviteStore
 import com.sc.biap.data.OrgMember
+import com.sc.biap.data.company.CompanyRoot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,8 @@ data class AccessManagementUiState(
      */
     val smsToSend: PendingSms? = null,
     val error: String? = null,
+    /** Why the last invite was not created; the invite sheet stays open to show it. */
+    val inviteError: String? = null,
     val lastChange: String? = null
 )
 
@@ -67,8 +70,7 @@ class AccessManagementViewModel : ViewModel() {
                     // rules are not published yet - worth saying, rather than showing an
                     // empty screen that looks like an organisation of one.
                     error = if (level.level.canManageAccess && members.isEmpty()) {
-                        "No colleagues could be read. If this is unexpected, check that the " +
-                            "Firestore rules are published."
+                        "No colleagues could be read. Check your connection and try again"
                     } else {
                         null
                     }
@@ -81,7 +83,7 @@ class AccessManagementViewModel : ViewModel() {
     fun assignableLevels(member: OrgMember): List<AccessLevel> {
         val actor = _uiState.value.myLevel
         if (member.isSelf) return emptyList()
-        return AccessLevel.entries.filter { actor.canAssign(member.level, it) }
+        return AccessLevel.entries.filter { actor.canOffer(member.level, it, CompanyRoot.isShop.value) }
     }
 
     fun assign(member: OrgMember, newLevel: AccessLevel) {
@@ -101,7 +103,7 @@ class AccessManagementViewModel : ViewModel() {
                 it.copy(
                     members = members,
                     pendingUid = null,
-                    lastChange = "${member.displayName} is now ${newLevel.label}."
+                    lastChange = "${member.displayName} is now ${newLevel.label}"
                 )
             }
         }
@@ -111,7 +113,7 @@ class AccessManagementViewModel : ViewModel() {
     fun invitableLevels(): List<AccessLevel> {
         val actor = _uiState.value.myLevel
         return AccessLevel.entries.filter {
-            it != AccessLevel.VIEWER && actor.canAssign(AccessLevel.VIEWER, it)
+            it != AccessLevel.VIEWER && actor.canOffer(AccessLevel.VIEWER, it, CompanyRoot.isShop.value)
         }
     }
 
@@ -123,14 +125,14 @@ class AccessManagementViewModel : ViewModel() {
     fun invite(raw: String, level: AccessLevel, replaces: String? = null) {
         val key = InviteStore.keyFor(raw)
         if (key == null) {
-            _uiState.update { it.copy(error = "Enter a phone number or a Google account email.") }
+            _uiState.update { it.copy(inviteError = "Enter a phone number or a Google account email") }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isInviting = true, error = null, lastChange = null) }
+            _uiState.update { it.copy(isInviting = true, inviteError = null, lastChange = null) }
             val error = InviteStore.invite(_uiState.value.myLevel, key, level, replaces)
             if (error != null) {
-                _uiState.update { it.copy(isInviting = false, error = error) }
+                _uiState.update { it.copy(isInviting = false, inviteError = error) }
                 return@launch
             }
             val invites = InviteStore.pending().filter { it.kind == "staff" }
@@ -140,10 +142,14 @@ class AccessManagementViewModel : ViewModel() {
                     invites = invites,
                     isInviting = false,
                     smsToSend = PendingSms(stored.contact, InviteStore.messageFor(stored), stored.isEmail),
-                    lastChange = "Invited ${stored.contact} as ${level.label}."
+                    lastChange = "Invited ${stored.contact} as ${level.label}"
                 )
             }
         }
+    }
+
+    fun clearInviteError() {
+        _uiState.update { it.copy(inviteError = null) }
     }
 
     /** Suspend, remove or reactivate someone. */
@@ -159,9 +165,9 @@ class AccessManagementViewModel : ViewModel() {
                     error = error,
                     lastChange = if (error == null) {
                         "${member.displayName} " + when (status) {
-                            "suspended" -> "is paused."
-                            "removed" -> "has been removed."
-                            else -> "has access again."
+                            "suspended" -> "is paused"
+                            "removed" -> "has been removed"
+                            else -> "has access again"
                         }
                     } else {
                         null
@@ -184,7 +190,7 @@ class AccessManagementViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     invites = it.invites.filterNot { existing -> existing.key == invite.key },
-                    lastChange = "Invite for ${invite.contact} withdrawn."
+                    lastChange = "Invite for ${invite.contact} withdrawn"
                 )
             }
         }

@@ -18,14 +18,16 @@ import com.sc.biap.data.stats
 import com.sc.biap.data.summarise
 import com.sc.biap.ui.main.MainScreenUiState.Success
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +46,13 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
 
     private val _filters = MutableStateFlow(CatalogueFilters())
     val filters: StateFlow<CatalogueFilters> = _filters.asStateFlow()
+
+    private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Try again after a failed load. */
+    fun retryLoad() {
+        reload.tryEmit(Unit)
+    }
 
     val uiState: StateFlow<MainScreenUiState> = combine(
         dataRepository.biData,
@@ -131,7 +140,13 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         )
         out
     }
-        .catch { emit(MainScreenUiState.Error(it)) }
+        // Shows the failure, then waits for "Try again" and runs the pipeline afresh.
+        .retryWhen { cause, _ ->
+            emit(MainScreenUiState.Error(cause))
+            reload.first()
+            emit(MainScreenUiState.Loading)
+            true
+        }
         // OFF THE UI THREAD.
         //
         // viewModelScope runs on Dispatchers.Main.immediate, so all of the above - searching,
@@ -216,10 +231,12 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val orders: StateFlow<List<com.sc.biap.data.Order>> = dataRepository.biData
-        .map { data -> data.orders.sortedByDescending { it.createdAt } }
+    /** Null until the catalogue has opened, so "No orders yet" never flashes first. */
+    val orders: StateFlow<List<com.sc.biap.data.Order>?> = combine(dataRepository.biData, dataRepository.isDatabaseReady) { data, ready ->
+        if (ready) data.orders.sortedByDescending { it.createdAt } else null
+    }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * Every design, by id, for the photos and sizes an order card shows.

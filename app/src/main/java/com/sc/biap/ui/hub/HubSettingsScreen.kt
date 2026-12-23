@@ -14,39 +14,42 @@ package com.sc.biap.ui.hub
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.dp
 import com.sc.biap.data.HouseSizes
-import com.sc.biap.ui.design.TonalPill
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.auth.AuthErrorLine
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.SmallAction
+import com.sc.biap.ui.components.showUndo
+import kotlinx.coroutines.launch
 // #endregion
 
 // #region 2. Constants
@@ -56,84 +59,87 @@ private const val MAX_LABEL = 8
 // #endregion
 
 // #region 3. Main export
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val sizes = HouseSizes.sizes
-    var input by remember { mutableStateOf("") }
-    val typed = HouseSizes.normalise(input)
+    val field = rememberTextFieldState()
+    val typed = HouseSizes.normalise(field.text.toString())
     val canAdd = typed.isNotEmpty() && typed !in sizes
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     fun add(size: String) {
         HouseSizes.set(context, sizes + size)
-        input = ""
+        field.clearText()
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+    fun remove(size: String) {
+        val label = com.sc.biap.util.SizeUtils.label(size)
+        snackbars.currentSnackbarData?.dismiss()
+        // At least one size stays, or Add Design would have nothing to offer.
+        if (sizes.size <= 1) {
+            scope.launch { snackbars.showSnackbar("Keep at least one size") }
+            return
         }
+        HouseSizes.set(context, sizes - size)
+        scope.launch { snackbars.showUndo("Size $label removed") { HouseSizes.set(context, HouseSizes.sizes + size) } }
+    }
+
+    ScreenScaffold(
+        modifier = modifier,
+        title = "Sizes",
+        onBack = onBack,
+        snackbarHost = { SnackbarHost(snackbars) }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
-            HubSectionHeading("Sizes you make", hint = "Add Design offers these, smallest first. Tap one to remove it.")
+            HubSectionHeading("Sizes you make", hint = "New design offers these, smallest first. Tap one to remove it.")
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                 sizes.forEach { size ->
-                    TonalPill(
-                        text = com.sc.biap.util.SizeUtils.label(size),
-                        selected = true,
-                        // At least one size stays, or Add Design would have nothing to offer.
-                        onClick = { if (sizes.size > 1) HouseSizes.set(context, sizes - size) },
-                        leading = { Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp)) }
+                    val label = com.sc.biap.util.SizeUtils.label(size)
+                    SmallAction(
+                        label = label,
+                        icon = Icons.Default.Close,
+                        onClick = { remove(size) },
+                        modifier = Modifier.semantics { contentDescription = "Remove size $label" }
                     )
                 }
             }
 
             val missing = COMMON.filter { it !in sizes }
             if (missing.isNotEmpty()) {
-                Text("Add a common size", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("Add a common size")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                     missing.forEach { size ->
-                        TonalPill(
-                            text = com.sc.biap.util.SizeUtils.label(size),
-                            selected = false,
+                        val label = com.sc.biap.util.SizeUtils.label(size)
+                        SmallAction(
+                            label = label,
+                            icon = Icons.Default.Add,
                             onClick = { add(size) },
-                            leading = { Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp)) }
+                            modifier = Modifier.semantics { contentDescription = "Add size $label" }
                         )
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { if (it.length <= MAX_LABEL) input = it },
-                    label = { Text("Other size (e.g. 42, Free)") },
-                    singleLine = true,
-                    isError = typed.isNotEmpty() && typed in sizes,
-                    supportingText = if (typed.isNotEmpty() && typed in sizes) {
-                        { Text("Already in your sizes") }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (canAdd) add(typed) }),
-                    modifier = Modifier.weight(1f)
-                )
-                Button(onClick = { add(typed) }, enabled = canAdd) { Text("Add") }
-            }
+            val duplicate = typed.isNotEmpty() && typed in sizes
+            AuthField(
+                state = field,
+                label = "Other size",
+                supportingText = "For example 42 or Free",
+                isError = duplicate,
+                inputTransformation = InputTransformation.maxLength(MAX_LABEL),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+                onKeyboardAction = { if (canAdd) add(typed) }
+            )
+            if (duplicate) AuthErrorLine("Already in your sizes. Type a different one.")
+            Button(onClick = { add(typed) }, enabled = canAdd, shapes = ButtonDefaults.shapes()) { Text("Add size") }
         }
     }
 }

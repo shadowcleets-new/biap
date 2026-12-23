@@ -1,7 +1,8 @@
 /**
  * @file Membership.kt
  * @description Who the signed-in person is in the company: their role and whether they are
- * active. Also the two ways in - setting the company up, or accepting an invite.
+ * active. Also the ways in - setting the company up, or accepting an invite to the company,
+ * to a buyer shop, or to a shop's team - and out again: declining an invite, leaving a shop.
  *
  * Every rule here is enforced by firestore.rules; this only keeps the app in step with it.
  *
@@ -18,16 +19,20 @@ import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.sc.biap.data.AccessLevel
+import com.sc.biap.data.InviteStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 // #endregion
@@ -39,14 +44,11 @@ sealed interface MemberState {
 
     /** Signed in but not in the company. [companyExists] null when it could not be checked. */
     data class Outsider(val companyExists: Boolean?, val invite: Invite?) : MemberState
-    data class Member(val uid: String, val role: AccessLevel, val status: String, val name: String) : MemberState {
+
+    /** [invite] is only looked for once removed: another company may want this login. */
+    data class Member(val uid: String, val role: AccessLevel, val status: String, val name: String, val invite: Invite? = null) : MemberState {
         val isActive get() = status == STATUS_ACTIVE
-        val caps get() = Caps(
-            editCatalogue = role.canEditCatalogue,
-            seePrices = role.canSeePrices,
-            seeWorkshop = role.canSeeWorkshop,
-            manageSettings = role.canManageAccess
-        )
+        val caps get() = capsFor(role, CompanyRoot.isShop.value)
     }
 }
 
@@ -59,12 +61,20 @@ data class Invite(
     val kind: String = "staff",
     val cid: String? = null,
     val buyerShopName: String? = null,
-    val supplierName: String? = null
+    val supplierName: String? = null,
+    /** The shop an employee is joining. */
+    val companyName: String? = null,
+    /** The shop inviter's own verified phone or email. */
+    val invitedByContact: String? = null
 ) {
     val isBuyer: Boolean get() = kind == "buyer"
+
+    /** An employee invite from a shop: it lives in shopInvites and joins companies/{cid}. */
+    val isShopStaff: Boolean get() = !isBuyer && cid != null && cid != CompanyRoot.CID
 }
 
 const val STATUS_ACTIVE = "active"
+const val STATUS_REMOVED = "removed"
 // #endregion
 
 // #region 3. Main export
@@ -108,12 +118,16 @@ object Membership {
                 // or everything that follows is asked of a server that has not seen it yet.
                 snap != null && snap.metadata.hasPendingWrites() -> Unit
 
-                snap != null && snap.exists() -> _state.value = MemberState.Member(
-                    uid = user.uid,
-                    role = AccessLevel.fromName(snap.getString("role")),
-                    status = snap.getString("status") ?: "",
-                    name = snap.getString("displayName").orEmpty()
-                )
+                snap != null && snap.exists() -> {
+                    val member = MemberState.Member(
+                        uid = user.uid,
+                        role = AccessLevel.fromName(snap.getString("role")),
+                        status = snap.getString("status") ?: "",
+                        name = snap.getString("displayName").orEmpty()
+                    )
+                    _state.value = member
+                    if (member.status == STATUS_REMOVED) lookForNewCompany(user)
+                }
 
                 // Not a member: look for an invite and whether there is a company at all.
                 else -> refreshOutsider(user)
@@ -121,13 +135,58 @@ object Membership {
         }
     }
 
-    fun refreshOutsider(user: FirebaseUser? = FirebaseAuth.getInstance().currentUser) {
-        user ?: return
-        scope.launch {
+    fun refreshOutsider(user: FirebaseUser? = FirebaseAuth.getInstance().currentUser): Job? {
+        user ?: return null
+        return scope.launch {
             // The old company/main always exists once there is a company: it holds the pointer.
             val exists = runCatching { db.document(CompanyRoot.LEGACY_COMPANY).get().await().exists() }.getOrNull()
             val invite = runCatching { findInvite(user) }.getOrNull()
             if (listening?.startsWith("${user.uid}@") == true) _state.value = MemberState.Outsider(companyExists = exists, invite = invite)
+        }
+    }
+
+    /** For someone removed: is another company's invite waiting for this login? */
+    fun lookForNewCompany(user: FirebaseUser? = FirebaseAuth.getInstance().currentUser): Job? {
+        user ?: return null
+        return scope.launch {
+            val invite = runCatching { findInvite(user, removedFrom = CompanyRoot.idFor()) }.getOrNull()
+            _state.update {
+                if (it is MemberState.Member && it.uid == user.uid && it.status == STATUS_REMOVED) it.copy(invite = invite) else it
+            }
+        }
+    }
+
+    /** Turn an invite down: it is deleted, and the next one waiting (if any) is shown. */
+    suspend fun declineInvite(invite: Invite): String? = try {
+        val cid = invite.cid
+        val path = if (invite.isShopStaff && cid != null) "shopInvites/${InviteStore.shopInviteId(cid, invite.key)}" else "invites/${invite.key}"
+        db.document(path).delete().await()
+        if (_state.value is MemberState.Member) lookForNewCompany() else refreshOutsider()
+        null
+    } catch (e: Exception) {
+        Log.w(TAG, "decline failed: ${e.message}")
+        "Couldn't decline that invite. Check your connection and try again."
+    }
+
+    /**
+     * Leave the shop this login belongs to. Its Owner cannot. The login is then free to accept
+     * another invite, and the shop's supplier photos are closed to it.
+     */
+    suspend fun leaveShop(): String? {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return "You are not signed in"
+        return try {
+            Audit.log("Left the shop")
+            db.batch()
+                .update(
+                    db.document(CompanyRoot.path("members/$uid")),
+                    mapOf("status" to STATUS_REMOVED, "changedBy" to uid, "changedAt" to FieldValue.serverTimestamp())
+                )
+                .update(db.document("users/$uid"), "blocked", true)
+                .commit().await()
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "leave failed: ${e.message}")
+            "Couldn't leave the shop. Check your connection and try again."
         }
     }
 
@@ -136,7 +195,7 @@ object Membership {
      * this exactly once, ever. Returns null on success or a reason to show.
      */
     suspend fun claimCompany(context: android.content.Context, name: String): String? {
-        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
+        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in"
         return try {
             val batch = db.batch()
             batch.set(
@@ -168,11 +227,19 @@ object Membership {
 
     /** Join through the invite addressed to this account's own verified phone or email. */
     suspend fun acceptInvite(invite: Invite): String? {
-        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
+        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in"
         return try {
+            val shop = invite.cid?.takeIf { invite.isShopStaff }
+            // Moving on from a shop that removed this login: CompanyRoot still points there.
+            val leavingShop = CompanyRoot.isShop.value
+            val prefix = when {
+                shop != null -> CompanyRoot.prefixFor(null, shop)
+                leavingShop -> CompanyRoot.prefixFor(CompanyRoot.MOVED_TO)
+                else -> CompanyRoot.prefix.value.orEmpty()
+            }
             val batch = db.batch()
             batch.set(
-                db.document(CompanyRoot.path("members/${user.uid}")),
+                db.document(CompanyRoot.path("members/${user.uid}", prefix)),
                 identity(user) + buildMap {
                     put("role", invite.role.name)
                     put("status", STATUS_ACTIVE)
@@ -181,18 +248,26 @@ object Membership {
                     invite.replaces?.let { put("replaces", it) }
                 }
             )
-            batch.delete(db.document("invites/${invite.key}"))
+            if (shop != null) {
+                // Points CompanyRoot at the shop; the server requires it in this batch.
+                batch.set(db.document("users/${user.uid}"), mapOf("company" to shop))
+                batch.delete(db.document("shopInvites/${InviteStore.shopInviteId(shop, invite.key)}"))
+            } else {
+                batch.delete(db.document("invites/${invite.key}"))
+                // The manufacturer keeps no users record.
+                if (leavingShop) batch.delete(db.document("users/${user.uid}"))
+            }
             if (invite.replaces != null) {
                 batch.update(
-                    db.document(CompanyRoot.path("members/${invite.replaces}")),
+                    db.document(CompanyRoot.path("members/${invite.replaces}", prefix)),
                     mapOf("status" to "replaced", "replacedBy" to user.uid)
                 )
             }
             if (invite.role == AccessLevel.OWNER) {
-                val owners = (db.document(CompanyRoot.companyDoc()).get().await().get("owners") as? List<*>)
+                val owners = (db.document(CompanyRoot.companyDoc(prefix)).get().await().get("owners") as? List<*>)
                     .orEmpty().filterIsInstance<String>()
                 batch.update(
-                    db.document(CompanyRoot.companyDoc()),
+                    db.document(CompanyRoot.companyDoc(prefix)),
                     "owners",
                     owners.filterNot { it == invite.replaces } + user.uid
                 )
@@ -212,7 +287,7 @@ object Membership {
      * CompanyRoot at the shop, and the app opens the buyer's view.
      */
     suspend fun acceptBuyerInvite(invite: Invite): String? {
-        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in."
+        val user = FirebaseAuth.getInstance().currentUser ?: return "You are not signed in"
         val supplier = invite.cid
         val shopName = invite.buyerShopName
         if (supplier == null || shopName.isNullOrBlank()) return "That invite is incomplete. Ask for a new one."
@@ -243,29 +318,42 @@ object Membership {
         }
     }
 
-    private suspend fun findInvite(user: FirebaseUser): Invite? {
+    /** [removedFrom] is the company this login was removed from: it cannot re-create that record. */
+    private suspend fun findInvite(user: FirebaseUser, removedFrom: String? = null): Invite? {
         val keys = buildList {
             user.phoneNumber?.takeIf { it.isNotBlank() }?.let { add("phone:$it") }
             user.email?.takeIf { it.isNotBlank() }?.let { add("email:${it.lowercase()}") }
         }
+        // The manufacturer's invites first, then the shops'.
         for (key in keys) {
             val snap = runCatching { db.document("invites/$key").get().await() }.getOrNull() ?: continue
-            if (!snap.exists()) continue
-            val expires = snap.getTimestamp("expiresAt")
-            if (expires != null && expires < Timestamp.now()) continue
-            return Invite(
-                key = key,
-                role = AccessLevel.fromName(snap.getString("role")),
-                replaces = snap.getString("replaces"),
-                invitedByName = snap.getString("invitedByName").orEmpty(),
-                kind = snap.getString("kind") ?: "staff",
-                cid = snap.getString("cid"),
-                buyerShopName = snap.getString("buyerShopName"),
-                supplierName = snap.getString("supplierName")
-            )
+            if (!snap.exists() || snap.expired()) continue
+            if (removedFrom == CompanyRoot.CID && (snap.getString("kind") ?: "staff") == "staff") continue
+            return inviteFrom(snap, key)
+        }
+        for (key in keys) {
+            val query = db.collection("shopInvites").whereEqualTo("key", key)
+            val snap = runCatching { query.get().await() }.getOrNull()?.documents
+                ?.firstOrNull { !it.expired() && it.getString("cid") != removedFrom } ?: continue
+            return inviteFrom(snap, key)
         }
         return null
     }
+
+    private fun DocumentSnapshot.expired(): Boolean = getTimestamp("expiresAt")?.let { it < Timestamp.now() } == true
+
+    private fun inviteFrom(snap: DocumentSnapshot, key: String) = Invite(
+        key = key,
+        role = AccessLevel.fromName(snap.getString("role")),
+        replaces = snap.getString("replaces"),
+        invitedByName = snap.getString("invitedByName").orEmpty(),
+        kind = snap.getString("kind") ?: "staff",
+        cid = snap.getString("cid"),
+        buyerShopName = snap.getString("buyerShopName"),
+        supplierName = snap.getString("supplierName"),
+        companyName = snap.getString("companyName"),
+        invitedByContact = snap.getString("invitedByContact")
+    )
 }
 // #endregion
 

@@ -38,6 +38,7 @@ object CompanyRoot {
     private var shop: String? = null
     private var movedKnown = false
     private var shopKnown = false
+    private var followed: String? = null
 
     /**
      * Follows, live, where this person's company lives: users/{uid}.company names a buyer
@@ -51,8 +52,10 @@ object CompanyRoot {
         shop = null
         movedKnown = false
         shopKnown = false
+        followed = uid
+        // Unknown until both answer: the last account's company is never this one's.
+        _prefix.value = null
         if (uid == null) {
-            _prefix.value = null
             _isShop.value = false
             return
         }
@@ -86,6 +89,10 @@ object CompanyRoot {
         _prefix.value = prefixFor(movedTo, shop)
     }
 
+    /** The prefix, only once it is known for [uid] and nobody else. */
+    @Synchronized
+    fun prefixOf(uid: String): String? = _prefix.value.takeIf { followed == uid }
+
     fun prefixFor(movedTo: String?, shop: String? = null): String = when {
         !shop.isNullOrBlank() -> "companies/$shop/"
         movedTo.isNullOrBlank() -> ""
@@ -95,6 +102,9 @@ object CompanyRoot {
     fun path(relative: String, prefix: String = _prefix.value.orEmpty()): String = prefix + relative
 
     fun relative(full: String, prefix: String = _prefix.value.orEmpty()): String = full.removePrefix(prefix)
+
+    /** The company's id: "main", or the shop's. */
+    fun idFor(prefix: String = _prefix.value.orEmpty()): String = companyDoc(prefix).substringAfterLast('/')
 
     /** The company document: company/main before the move, companies/main after. */
     fun companyDoc(prefix: String = _prefix.value.orEmpty()): String = if (prefix.isEmpty()) LEGACY_COMPANY else prefix.removeSuffix("/")

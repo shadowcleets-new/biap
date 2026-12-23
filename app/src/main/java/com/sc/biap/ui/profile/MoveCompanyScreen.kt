@@ -15,31 +15,29 @@ package com.sc.biap.ui.profile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
@@ -49,8 +47,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.company.CompanyMove
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.bodyMediumStrong
-import com.sc.biap.theme.titleLargeStrong
+import com.sc.biap.ui.auth.AuthErrorLine
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.ScreenScaffold
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -78,11 +77,16 @@ class MoveCompanyViewModel : ViewModel() {
         }
     }
 
+    private fun failed(cause: Throwable, message: String): MoveState {
+        android.util.Log.w("MoveCompany", message, cause)
+        return MoveState.Failed(message)
+    }
+
     fun copy() = viewModelScope.launch {
         _state.value = MoveState.Copying(0, CompanyMove.COLLECTIONS.size)
         _state.value = runCatching {
             MoveState.Checked(CompanyMove.copy { done, total -> _state.value = MoveState.Copying(done, total) })
-        }.getOrElse { MoveState.Failed("The copy stopped part-way: ${it.message}. Nothing is lost. Try again.") }
+        }.getOrElse { failed(it, "The copy stopped part-way. Nothing is lost. Check your connection and try again.") }
     }
 
     fun finish() = viewModelScope.launch {
@@ -95,14 +99,14 @@ class MoveCompanyViewModel : ViewModel() {
             } else {
                 MoveState.Checked(counts)
             }
-        }.getOrElse { MoveState.Failed("Could not finish: ${it.message}. Try again.") }
+        }.getOrElse { failed(it, "Could not finish the move. Check your connection and try again.") }
     }
 
     fun stop() = viewModelScope.launch {
         _state.value = runCatching {
             CompanyMove.stop()
             MoveState.Ready(interrupted = false)
-        }.getOrElse { MoveState.Failed("Could not stop: ${it.message}. Try again.") }
+        }.getOrElse { failed(it, "Could not stop the move. Check your connection and try again.") }
     }
 }
 // #endregion
@@ -116,25 +120,30 @@ fun MoveCompanyScreen(
     viewModel: MoveCompanyViewModel = viewModel { MoveCompanyViewModel() }
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Company move", style = MaterialTheme.typography.titleLargeStrong) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        },
+    var confirmFinish by remember { mutableStateOf(false) }
+    if (confirmFinish) {
+        DangerDialog(
+            title = "Finish the move?",
+            body = "Every phone switches to the new place at once. Phones on an old version can then only look. The old copy stays as a backup.",
+            verb = "Finish move",
+            onDismiss = { confirmFinish = false },
+            onConfirm = {
+                confirmFinish = false
+                viewModel.finish()
+            }
+        )
+    }
+    ScreenScaffold(
+        title = "Company move",
+        onBack = onBack,
         modifier = modifier
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(AtelierSpacing.Base)
-                .verticalScroll(rememberScrollState()),
+                .padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
             when (val s = state) {
@@ -153,17 +162,16 @@ fun MoveCompanyScreen(
                         "Before you start: update the app on every phone your team uses. After the move, " +
                             "phones on the old version can still look at the catalogue, but their changes " +
                             "will not be saved. While copying (about a minute), nobody can save changes.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     if (s.interrupted) {
                         Text(
                             "A move was started and not finished. Continue it, or stop to go back to normal.",
-                            style = MaterialTheme.typography.bodyMediumStrong
+                            style = MaterialTheme.typography.bodyMediumEmphasized
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                             Button(shapes = ButtonDefaults.shapes(), onClick = { viewModel.copy() }) { Text("Continue") }
-                            OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
+                            FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
                         }
                     } else {
                         Button(shapes = ButtonDefaults.shapes(), onClick = { viewModel.copy() }) { Text("Start the move") }
@@ -172,18 +180,18 @@ fun MoveCompanyScreen(
 
                 is MoveState.Copying -> {
                     Text("Copying part ${s.done} of ${s.total}. Keep the app open.", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(progress = { s.done / s.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    LinearWavyProgressIndicator(progress = { s.done / s.total.toFloat() }, modifier = Modifier.fillMaxWidth())
                 }
 
                 is MoveState.Checked -> {
                     val ok = CompanyMove.allMatch(s.counts)
                     Text(
                         if (ok) "Every record was copied. Check the numbers, then finish." else "Some records are missing from the copy. Try again.",
-                        style = MaterialTheme.typography.bodyMediumStrong
+                        style = MaterialTheme.typography.bodyMediumEmphasized
                     )
                     Card(
                         shape = AtelierShapes.CornerLarge,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(AtelierSpacing.Base), verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
@@ -199,13 +207,13 @@ fun MoveCompanyScreen(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                         if (ok) {
-                            Button(shapes = ButtonDefaults.shapes(), onClick = { viewModel.finish() }) { Text("Finish the move") }
+                            Button(shapes = ButtonDefaults.shapes(), onClick = { confirmFinish = true }) { Text("Finish the move") }
                         } else {
                             Button(shapes = ButtonDefaults.shapes(), onClick = { viewModel.copy() }) { Text("Try again") }
                         }
-                        OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
+                        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
                     }
                 }
 
@@ -218,10 +226,10 @@ fun MoveCompanyScreen(
                 }
 
                 is MoveState.Failed -> {
-                    Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
+                    AuthErrorLine(s.message)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                         Button(shapes = ButtonDefaults.shapes(), onClick = { viewModel.copy() }) { Text("Try again") }
-                        OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
+                        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.stop() }) { Text("Stop and go back") }
                     }
                 }
             }

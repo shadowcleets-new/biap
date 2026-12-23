@@ -27,17 +27,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -48,16 +51,32 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import kotlinx.coroutines.flow.drop
 
-/** Field height and radius are from the spec: filled containers, not outlined boxes. */
-private val FieldHeight = 76.dp
-val AuthFieldRadius = 24.dp
-private val ActionHeight = 64.dp
+/** Filled containers, not outlined boxes. A minimum, so larger text can grow the field. */
+private val FieldMinHeight = 72.dp
+
+// Material's medium button height.
+private val ActionHeight = ButtonDefaults.MediumContainerHeight
+private val ActionSpinnerSize = 24.dp
+private val OtpCellHeight = 80.dp
+private const val DISABLED_ALPHA = 0.38f
 
 /**
  * Beyond this the layout stops stretching and centres instead.
@@ -108,8 +127,8 @@ fun AuthScaffold(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight)
-                .padding(horizontal = 24.dp)
-                .padding(top = 16.dp, bottom = 32.dp),
+                .padding(horizontal = AtelierSpacing.Large)
+                .padding(top = AtelierSpacing.Base, bottom = AtelierSpacing.Double),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column { content() }
@@ -139,15 +158,26 @@ fun AuthTitle(title: String, supporting: String) {
             text = title,
             style = MaterialTheme.typography.displaySmallEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
-            letterSpacing = (-1.5).sp
+            modifier = Modifier.semantics { heading() }
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(AtelierSpacing.Compact))
         Text(
             text = supporting,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** An [AuthField] state for a value held elsewhere, such as in a view model. */
+@Composable
+fun rememberBoundFieldState(value: String, onChange: (String) -> Unit): TextFieldState {
+    val state = rememberTextFieldState(value)
+    val latest by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.drop(1).collect { if (it != latest) change(it) } }
+    return state
 }
 
 /**
@@ -179,55 +209,89 @@ fun AuthField(
     inputTransformation: InputTransformation? = null,
     // Hides the text (passwords). Fully hidden, as PasswordVisualTransformation was.
     secure: Boolean = false,
-    trailingIcon: @Composable (() -> Unit)? = null
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    /** Says so in the label. */
+    required: Boolean = false,
+    /** Shown before and after the value, e.g. "₹" or "pieces". */
+    prefix: String? = null,
+    suffix: String? = null,
+    /** A hint under the field. */
+    supportingText: String? = null,
+    /** More than 1 for notes; the field then grows with its text. */
+    maxLines: Int = 1,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    /** surfaceContainerHighest inside a sheet or dialog, which is already High. */
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .height(FieldHeight)
-            .background(scheme.surfaceContainerHigh, RoundedCornerShape(AuthFieldRadius))
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
+    val textStyle = MaterialTheme.typography.titleLargeEmphasized.copy(
+        color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = DISABLED_ALPHA)
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = FieldMinHeight)
+                .background(container, AtelierShapes.CornerMedium)
+                .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isError) scheme.error else scheme.onSurfaceVariant,
-                maxLines = 1
-            )
-            Spacer(Modifier.height(2.dp))
-            val textStyle = MaterialTheme.typography.titleLargeEmphasized.copy(
-                color = scheme.onSurface
-            )
-            if (secure) {
-                BasicSecureTextField(
-                    state = state,
-                    keyboardOptions = keyboardOptions,
-                    inputTransformation = inputTransformation,
-                    textObfuscationMode = TextObfuscationMode.Hidden,
-                    textStyle = textStyle,
-                    cursorBrush = SolidColor(scheme.primary),
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (required) "$label (required)" else label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isError) scheme.error else scheme.onSurfaceVariant
                 )
-            } else {
-                BasicTextField(
-                    state = state,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = keyboardOptions,
-                    inputTransformation = inputTransformation,
-                    textStyle = textStyle,
-                    cursorBrush = SolidColor(scheme.primary),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (prefix != null) {
+                        Text(prefix, style = textStyle, modifier = Modifier.padding(end = AtelierSpacing.Micro))
+                    }
+                    val inputModifier = Modifier.weight(1f)
+                    if (secure) {
+                        BasicSecureTextField(
+                            state = state,
+                            enabled = enabled,
+                            keyboardOptions = keyboardOptions,
+                            onKeyboardAction = onKeyboardAction,
+                            inputTransformation = inputTransformation,
+                            textObfuscationMode = TextObfuscationMode.System,
+                            textStyle = textStyle,
+                            cursorBrush = SolidColor(scheme.primary),
+                            modifier = inputModifier
+                        )
+                    } else {
+                        BasicTextField(
+                            state = state,
+                            enabled = enabled,
+                            lineLimits = if (maxLines == 1) {
+                                TextFieldLineLimits.SingleLine
+                            } else {
+                                TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
+                            },
+                            keyboardOptions = keyboardOptions,
+                            onKeyboardAction = onKeyboardAction,
+                            inputTransformation = inputTransformation,
+                            textStyle = textStyle,
+                            cursorBrush = SolidColor(scheme.primary),
+                            modifier = inputModifier
+                        )
+                    }
+                    if (suffix != null) {
+                        Text(suffix, style = textStyle, modifier = Modifier.padding(start = AtelierSpacing.Micro))
+                    }
+                }
             }
+            trailingIcon?.invoke()
         }
-        if (trailingIcon != null) {
-            Spacer(Modifier.size(8.dp))
-            trailingIcon()
+        if (supportingText != null) {
+            Text(
+                supportingText,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = AtelierSpacing.Base)
+            )
         }
     }
 }
@@ -244,13 +308,17 @@ fun AuthErrorLine(message: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                MaterialTheme.colorScheme.errorContainer,
-                RoundedCornerShape(AuthFieldRadius)
-            )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(MaterialTheme.colorScheme.errorContainer, AtelierShapes.CornerMedium)
+            .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy)
+            // Read out when it appears, without waiting for the person to find it.
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                error(message)
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
+        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
@@ -280,21 +348,22 @@ fun AuthPrimaryAction(
         onClick = onClick,
         enabled = enabled && !isLoading,
         shapes = ButtonDefaults.shapes(shape = CircleShape),
+        contentPadding = ButtonDefaults.contentPaddingFor(ActionHeight),
         modifier = modifier
             .fillMaxWidth()
-            .height(ActionHeight)
+            .heightIn(min = ActionHeight)
     ) {
         if (isLoading) {
             LoadingIndicator(
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(ActionSpinnerSize),
                 color = MaterialTheme.colorScheme.onPrimary
             )
-            Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(AtelierSpacing.Cozy))
             Text(loadingLabel, style = MaterialTheme.typography.titleMedium)
         } else {
             if (leading != null) {
                 leading()
-                Spacer(Modifier.size(12.dp))
+                Spacer(Modifier.size(AtelierSpacing.Cozy))
             }
             Text(label, style = MaterialTheme.typography.titleMedium)
         }
@@ -321,15 +390,15 @@ fun AuthInfoCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(container, RoundedCornerShape(28.dp))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .background(container, AtelierShapes.CornerLarge)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
     ) {
         Text(title, style = MaterialTheme.typography.titleMediumEmphasized, color = onContainer)
         Text(
             body,
             style = MaterialTheme.typography.bodyMedium,
-            color = onContainer.copy(alpha = 0.8f)
+            color = onContainer
         )
     }
 }
@@ -341,17 +410,17 @@ fun OtpCell(digit: Char?, isNext: Boolean, modifier: Modifier = Modifier) {
     val filled = digit != null
     Box(
         modifier = modifier
-            .height(78.dp)
+            .heightIn(min = OtpCellHeight)
             .background(
                 if (filled) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                RoundedCornerShape(22.dp)
+                AtelierShapes.CornerMedium
             ),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = digit?.toString() ?: if (isNext) "|" else "",
             style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = if (filled) scheme.onPrimaryContainer else scheme.outline
+            color = if (filled) scheme.onPrimaryContainer else scheme.primary
         )
     }
 }

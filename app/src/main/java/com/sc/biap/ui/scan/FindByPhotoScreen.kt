@@ -24,10 +24,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -37,23 +37,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,12 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,7 +81,13 @@ import com.sc.biap.data.Design
 import com.sc.biap.scan.Found
 import com.sc.biap.scan.ScanEngine
 import com.sc.biap.security.AppLock
-import com.sc.biap.ui.main.DesignThumbnail
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.theme.success
+import com.sc.biap.theme.warning
+import com.sc.biap.ui.components.DesignRow
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.util.QrLabels
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -181,33 +185,29 @@ fun FindByPhotoScreen(
     // Opened from "Scan": go straight to the photos, the common case.
     LaunchedEffect(Unit) { if (state.results.isEmpty() && state.reading == 0) pickPhotos() }
 
-    Scaffold(
+    ScreenScaffold(
+        title = "Find by photo",
+        onBack = onBack,
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Find by photo") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                },
-                actions = {
-                    IconButton(onClick = ::scanLabel) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan a QR label") }
-                }
-            )
+        actions = {
+            IconButton(onClick = ::scanLabel) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan a label") }
         }
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(AtelierSpacing.Base),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)
         ) {
             item {
                 Header(state, onPick = ::pickPhotos, onClear = viewModel::clear)
             }
             items(state.results, key = { it.id }) { result ->
-                ResultCard(result, designs) { found, designId ->
-                    viewModel.confirm(found, designId)
-                    onOpenDesign(designId, null)
+                Box(itemMotion()) {
+                    ResultCard(result, designs) { found, designId ->
+                        viewModel.confirm(found, designId)
+                        onOpenDesign(designId, null)
+                    }
                 }
             }
         }
@@ -216,28 +216,37 @@ fun FindByPhotoScreen(
 // #endregion
 
 // #region 4. Pieces
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Header(state: FindState, onPick: () -> Unit, onClear: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onPick) {
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(onClick = onPick, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                Text("Pick photos", Modifier.padding(start = 8.dp))
+                Text("Pick photos", Modifier.padding(start = AtelierSpacing.Compact))
             }
-            if (state.results.isNotEmpty()) TextButton(onClick = onClear) { Text("Clear") }
+            if (state.results.isNotEmpty()) TextButton(onClick = onClear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
         }
         state.indexing?.let { (done, total) ->
             Text("Learning your catalogue: $done of $total photos", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            LinearProgressIndicator(progress = { if (total == 0) 1f else done / total.toFloat() }, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { if (total == 0) 1f else done / total.toFloat() }, modifier = Modifier.fillMaxWidth())
         }
         if (state.reading > 0) {
-            Text("Looking at ${state.reading} photo${if (state.reading > 1) "s" else ""}...", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LoadingIndicator()
+                Text("Looking at ${state.reading} photo${if (state.reading > 1) "s" else ""}…", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
         }
         if (state.unfindable > 0) {
             Text(
-                "${state.unfindable} design${if (state.unfindable > 1) "s have" else " has"} no photo and can't be found yet.",
+                "${state.unfindable} design${if (state.unfindable > 1) "s have" else " has"} no photo and can't be found yet",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
@@ -248,16 +257,18 @@ private fun Header(state: FindState, onPick: () -> Unit, onClear: () -> Unit) {
 @Composable
 private fun ResultCard(result: PhotoResult, designs: Map<String, Design>, onChoose: (Found, String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val sureColor = scheme.success
+    val unsureColor = scheme.warning
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(scheme.surfaceContainerHigh).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxWidth().clip(AtelierShapes.CornerLarge).background(scheme.surfaceContainerHigh).padding(AtelierSpacing.Cozy),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         val photo = result.photo
         if (photo == null) {
-            Text("That file could not be opened as a photo.", style = MaterialTheme.typography.bodyMedium)
+            Text("That file could not be opened as a photo", style = MaterialTheme.typography.bodyMedium)
             return@Column
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(photo.width / photo.height.toFloat()).clip(RoundedCornerShape(14.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(photo.width / photo.height.toFloat()).clip(AtelierShapes.CornerMedium)) {
             Image(photo.asImageBitmap(), contentDescription = "Picked photo", modifier = Modifier.fillMaxSize())
             Canvas(Modifier.fillMaxSize()) {
                 val k = size.width / photo.width
@@ -270,7 +281,7 @@ private fun ResultCard(result: PhotoResult, designs: Map<String, Design>, onChoo
                 result.found.forEachIndexed { i, f ->
                     val topLeft = Offset(f.box.left * k, f.box.top * k)
                     drawRect(
-                        color = if (f.sure) Color(0xFF2E7D32) else Color(0xFFF9A825),
+                        color = if (f.sure) sureColor else unsureColor,
                         topLeft = topLeft,
                         size = Size(f.box.width * k, f.box.height * k),
                         style = Stroke(width = 3.dp.toPx())
@@ -281,43 +292,32 @@ private fun ResultCard(result: PhotoResult, designs: Map<String, Design>, onChoo
         }
         if (result.found.isEmpty()) {
             Text(
-                "No catalogue design found in this photo. If it is a new design, add it from the catalogue.",
+                "No catalogue design found in this photo. If it is a new design, add it from Inventory.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
         result.found.forEachIndexed { i, found ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                 Text(
                     "Garment ${i + 1}: " + if (found.sure) "found" else "which one is it?",
                     style = MaterialTheme.typography.titleSmall,
                     color = if (found.sure) scheme.primary else scheme.onSurface
                 )
                 val shown = if (found.sure) found.candidates.take(1) else found.candidates
-                shown.forEach { c ->
-                    designs[c.designId]?.let { d -> CandidateRow(d, c.score) { onChoose(found, d.id) } }
+                val known = shown.mapNotNull { c -> designs[c.designId]?.let { it to c.score } }
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    known.forEachIndexed { at, (d, score) ->
+                        DesignRow(
+                            d,
+                            at,
+                            known.size,
+                            supporting = listOfNotNull("Similarity ${(score * 100).toInt()}%", if (d.isArchived) "Archived" else null).joinToString(" · "),
+                            onClick = { onChoose(found, d.id) },
+                            container = scheme.surfaceContainerHighest
+                        )
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CandidateRow(design: Design, score: Float, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHighest)
-            .clickable(onClickLabel = "Open ${design.name}", onClick = onClick).padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainer)) { DesignThumbnail(design, 48.dp) }
-        Column(Modifier.weight(1f)) {
-            Text(design.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull("Similarity ${(score * 100).toInt()}%", if (design.isArchived) "Archived" else null).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
         }
     }
 }

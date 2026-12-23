@@ -161,7 +161,7 @@ private fun Medium(snap: WidgetSnapshot, now: Long) {
         Column(GlanceModifier.defaultWeight()) {
             CountRow("Running low", snap.low, c.tertiaryContainer, c.onTertiaryContainer)
             Spacer(GlanceModifier.height(8.dp))
-            CountRow("Sold out", snap.out, c.errorContainer, c.onErrorContainer)
+            CountRow("Out of stock", snap.out, c.errorContainer, c.onErrorContainer)
             Spacer(GlanceModifier.height(6.dp))
             Freshness(snap, now)
         }
@@ -174,7 +174,7 @@ private fun LargeCounts(snap: WidgetSnapshot, now: Long) {
     val barMax = (LocalSize.current.width - 32.dp - 44.dp - 96.dp).coerceAtLeast(40.dp)
     val most = snap.sizes.maxOfOrNull { it.low + it.out }?.coerceAtLeast(1) ?: 1
     Column(GlanceModifier.fillMaxSize()) {
-        Headline(snap, "${snap.low} running low · ${snap.out} sold out")
+        Headline(snap, "${snap.low} running low · ${snap.out} out of stock")
         Spacer(GlanceModifier.height(10.dp))
         Caption("Designs short in each size")
         Spacer(GlanceModifier.height(6.dp))

@@ -1,13 +1,12 @@
 /**
  * @file AddPieces.kt
- * @description The capture form's furniture: numbered sections, filled wells, tonal pills.
+ * @description The capture form's furniture: numbered sections, tonal pills, the empty photo slot.
  *
  * [TABLE OF CONTENTS]
  * 1. LOCAL CONSTANTS & CONFIG
  * 2. THE PROGRESS RAIL
  * 3. A FORM SECTION
- * 4. WELLS
- * 5. PILLS AND THE EMPTY PHOTO SLOT
+ * 4. PILLS AND THE EMPTY PHOTO SLOT
  *
  * RHYTHM, NOT A WIZARD:
  *   A wizard would be wrong here. Staff add designs out of order - often photographing
@@ -15,12 +14,6 @@
  *   happens. The form stays one scroll and stops being flat in three ways instead: every
  *   section is numbered and carries its own status, the one being worked on steps up a
  *   surface level, and a rail in the top bar counts what is filled.
- *
- * NO OUTLINES ANYWHERE:
- *   Every field is a filled well. Focus is an inset ring rather than a border, because the
- *   whole app avoids strokes - and a dashed 1.5dp edge is reserved, meaning only "empty
- *   slot" or "out of stock". Using it for an ordinary text field would spend the one
- *   signal the catalogue relies on.
  */
 package com.sc.biap.ui.design
 
@@ -30,21 +23,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -57,33 +45,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.data.GarmentPiece
 import com.sc.biap.data.GarmentPieces
+import com.sc.biap.theme.AtelierCorners
+import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 
 // #region 1. Local constants & config
 
-private val SectionRadius = 28.dp
-private val WellRadius = 20.dp
 private val BadgeSize = 28.dp
+private val BadgeIconSize = 16.dp
 private val RailBar = 6.dp
-private val PillHeight = 40.dp
+private val RailStep = 10.dp
+private val RailCurrentStep = 22.dp
+private val SlotHeight = 132.dp
+private val SlotBadgeSize = 64.dp
+private val SlotIconSize = 26.dp
+private val DashWidth = 1.5.dp
+private val DashOn = 6.dp
+private val DashOff = 4.dp
 
 // #endregion
 
@@ -99,15 +92,17 @@ private val PillHeight = 40.dp
 fun StepRail(filled: Int, total: Int = 5, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = modifier.semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(filled.toFloat(), 0f..total.toFloat(), (total - 1).coerceAtLeast(0))
+        },
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro),
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(total) { index ->
             val done = index < filled
             Box(
                 modifier = Modifier
-                    .width(if (index == filled - 1) 22.dp else 10.dp)
+                    .width(if (index == filled - 1) RailCurrentStep else RailStep)
                     .height(RailBar)
                     .clip(CircleShape)
                     .background(if (done) scheme.primary else scheme.surfaceContainerHighest)
@@ -154,13 +149,13 @@ fun FormSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(SectionRadius))
+            .clip(AtelierShapes.CornerLarge)
             // Elevation encodes attention: the section being worked on steps up one level.
             // An outline would have said the same thing in the one vocabulary this app
             // reserves for empty and out-of-stock.
             .background(if (active) scheme.surfaceContainerHigh else scheme.surfaceContainer)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -175,7 +170,7 @@ fun FormSection(
                         Icons.Default.Check,
                         contentDescription = null,
                         tint = badgeContent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(BadgeIconSize)
                     )
                 } else {
                     Text(
@@ -185,18 +180,19 @@ fun FormSection(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(AtelierSpacing.Cozy))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 color = scheme.onSurface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
             )
             Text(
-                text = status.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant
             )
         }
         content()
@@ -205,146 +201,7 @@ fun FormSection(
 
 // #endregion
 
-// #region 4. Wells
-
-/**
- * A filled input well: label above, value below, no border at any point.
- *
- * The placeholder is the same size and weight as a real value, only dimmer. Shrinking it -
- * the usual habit - makes the field jump the moment somebody types, and this form has five
- * of them stacked.
- */
-@Composable
-fun FieldWell(
-    label: String,
-    modifier: Modifier = Modifier,
-    focused: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val ring = scheme.primary
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(WellRadius))
-            .background(scheme.surfaceContainerLowest)
-            .then(
-                if (focused) {
-                    Modifier.drawBehind {
-                        // Inset ring rather than an outline: it sits inside the fill, so the
-                        // well never changes size when focus arrives.
-                        drawRoundRect(
-                            color = ring,
-                            cornerRadius = CornerRadius(WellRadius.toPx()),
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (focused) scheme.primary else scheme.onSurfaceVariant,
-            letterSpacing = 1.1.sp
-        )
-        content()
-    }
-}
-
-/**
- * A well you can type into. The form's only text input.
- *
- * Built from a BasicTextField rather than Material's filled TextField for the same reason
- * the sign-in fields were: the stock component reserves a band for a floating label and
- * sizes the value at bodyLarge, which is smaller and lighter than the value wants to be
- * here. The label sits above the value permanently instead, so nothing moves when you type.
- */
-@Composable
-fun WellTextField(
-    label: String,
-    state: TextFieldState,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    onKeyboardAction: KeyboardActionHandler? = null,
-    inputTransformation: InputTransformation? = null,
-    trailing: @Composable (() -> Unit)? = null
-) {
-    val scheme = MaterialTheme.colorScheme
-    var focused by remember { mutableStateOf(false) }
-
-    FieldWell(label = label, focused = focused, modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (state.text.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        // Same size and weight as a real value, only dimmer. Shrinking the
-                        // placeholder makes the field jump the instant somebody types.
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BasicTextField(
-                    state = state,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.titleMediumEmphasized
-                        .copy(color = scheme.onSurface),
-                    cursorBrush = SolidColor(scheme.primary),
-                    keyboardOptions = keyboardOptions,
-                    onKeyboardAction = onKeyboardAction,
-                    inputTransformation = inputTransformation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { focused = it.isFocused }
-                )
-            }
-            trailing?.invoke()
-        }
-    }
-}
-
-// #endregion
-
-// #region 5. Pills and the empty photo slot
-
-/** A tonal pill. Filled when on, one surface step up when off - never outlined. */
-@Composable
-fun TonalPill(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leading: @Composable (() -> Unit)? = null,
-    height: androidx.compose.ui.unit.Dp = PillHeight
-) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .height(height)
-            .clip(CircleShape)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        leading?.invoke()
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
+// #region 4. The empty photo slot
 
 /**
  * The empty photo slot, and the one place a dashed edge is correct.
@@ -361,27 +218,26 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .heightIn(min = SlotHeight)
+            .clip(AtelierShapes.CornerLarge)
             .drawBehind {
                 drawRoundRect(
                     color = outlineVariant,
-                    cornerRadius = CornerRadius(24.dp.toPx()),
+                    cornerRadius = CornerRadius(AtelierCorners.Large.toPx()),
                     style = Stroke(
-                        width = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(6.dp.toPx(), 4.dp.toPx())
-                        )
+                        width = DashWidth.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()))
                     )
                 )
             }
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(AtelierSpacing.Base),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(SlotBadgeSize)
                 .clip(MaterialShapes.Flower.toShape())
                 .background(scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
@@ -390,10 +246,10 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Icons.Default.Add,
                 contentDescription = null,
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(SlotIconSize)
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(AtelierSpacing.Compact))
         Text(
             "Add photos",
             style = MaterialTheme.typography.bodyMediumEmphasized,
@@ -419,8 +275,8 @@ internal fun GarmentPiecesRow(
     onToggle: (GarmentPiece, Boolean) -> Unit
 ) {
     val present = GarmentPieces.present(fields)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Text(

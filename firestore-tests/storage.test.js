@@ -106,6 +106,18 @@ test('buyers read photos of designs shown to their shop, and nothing else', asyn
   await assertFails(getBytes(ref(st('buyerA'), 'media/img_d1_1.enc')));
 });
 
+test('a paused or removed shop employee loses the supplier photos', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/hand'), { company: 'shopA', blocked: true });
+    await setDoc(doc(db, 'users/back'), { company: 'shopA', blocked: false });
+    await setDoc(doc(db, 'companies/main/shopCatalogue/d1'), { visibleTo: ['shopA'] });
+    await uploadBytes(ref(ctx.storage(), 'shop/main/d1/img_d1_1.enc'), jpg, { contentType: 'image/jpeg' });
+  });
+  await assertFails(getBytes(ref(st('hand'), 'shop/main/d1/img_d1_1.enc')));
+  await assertSucceeds(getBytes(ref(st('back'), 'shop/main/d1/img_d1_1.enc')));
+});
+
 test('Owner, Admin and Manager copy photos for buyers; Staff cannot', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     for (const [uid, role] of Object.entries(ROLES)) {
@@ -115,4 +127,60 @@ test('Owner, Admin and Manager copy photos for buyers; Staff cannot', async () =
   await assertSucceeds(uploadBytes(ref(st('manager'), 'shop/main/d9/img_d9_1.enc'), jpg, { contentType: 'image/jpeg' }));
   await assertFails(uploadBytes(ref(st('staff'), 'shop/main/d9/img_d9_2.enc'), jpg, { contentType: 'image/jpeg' }));
   await assertSucceeds(deleteObject(ref(st('owner'), 'shop/main/d9/img_d9_1.enc')));
+});
+
+async function twoShops() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, role] of Object.entries(ROLES)) {
+      await setDoc(doc(db, `companies/shopA/members/a-${uid}`), { role, status: 'active' });
+    }
+    await setDoc(doc(db, 'companies/shopA/members/a-paused'), { role: 'OWNER', status: 'suspended' });
+    await setDoc(doc(db, 'companies/shopB/members/b-owner'), { role: 'OWNER', status: 'active' });
+    await setDoc(doc(db, 'companies/main/members/owner'), { role: 'OWNER', status: 'active' });
+    for (const cid of ['shopA', 'shopB', 'main']) {
+      await uploadBytes(ref(ctx.storage(), `companies/${cid}/media/img_d1_1.enc`), jpg, { contentType: 'image/jpeg' });
+    }
+  });
+}
+
+test('a shop\'s members read its design photos; nobody else does', async () => {
+  await twoShops();
+  for (const uid of Object.keys(ROLES)) {
+    await assertSucceeds(getBytes(ref(st(`a-${uid}`), 'companies/shopA/media/img_d1_1.enc')));
+  }
+  for (const uid of ['a-paused', 'b-owner', 'owner', 'stranger']) {
+    await assertFails(getBytes(ref(st(uid), 'companies/shopA/media/img_d1_1.enc')));
+  }
+  await assertFails(getBytes(ref(st('a-owner'), 'companies/shopB/media/img_d1_1.enc')));
+  await assertFails(getBytes(ref(st('a-owner'), 'media/img_d1_1.enc')));
+  await assertFails(listAll(ref(st('a-owner'), 'media')));
+});
+
+test('a shop adds, lists and tidies only its own design photos', async () => {
+  await twoShops();
+  const put = (uid, path, contentType = 'image/jpeg') => uploadBytes(ref(st(uid), path), jpg, { contentType });
+  await assertSucceeds(put('a-staff', 'companies/shopA/media/img_d2_1.enc'));
+  await assertSucceeds(listAll(ref(st('a-staff'), 'companies/shopA/media')));
+  await assertFails(listAll(ref(st('a-viewer'), 'companies/shopA/media')));
+  await assertFails(listAll(ref(st('b-owner'), 'companies/shopA/media')));
+  await assertFails(put('a-viewer', 'companies/shopA/media/img_d2_2.enc'));
+  await assertFails(put('a-accountant', 'companies/shopA/media/img_d2_3.enc'));
+  await assertFails(put('b-owner', 'companies/shopA/media/img_d2_4.enc'));
+  await assertFails(put('owner', 'companies/shopA/media/img_d2_5.enc'));
+  await assertFails(put('a-owner', 'media/img_d2_6.enc'));
+  await assertFails(put('a-owner', 'companies/shopA/media/img_job_j1_1.enc'));
+  await assertFails(put('a-owner', 'companies/shopA/media/vn_j1_1.enc', 'audio/mp4'));
+  await assertFails(put('a-owner', 'companies/shopA/media/img_d2_7.enc', 'application/pdf'));
+  await assertFails(put('a-owner', 'companies/shopA/media/img_d1_1.enc'));
+  await assertFails(deleteObject(ref(st('b-owner'), 'companies/shopA/media/img_d1_1.enc')));
+  await assertFails(deleteObject(ref(st('a-viewer'), 'companies/shopA/media/img_d1_1.enc')));
+  await assertSucceeds(deleteObject(ref(st('a-staff'), 'companies/shopA/media/img_d1_1.enc')));
+});
+
+test('the main company is not reachable through the shop folders', async () => {
+  await twoShops();
+  await assertFails(getBytes(ref(st('owner'), 'companies/main/media/img_d1_1.enc')));
+  await assertFails(listAll(ref(st('owner'), 'companies/main/media')));
+  await assertFails(uploadBytes(ref(st('owner'), 'companies/main/media/img_d9_1.enc'), jpg, { contentType: 'image/jpeg' }));
 });

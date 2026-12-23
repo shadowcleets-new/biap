@@ -13,6 +13,9 @@
  *   3. only then prune old versions
  * A failure at step 1 leaves the previous photo live and reachable - the design is
  * never left pointing at something that does not exist.
+ *
+ * Each job belongs to the account that queued it. It waits for that account and its
+ * company, so a queued photo can never land in another company's photo store.
  */
 package com.sc.biap.util
 
@@ -20,7 +23,6 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.google.firebase.auth.FirebaseAuth
 import com.sc.biap.data.DefaultDataRepository
 import java.io.File
 
@@ -36,6 +38,7 @@ class ImageUploadWorker(
         const val KEY_TARGET_TYPE = "targetType"
         const val KEY_LOCAL_PATH = "localPath"
         const val KEY_STORAGE_KEY = "storageKey"
+        const val KEY_UID = "uid"
 
         const val TARGET_DESIGN = "design"
         const val TARGET_JOB_PHOTO = "job_photo"
@@ -70,6 +73,8 @@ class ImageUploadWorker(
 
         val localPath = inputData.getString(KEY_LOCAL_PATH) ?: return Result.failure()
         val storageKey = inputData.getString(KEY_STORAGE_KEY) ?: return Result.failure()
+        // Queued by an older version: the backfill queues it again, with its account.
+        val uid = inputData.getString(KEY_UID) ?: return Result.failure()
 
         val file = when (targetType) {
             TARGET_JOB_VOICE -> VoiceNotes.resolve(applicationContext, localPath) ?: File(localPath)
@@ -89,8 +94,11 @@ class ImageUploadWorker(
             return Result.failure()
         }
 
+        // Null while signed out, on another account, or before the company is known.
+        val folder = DriveImageStore.companyFolder(applicationContext, uid) ?: return Result.retry()
+
         // 1. bytes first, to a key nothing points at yet
-        val uploaded = DriveImageStore.upload(applicationContext, file, storageKey)
+        val uploaded = DriveImageStore.upload(file, folder, storageKey)
         if (!uploaded) {
             Log.w(
                 TAG,
@@ -104,8 +112,7 @@ class ImageUploadWorker(
         val repository = DefaultDataRepository.getInstance(applicationContext)
         when (targetType) {
             TARGET_DESIGN -> {
-                val uploadedBy = FirebaseAuth.getInstance().currentUser?.uid
-                val applied = repository.applyUploadedImage(targetId, localPath, storageKey, uploadedBy)
+                val applied = repository.applyUploadedImage(targetId, localPath, storageKey, uploadedBy = uid)
                 if (!applied) {
                     // Bytes are safely stored; the design just has not caught up. Retry the move.
                     Log.w(TAG, "uploaded but could not move the pointer for design=$targetId; will retry")

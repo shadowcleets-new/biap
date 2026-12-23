@@ -1,9 +1,10 @@
 /**
  * @file Type.kt
- * @description The type scale, including the Strong (emphasised) variants.
+ * @description The type scale: baseline styles and their heavier emphasized twins.
  *
  * [TABLE OF CONTENTS]
- * Emphasis tokens
+ * 1. BASELINE
+ * 2. EMPHASIZED
  */
 package com.sc.biap.theme
 
@@ -13,9 +14,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Contemporary Heritage typography: Serif (editorial luxury) for display/headline/titleLarge,
-// SansSerif for body, labels and dense UI text.
-val Typography = Typography(
+// #region 1. Baseline
+// The phone's own typeface throughout.
+private val Baseline = Typography(
     displayLarge = TextStyle(
         fontWeight = FontWeight.Normal,
         fontSize = 57.sp,
@@ -116,38 +117,27 @@ val Typography = Typography(
     )
 )
 
-// #region Emphasis tokens
+// #endregion
 
-/**
- * Emphasised variants of the type scale.
- *
- * Material 3 Expressive ships these as first-class tokens (`titleLargeEmphasized` and
- * friends), but that API is `internal` in material3 1.4.0 stable — see
- * HAIKU_OPERATION_MANUAL.md 4.4. These extensions are the stable-API equivalent: one
- * definition of what "emphasised" means per role, so call sites reference a token
- * instead of bolting `fontWeight = FontWeight.Bold` onto a style ad hoc.
- *
- * If the project later moves to material3 1.5.x, these become one-line aliases to the
- * real Expressive tokens and every call site is already correct.
- */
-val Typography.headlineSmallStrong: TextStyle
-    get() = headlineSmallEmphasized
+// #region 2. Emphasized
+private fun TextStyle.weight(weight: FontWeight) = copy(fontWeight = weight)
 
-val Typography.titleLargeStrong: TextStyle
-    get() = titleLargeEmphasized
-
-val Typography.titleMediumStrong: TextStyle
-    get() = titleMediumEmphasized
-
-val Typography.titleSmallStrong: TextStyle
-    get() = titleSmallEmphasized
-
-val Typography.bodyMediumStrong: TextStyle
-    get() = bodyMediumEmphasized
-
-val Typography.bodySmallStrong: TextStyle
-    get() = bodySmallEmphasized
-
-val Typography.labelLargeStrong: TextStyle
-    get() = labelLargeEmphasized
+/** Every emphasized style is stated: left to the defaults, several match their baseline weight. */
+val Typography = Baseline.copy(
+    displayLargeEmphasized = Baseline.displayLarge.weight(FontWeight.Medium),
+    displayMediumEmphasized = Baseline.displayMedium.weight(FontWeight.Medium),
+    displaySmallEmphasized = Baseline.displaySmall.weight(FontWeight.Medium),
+    headlineLargeEmphasized = Baseline.headlineLarge.weight(FontWeight.SemiBold),
+    headlineMediumEmphasized = Baseline.headlineMedium.weight(FontWeight.SemiBold),
+    headlineSmallEmphasized = Baseline.headlineSmall.weight(FontWeight.SemiBold),
+    titleLargeEmphasized = Baseline.titleLarge.weight(FontWeight.Bold),
+    titleMediumEmphasized = Baseline.titleMedium.weight(FontWeight.Bold),
+    titleSmallEmphasized = Baseline.titleSmall.weight(FontWeight.Bold),
+    bodyLargeEmphasized = Baseline.bodyLarge.weight(FontWeight.SemiBold),
+    bodyMediumEmphasized = Baseline.bodyMedium.weight(FontWeight.SemiBold),
+    bodySmallEmphasized = Baseline.bodySmall.weight(FontWeight.SemiBold),
+    labelLargeEmphasized = Baseline.labelLarge.weight(FontWeight.Bold),
+    labelMediumEmphasized = Baseline.labelMedium.weight(FontWeight.Bold),
+    labelSmallEmphasized = Baseline.labelSmall.weight(FontWeight.Bold)
+)
 // #endregion

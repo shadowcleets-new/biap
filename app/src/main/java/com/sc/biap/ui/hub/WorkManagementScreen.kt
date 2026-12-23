@@ -19,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,25 +29,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,11 +65,22 @@ import com.sc.biap.data.WorkKind
 import com.sc.biap.data.WorkLot
 import com.sc.biap.data.label
 import com.sc.biap.data.overdueDays
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.horizontalFadingEdges
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.FabClearance
+import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SmallAction
 import com.sc.biap.ui.components.VoiceNotePlayer
 import com.sc.biap.ui.components.WorkPhotoThumbnail
+import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.main.DesignThumbnail
 // #endregion
+
+private val LotThumbnailSize = 56.dp
 
 @Composable
 fun defaultWorkManagementViewModel(): WorkManagementViewModel {
@@ -77,6 +88,7 @@ fun defaultWorkManagementViewModel(): WorkManagementViewModel {
     return viewModel { WorkManagementViewModel(DefaultDataRepository.getInstance(context)) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WorkManagementScreen(
     onBack: () -> Unit,
@@ -93,6 +105,9 @@ fun WorkManagementScreen(
     var adding by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf<WorkLot?>(null) }
     var finishing by remember { mutableStateOf<WorkLot?>(null) }
+    var rejecting by remember { mutableStateOf<JobWork?>(null) }
+    val listState = rememberLazyListState()
+    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
     LaunchedEffect(message) {
         message?.let {
@@ -101,31 +116,36 @@ fun WorkManagementScreen(
         }
     }
 
-    Scaffold(
+    ScreenScaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbars) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Work management") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        },
+        title = "Work management",
+        onBack = onBack,
         floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add work")
-            }
+            MediumExtendedFloatingActionButton(
+                onClick = { adding = true },
+                expanded = atTop,
+                icon = { Icon(Icons.Default.Add, contentDescription = "Add work") },
+                text = { Text("Add work") }
+            )
         }
     ) { padding ->
+        if (!state.loaded) {
+            LoadingState(Modifier.fillMaxSize().padding(padding))
+            return@ScreenScaffold
+        }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(
+                start = AtelierSpacing.Base,
+                end = AtelierSpacing.Base,
+                top = AtelierSpacing.Micro,
+                bottom = FabClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
             item(key = "summary") {
                 WorkSummary(piecesOut = state.piecesOut, overdue = state.overdue)
@@ -144,15 +164,17 @@ fun WorkManagementScreen(
             // OWNER rather than on a karigar.
             if (state.awaitingDecision.isNotEmpty() && filter.let { it == null || it == WorkKind.SAMPLE }) {
                 item(key = "decide-heading") {
-                    HubSectionHeading("Waiting on you", "Samples that have arrived.")
+                    HubSectionHeading("Waiting on you", "Samples that have arrived")
                 }
                 items(state.awaitingDecision.size, key = { "d-" + state.awaitingDecision[it].id }) { i ->
                     val sample = state.awaitingDecision[i]
-                    SampleDecisionCard(
-                        sample = sample,
-                        onApprove = { viewModel.decideSample(sample.id, true) },
-                        onReject = { viewModel.decideSample(sample.id, false) }
-                    )
+                    Box(itemMotion()) {
+                        SampleDecisionCard(
+                            sample = sample,
+                            onApprove = { viewModel.decideSample(sample.id, true) },
+                            onReject = { rejecting = sample }
+                        )
+                    }
                 }
             }
 
@@ -161,39 +183,32 @@ fun WorkManagementScreen(
             } else {
                 items(lots.size, key = { lots[it].lotId }) { i ->
                     val lot = lots[i]
-                    WorkLotCard(
-                        lot = lot,
-                        design = state.designsById[lot.designId],
-                        now = now,
-                        onReceive = { receiving = lot },
-                        onFinish = { finishing = lot }
-                    )
+                    Box(itemMotion()) {
+                        WorkLotCard(
+                            lot = lot,
+                            design = state.designsById[lot.designId],
+                            now = now,
+                            onReceive = { receiving = lot },
+                            onFinish = { finishing = lot }
+                        )
+                    }
                 }
             }
         }
     }
 
     if (adding) {
-        AddWorkSheet(
+        AddWorkScreen(
             state = state,
             onDismiss = { adding = false },
-            onSample = { name, karigar, activity, note, photo, voice ->
-                viewModel.startSample(name, karigar, activity, note, photo, voice)
-                adding = false
-            },
-            onProduction = { designId, karigar, activity, quantities, batch, note ->
-                viewModel.startProduction(designId, karigar, activity, quantities, batch, note)
-                adding = false
-            },
-            onAlteration = { designId, size, karigar, qty, note, photo, voice ->
-                viewModel.startAlteration(designId, size, karigar, qty, note, photo, voice)
-                adding = false
-            }
+            onSample = viewModel::startSample,
+            onProduction = viewModel::startProduction,
+            onAlteration = viewModel::startAlteration
         )
     }
 
     receiving?.let { lot ->
-        ReceiveLotDialog(
+        ReceiveLotSheet(
             lot = lot,
             onConfirmWhole = {
                 viewModel.receiveWholeLot(lot)
@@ -204,6 +219,20 @@ fun WorkManagementScreen(
                 receiving = null
             },
             onDismiss = { receiving = null }
+        )
+    }
+
+    rejecting?.let { sample ->
+        DangerDialog(
+            title = "Reject this sample?",
+            body = "${sample.designName.ifBlank { "The sample" }} from ${sample.karigar} is not added to your catalogue, " +
+                "and it leaves this list. This cannot be undone.",
+            verb = "Reject",
+            onDismiss = { rejecting = null },
+            onConfirm = {
+                viewModel.decideSample(sample.id, false)
+                rejecting = null
+            }
         )
     }
 
@@ -222,18 +251,18 @@ fun WorkManagementScreen(
 // #region Summary and filters
 
 /** The two numbers the screen exists to show, said in words rather than as a chart. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkSummary(piecesOut: Int, overdue: Int) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier = Modifier.padding(bottom = 2.dp)) {
+    Column {
         Text(
             when (piecesOut) {
                 0 -> "Nothing out"
                 1 -> "1 piece out"
                 else -> "$piecesOut pieces out"
             },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = scheme.onSurface
         )
         if (overdue > 0) {
@@ -264,7 +293,7 @@ private fun KindFilters(
             .fillMaxWidth()
             .horizontalFadingEdges(scrollState)
             .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         FilterChip(
             selected = selected == null,
@@ -292,6 +321,7 @@ private fun KindFilters(
  * this late" but "how long has he had them" - and because a number that only appears when
  * something is wrong teaches nobody what normal looks like.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkLotCard(
     lot: WorkLot,
@@ -309,14 +339,14 @@ private fun WorkLotCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(AtelierShapes.CornerLarge)
             .background(if (late) scheme.errorContainer else scheme.surfaceContainerHigh)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                lot.kind.label.uppercase(),
+                lot.kind.label,
                 style = MaterialTheme.typography.labelSmall,
                 color = quiet,
                 modifier = Modifier.weight(1f)
@@ -351,18 +381,18 @@ private fun WorkLotCard(
                         photoRef = ownPhotoRef,
                         contentDescription = "Photo of the work"
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(AtelierSpacing.Cozy))
                 }
 
                 design != null -> {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(scheme.surface),
+                            .size(LotThumbnailSize)
+                            .clip(AtelierShapes.CornerSmall)
+                            .background(scheme.surfaceContainerHighest),
                         contentAlignment = Alignment.Center
-                    ) { DesignThumbnail(design, 56.dp) }
-                    Spacer(Modifier.width(12.dp))
+                    ) { DesignThumbnail(design, LotThumbnailSize) }
+                    Spacer(Modifier.width(AtelierSpacing.Cozy))
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -401,19 +431,18 @@ private fun WorkLotCard(
             Text(
                 "With ${lot.karigar} for $days days - more than ${lot.kind.overdueDays}. Worth a call.",
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onErrorContainer,
-                fontWeight = FontWeight.Medium
+                color = scheme.onErrorContainer
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
             // One primary action. Anything rarer is behind Finish, which is deliberately
             // the quieter of the two.
-            AssistChip(
-                onClick = onReceive,
-                label = { Text(if (lot.kind == WorkKind.SAMPLE) "Sample arrived" else "Received") }
-            )
-            TextButton(onClick = onFinish) {
+            SmallAction(if (lot.kind == WorkKind.SAMPLE) "Sample arrived" else "Received", onReceive)
+            TextButton(onClick = onFinish, shapes = ButtonDefaults.shapes()) {
                 Text("Finish", color = quiet)
             }
         }
@@ -421,6 +450,7 @@ private fun WorkLotCard(
 }
 
 /** A sample that has come back and is waiting on a yes or a no. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SampleDecisionCard(
     sample: JobWork,
@@ -431,10 +461,10 @@ private fun SampleDecisionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(AtelierShapes.CornerLarge)
             .background(scheme.secondaryContainer)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!sample.photoPath.isNullOrBlank() || !sample.photoRef.isNullOrBlank()) {
@@ -443,7 +473,7 @@ private fun SampleDecisionCard(
                     photoRef = sample.photoRef,
                     contentDescription = "Photo of the sample"
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(AtelierSpacing.Cozy))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -462,13 +492,16 @@ private fun SampleDecisionCard(
             VoiceNotePlayer(voicePath = sample.voicePath, voiceRef = sample.voiceRef)
         }
         Text(
-            "Approving adds it to your catalogue so you can show it and order a run.",
+            "Approving adds it to your catalogue so you can show it and order a run",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSecondaryContainer
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = onApprove, label = { Text("Approve") })
-            TextButton(onClick = onReject) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            SmallAction("Approve", onApprove)
+            TextButton(onClick = onReject, shapes = ButtonDefaults.shapes()) {
                 Text("Not this one", color = scheme.onSecondaryContainer)
             }
         }
@@ -479,43 +512,17 @@ private fun SampleDecisionCard(
 // #region Empty
 
 /**
- * The empty state, which exists to teach rather than to apologise.
- *
- * It names the exact path to the thing, because a reader who does not already know how work
- * gets here cannot find out by exploring an empty screen.
+ * The empty state, which exists to teach rather than to apologise: it names the path to the
+ * thing, because a reader cannot find that out by exploring an empty screen.
  */
 @Composable
 internal fun NothingOutYet(filter: WorkKind? = null) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerHigh)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            if (filter == null) {
-                "Nothing is out at the moment."
-            } else {
-                "No ${filter.label.lowercase()} work out at the moment."
-            },
-            style = MaterialTheme.typography.titleSmall,
-            color = scheme.onSurface
-        )
-        Text(
-            "Anything with a karigar shows here - a sample being made, a run in production, " +
-                "or pieces gone for alteration - with who has it and how long it has been gone.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant
-        )
-        Text(
-            "Use the + button to add work, or open a design and tap a size to make more of it.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant
-        )
-    }
+    EmptyState(
+        Icons.Default.LocalShipping,
+        if (filter == null) "Nothing is out at the moment" else "No ${filter.label.lowercase()} work out at the moment",
+        "Work with a karigar shows here. Tap Add work, or open a design and tap a size to make more or send pieces out",
+        modifier = Modifier.fillMaxWidth(),
+        scrollable = false
+    )
 }
 // #endregion

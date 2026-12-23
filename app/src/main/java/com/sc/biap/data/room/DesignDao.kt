@@ -15,6 +15,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.OrderLine
@@ -34,7 +35,9 @@ interface DesignDao {
     @Query("SELECT * FROM designs WHERE id = :id")
     suspend fun getDesignById(id: String): DesignWithInventories?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Upsert, never REPLACE: REPLACE deletes the old row first, and that takes the design's
+    // batches with it (ON DELETE CASCADE).
+    @Upsert
     suspend fun insertDesign(design: DesignEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -400,7 +403,7 @@ interface DesignDao {
     @Transaction
     suspend fun editOrder(orderId: String, newLines: List<OrderLine>, now: Long) {
         val existing = getOrderById(orderId)
-            ?: throw IllegalArgumentException("That order no longer exists.")
+            ?: throw IllegalArgumentException("That order no longer exists")
 
         for ((key, delta) in stockDeltas(existing.lines, newLines)) {
             val (designId, size) = key

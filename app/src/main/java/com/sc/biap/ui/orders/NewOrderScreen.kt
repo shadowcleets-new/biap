@@ -22,6 +22,7 @@
  */
 package com.sc.biap.ui.orders
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,34 +31,42 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,16 +79,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.stats
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.auth.AuthBackButton
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.itemMotion
+import com.sc.biap.ui.design.DiscardChangesDialog
 import com.sc.biap.ui.main.CatalogueSearchField
 import com.sc.biap.ui.main.DesignThumbnail
 import com.sc.biap.ui.main.rupees
@@ -87,8 +103,8 @@ import com.sc.biap.util.SizeUtils
 
 // #region 1. Local constants & config
 
-private val CardRadius = 28.dp
-private val StepperButtonSize = 36.dp
+private val CountWidth = 32.dp
+private val SizeLabelWidth = 44.dp
 
 /**
  * The preview, portrait like the one in the catalogue and for the same reason: these are
@@ -101,7 +117,6 @@ private val StepperButtonSize = 36.dp
  */
 private val ThumbWidth = 84.dp
 private val ThumbHeight = 112.dp
-private val ThumbRadius = 20.dp
 
 // #endregion
 
@@ -113,6 +128,7 @@ fun defaultNewOrderViewModel(orderId: String?, repeatOf: String? = null): NewOrd
     return viewModel { NewOrderViewModel(DefaultDataRepository.getInstance(context), orderId, repeatOf) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NewOrderScreen(
     orderId: String? = null,
@@ -129,6 +145,13 @@ fun NewOrderScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val held by viewModel.held.collectAsStateWithLifecycle()
     val editing = viewModel.isEditing
+    val ready by viewModel.ready.collectAsStateWithLifecycle()
+
+    // What would be lost by leaving: anything that differs from what the order already held.
+    val dirty = picks.filterValues { it > 0 } != held.filterValues { it > 0 }
+    var confirmingDiscard by remember { mutableStateOf(false) }
+    val leave = { if (dirty) confirmingDiscard = true else onBack() }
+    BackHandler(enabled = dirty) { confirmingDiscard = true }
 
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmingCancel by remember { mutableStateOf(false) }
@@ -142,6 +165,16 @@ fun NewOrderScreen(
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            TopAppBar(
+                title = { Text(if (editing) "Edit order" else "New order") },
+                subtitle = {
+                    if (!draft.isEmpty) Text(if (draft.pieces == 1) "1 piece picked" else "${draft.pieces} pieces picked")
+                },
+                navigationIcon = { AuthBackButton(leave) }
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             OrderTotalBar(
@@ -173,42 +206,30 @@ fun NewOrderScreen(
             )
         }
 
+        if (confirmingDiscard) {
+            DiscardChangesDialog(
+                title = "Discard this order?",
+                onDiscard = {
+                    confirmingDiscard = false
+                    onBack()
+                },
+                onKeepEditing = { confirmingDiscard = false }
+            )
+        }
+
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (editing) "Edit order" else "New order",
-                        style = MaterialTheme.typography.headlineMediumEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.8).sp
-                    )
-                    Text(
-                        if (editing) "CHANGE WHAT WENT OUT" else "PICK THE PIECES GOING OUT",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.2.sp
-                    )
-                }
-            }
-
             CatalogueSearchField(
                 state = viewModel.queryField,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro)
             )
 
-            if (designs.isEmpty()) {
+            if (!ready) {
+                LoadingState(Modifier.weight(1f).fillMaxWidth())
+            } else if (designs.isEmpty()) {
                 NothingToOrder(query = query, modifier = Modifier.weight(1f))
             } else {
                 // A new search starts at the top. Keyed items otherwise keep the old position,
@@ -218,23 +239,30 @@ fun NewOrderScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(
+                        start = AtelierSpacing.Base,
+                        end = AtelierSpacing.Base,
+                        top = AtelierSpacing.Compact,
+                        bottom = AtelierSpacing.Large
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
                 ) {
                     items(designs, key = { it.id }) { design ->
-                        DesignPicker(
-                            design = design,
-                            picks = picks,
-                            held = held,
-                            onSetQuantity = { size, qty ->
-                                viewModel.setQuantity(
-                                    design.id,
-                                    size.size,
-                                    qty,
-                                    viewModel.ceilingFor(design.id, size.size, size.stock)
-                                )
-                            }
-                        )
+                        Box(itemMotion()) {
+                            DesignPicker(
+                                design = design,
+                                picks = picks,
+                                held = held,
+                                onSetQuantity = { size, qty ->
+                                    viewModel.setQuantity(
+                                        design.id,
+                                        size.size,
+                                        qty,
+                                        viewModel.ceilingFor(design.id, size.size, size.stock)
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -286,7 +314,7 @@ private fun DesignPicker(
 
     val onCard = if (picked > 0) scheme.onSecondaryContainer else scheme.onSurface
     val onCardMuted = if (picked > 0) {
-        scheme.onSecondaryContainer.copy(alpha = 0.75f)
+        scheme.onSecondaryContainer
     } else {
         scheme.onSurfaceVariant
     }
@@ -294,16 +322,16 @@ private fun DesignPicker(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CardRadius))
+            .clip(AtelierShapes.CornerLarge)
             .background(if (picked > 0) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .clickable { expanded = !open }
-            .padding(16.dp)
+            .clickable(onClickLabel = if (open) "Hide sizes" else "Show sizes", role = Role.Button) { expanded = !open }
+            .padding(AtelierSpacing.Base)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)) {
             Box(
                 modifier = Modifier
                     .size(width = ThumbWidth, height = ThumbHeight)
-                    .clip(RoundedCornerShape(ThumbRadius))
+                    .clip(AtelierShapes.CornerSmall)
                     .background(scheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) { DesignThumbnail(design, ThumbWidth) }
@@ -319,22 +347,21 @@ private fun DesignPicker(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = design.category.uppercase(),
+                            text = design.category,
                             style = MaterialTheme.typography.labelSmall,
                             color = onCardMuted,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            letterSpacing = 1.2.sp
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Icon(
                         if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (open) "Hide sizes" else "Show sizes",
+                        contentDescription = null,
                         tint = onCardMuted
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(AtelierSpacing.Compact))
 
                 if (com.sc.biap.ui.seesPrices()) {
                     Text(
@@ -367,7 +394,7 @@ private fun DesignPicker(
         val everything = ceilings.values.sum()
         val allTaken = everything > 0 && ceilings.all { (s, max) -> (picks[PieceKey(design.id, s.size)] ?: 0) == max }
         if (everything > 0) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(AtelierSpacing.Cozy))
             FilledTonalButton(
                 onClick = { ceilings.forEach { (s, max) -> onSetQuantity(s, if (allTaken) 0 else max) } },
                 shapes = ButtonDefaults.shapes(),
@@ -378,12 +405,13 @@ private fun DesignPicker(
         }
 
         if (open) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(AtelierSpacing.Cozy))
             orderable.forEach { size ->
                 SizePickerRow(
                     size = size,
                     quantity = picks[PieceKey(design.id, size.size)] ?: 0,
                     ceiling = size.stock + (held[PieceKey(design.id, size.size)] ?: 0),
+                    designName = design.name,
                     onQuantity = { onSetQuantity(size, it) },
                     onContainer = picked > 0
                 )
@@ -395,6 +423,7 @@ private fun DesignPicker(
 @Composable
 private fun SizePickerRow(
     size: SizeInventory,
+    designName: String,
     quantity: Int,
     /** Shelf stock plus whatever this order already holds of this size. */
     ceiling: Int,
@@ -404,7 +433,7 @@ private fun SizePickerRow(
     val scheme = MaterialTheme.colorScheme
     val primaryText = if (onContainer) scheme.onSecondaryContainer else scheme.onSurface
     val secondaryText = if (onContainer) {
-        scheme.onSecondaryContainer.copy(alpha = 0.75f)
+        scheme.onSecondaryContainer
     } else {
         scheme.onSurfaceVariant
     }
@@ -412,7 +441,7 @@ private fun SizePickerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = AtelierSpacing.Micro),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Size, stock and price on ONE line, sitting together on the left.
@@ -425,9 +454,9 @@ private fun SizePickerRow(
             text = SizeUtils.label(size.size),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = primaryText,
-            modifier = Modifier.widthIn(min = 44.dp)
+            modifier = Modifier.widthIn(min = SizeLabelWidth)
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(AtelierSpacing.Compact))
         Text(
             // "No price" rather than a confident ₹0. A size added before its price was
             // known is a real and ordinary state, and rendering it as free is a lie.
@@ -445,6 +474,7 @@ private fun SizePickerRow(
         Stepper(
             quantity = quantity,
             max = ceiling,
+            what = "${SizeUtils.label(size.size)}, $designName",
             onQuantity = onQuantity,
             numberColor = primaryText
         )
@@ -458,82 +488,46 @@ private fun SizePickerRow(
 /**
  * Minus, a count, plus. Both ends disable at their limit rather than silently doing nothing.
  *
- * Only the numeral takes a colour from the caller. The buttons own theirs, because they have
- * to stay legible whatever the card underneath them is doing - see [StepperButton].
+ * Only the numeral takes a colour from the caller. The buttons keep their own fixed pair, so they
+ * stay legible whatever the card underneath them is doing.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Stepper(
     quantity: Int,
     max: Int,
+    /** The size and design, so each button says what it changes. */
+    what: String,
     onQuantity: (Int) -> Unit,
     numberColor: Color
 ) {
+    val colors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
     ) {
-        StepperButton(
-            icon = Icons.Default.Remove,
-            description = "One fewer",
+        FilledIconButton(
+            onClick = { onQuantity(quantity - 1) },
             enabled = quantity > 0,
-            onClick = { onQuantity(quantity - 1) }
-        )
+            shapes = IconButtonDefaults.shapes(),
+            colors = colors
+        ) { Icon(Icons.Default.Remove, contentDescription = "One fewer $what") }
         Text(
             text = quantity.toString(),
             style = MaterialTheme.typography.titleMedium,
             color = numberColor,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(32.dp)
+            modifier = Modifier.widthIn(min = CountWidth)
         )
-        StepperButton(
-            icon = Icons.Default.Add,
-            description = "One more",
+        FilledIconButton(
+            onClick = { onQuantity(quantity + 1) },
             enabled = quantity < max,
-            onClick = { onQuantity(quantity + 1) }
-        )
-    }
-}
-
-/**
- * One end of the stepper. Its colours are FIXED, not inherited from the card.
- *
- * They used to be passed in, and on a card with something picked they came through as
- * `onSecondaryContainer` for both the fill and the icon - a light shape drawn on a light
- * shape, so the + and - vanished the moment a size was chosen. A control that disappears
- * exactly when you start using it.
- *
- * `surfaceContainerHighest` against `onSurface` is a pairing the colour scheme guarantees
- * contrast for, in light, dark and AMOLED alike, so the buttons read the same whether the
- * card behind them is plain or highlighted.
- *
- * DISABLED IS CARRIED BY THE ICON ALONE. The fill stays put. Fading the fill as well meant
- * calling `copy(alpha = ...)` on a colour that already carried an alpha - and copy REPLACES
- * alpha rather than scaling it, which is what turned a 12%-tint into a solid block. Dimming
- * only the icon is both Material's own disabled treatment and one less place to get that
- * wrong.
- */
-@Composable
-private fun StepperButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(StepperButtonSize)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(scheme.surfaceContainerHighest)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
-            modifier = Modifier.size(20.dp)
-        )
+            shapes = IconButtonDefaults.shapes(),
+            colors = colors
+        ) { Icon(Icons.Default.Add, contentDescription = "One more $what") }
     }
 }
 
@@ -559,7 +553,8 @@ private fun OrderTotalBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(scheme.surfaceContainer)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(AtelierSpacing.Base),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -595,7 +590,7 @@ private fun OrderTotalBar(
         Button(
             onClick = onPlace,
             enabled = (cancelling || !draft.isEmpty) && !saving,
-            shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(percent = 50)),
+            shapes = ButtonDefaults.shapes(),
             colors = if (cancelling) {
                 ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -603,8 +598,7 @@ private fun OrderTotalBar(
                 )
             } else {
                 ButtonDefaults.buttonColors()
-            },
-            modifier = Modifier.height(56.dp)
+            }
         ) {
             Text(
                 when {
@@ -614,8 +608,7 @@ private fun OrderTotalBar(
                     cancelling -> "Cancel order"
                     editing -> "Save changes"
                     else -> "Place order"
-                },
-                style = MaterialTheme.typography.titleMedium
+                }
             )
         }
     }
@@ -623,31 +616,16 @@ private fun OrderTotalBar(
 
 @Composable
 private fun NothingToOrder(query: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = if (query.isBlank()) "Nothing in stock" else "No matches",
-            style = MaterialTheme.typography.headlineSmallEmphasized,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (query.isBlank()) {
-                "Every design is either sold out or archived, so there is nothing to send out."
-            } else {
-                "Nothing in stock matches \"$query\"."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(280.dp)
-        )
-    }
+    EmptyState(
+        icon = Icons.Default.Inventory,
+        title = if (query.isBlank()) "Nothing in stock" else "No matches",
+        body = if (query.isBlank()) {
+            "Every design is either out of stock or archived, so there is nothing to send out"
+        } else {
+            "Nothing in stock matches \"$query\""
+        },
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 // #endregion

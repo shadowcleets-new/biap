@@ -239,19 +239,6 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                                 val now = System.currentTimeMillis()
                                 dao.upsertActivities(Activities.DEFAULTS.map { ActivityEntity(it, now) })
                             }
-                            if (dao.karigarsOnce().isEmpty() && dao.deletedKarigarsOnce().isEmpty()) {
-                                val now = System.currentTimeMillis()
-                                dao.upsertKarigars(
-                                    DEFAULT_KARIGARS.map {
-                                        KarigarEntity(
-                                            id = java.util.UUID.randomUUID().toString(),
-                                            name = it,
-                                            activities = emptyList(),
-                                            updatedAt = now
-                                        )
-                                    }
-                                )
-                            }
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
@@ -661,16 +648,18 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     }
 
     override suspend fun restoreBackupFile(contents: String, passphrase: CharArray): String? = withContext(Dispatchers.IO) {
+        // A file can hold the manufacturer's catalogue, and a restore would send it to the shop.
+        if (com.sc.biap.data.company.CompanyRoot.isShop.value) return@withContext "A shop cannot restore a backup file"
         val dao = awaitDao(timeoutMs = 10_000)
             ?: return@withContext "The catalogue is still opening. Try again in a moment."
         when (val opened = BackupFile.open(contents, passphrase)) {
-            BackupFile.Opened.NotABackup -> "This is not a BIAP backup file."
+            BackupFile.Opened.NotABackup -> "This is not a BIAP backup file"
 
-            BackupFile.Opened.WrongPassphrase -> "That passphrase does not open this file."
+            BackupFile.Opened.WrongPassphrase -> "That passphrase does not open this file"
 
             is BackupFile.Opened.Ok -> {
                 val fromFile = LegacyBackupDecoder.decode(opened.payloadJson)
-                    ?: return@withContext "This backup could not be read."
+                    ?: return@withContext "This backup could not be read"
                 // Merged, never replaced: a file older than the phone cannot roll it back.
                 dao.importData(SyncMerger.merge(snapshotFromDao(dao), fromFile))
                 triggerLocalBackup()
@@ -695,14 +684,14 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (_isSyncing.value) return
         val m = com.sc.biap.data.company.Membership.state.value
         if (m !is com.sc.biap.data.company.MemberState.Member || !m.isActive) {
-            _syncStatus.value = SyncStatus.Error("You are not part of the company yet.")
+            _syncStatus.value = SyncStatus.Error("You are not part of the company yet")
             return
         }
         repositoryScope.launch {
             _isSyncing.value = true
             com.sc.biap.data.company.CompanySync.syncNow()
             _isSyncing.value = false
-            _syncStatus.value = SyncStatus.Success("Up to date with the company.")
+            _syncStatus.value = SyncStatus.Success("Up to date with the company")
         }
     }
 
@@ -721,6 +710,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * own profile stays. Run when their access is paused or removed.
      */
     private suspend fun wipeCompanyData(uid: String) {
+        // The supplier's photos a shop phone downloaded, even when the shop holds nothing itself.
+        File(context.cacheDir, "shop").deleteRecursively()
         val dao = awaitDao() ?: return
         if (dao.getAllDesignsOnce().isEmpty() && dao.getAllOrdersOnce().isEmpty()) return
         dao.importData(BusinessIntelligenceData())
@@ -784,7 +775,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 ImageUploadWorker.KEY_TARGET_TYPE to ImageUploadWorker.TARGET_DESIGN,
                 ImageUploadWorker.KEY_DESIGN_ID to designId,
                 ImageUploadWorker.KEY_LOCAL_PATH to resolvedPath,
-                ImageUploadWorker.KEY_STORAGE_KEY to key
+                ImageUploadWorker.KEY_STORAGE_KEY to key,
+                ImageUploadWorker.KEY_UID to currentUserKey()
             )
         )
         return key
@@ -812,7 +804,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 ImageUploadWorker.KEY_TARGET_TYPE to targetType,
                 ImageUploadWorker.KEY_JOB_ID to jobId,
                 ImageUploadWorker.KEY_LOCAL_PATH to resolvedPath,
-                ImageUploadWorker.KEY_STORAGE_KEY to key
+                ImageUploadWorker.KEY_STORAGE_KEY to key,
+                ImageUploadWorker.KEY_UID to currentUserKey()
             )
         )
         return key
@@ -945,15 +938,15 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * to be the price at the moment it was placed.
      */
     override suspend fun placeOrder(lines: List<OrderLine>): String? {
-        if (lines.isEmpty()) return "Nothing selected."
-        val dao = awaitDao() ?: return "Still opening your catalogue - try again in a moment."
+        if (lines.isEmpty()) return "Nothing selected"
+        val dao = awaitDao() ?: return "Still opening your catalogue - try again in a moment"
         return try {
             val now = System.currentTimeMillis()
             val priced = lines.map { line ->
                 val design = dao.getDesignById(line.designId)
-                    ?: return "A design in this order no longer exists."
+                    ?: return "A design in this order no longer exists"
                 val inventory = design.inventories.firstOrNull { it.size == line.size }
-                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}."
+                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}"
                 line.copy(unitPrice = inventory.price)
             }
             dao.placeOrder(
@@ -970,10 +963,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             // Thrown by DesignDao.placeOrder when a line outruns the stock left, which rolls
             // the whole order back. Reported rather than swallowed: the number on screen was
             // stale, and the person needs to know that before they pack anything.
-            e.message ?: "Not enough stock left for this order."
+            e.message ?: "Not enough stock left for this order"
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not save the order."
+            "Could not save the order"
         }
     }
 
@@ -992,19 +985,19 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      */
     override suspend fun editOrder(orderId: String, lines: List<OrderLine>): String? {
         if (lines.isEmpty()) return "An order needs at least one piece. Cancel it instead."
-        val dao = awaitDao() ?: return "Still opening your catalogue - try again in a moment."
+        val dao = awaitDao() ?: return "Still opening your catalogue - try again in a moment"
         return try {
             val existing = dao.getOrderById(orderId)?.toDomain()
-                ?: return "That order no longer exists."
+                ?: return "That order no longer exists"
 
             // Lines the order already had come back carrying their own recorded price; a size
             // it never had comes back untouched at zero, and only those read the catalogue.
             val priced = keepRecordedPrices(lines, existing.lines).map { line ->
                 if (line.unitPrice > 0L) return@map line
                 val design = dao.getDesignById(line.designId)
-                    ?: return "A design in this order no longer exists."
+                    ?: return "A design in this order no longer exists"
                 val inventory = design.inventories.firstOrNull { it.size == line.size }
-                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}."
+                    ?: return "Size ${com.sc.biap.util.SizeUtils.label(line.size)} is no longer on ${design.design.name}"
                 line.copy(unitPrice = inventory.price)
             }
 
@@ -1015,10 +1008,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             // Thrown by DesignDao.editOrder when a size outruns what is left, which rolls the
             // whole edit back. Reported rather than swallowed: the numbers on screen were
             // stale, and that has to be said before anything is packed.
-            e.message ?: "Not enough stock left for this order."
+            e.message ?: "Not enough stock left for this order"
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not save the changes."
+            "Could not save the changes"
         }
     }
 
@@ -1034,13 +1027,13 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override suspend fun cancelOrder(orderId: String): String? = withContext(Dispatchers.IO) {
         return@withContext try {
             val dao = awaitDao()
-                ?: return@withContext "Still opening your catalogue - try again in a moment."
+                ?: return@withContext "Still opening your catalogue - try again in a moment"
             dao.cancelOrder(orderId, System.currentTimeMillis())
             triggerLocalBackup()
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not cancel the order."
+            "Could not cancel the order"
         }
     }
 
@@ -1069,12 +1062,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         quantity: Int,
         note: String
     ): String? = withContext(Dispatchers.IO) {
-        if (quantity <= 0) return@withContext "Enter how many pieces are going out."
-        if (karigar.isBlank()) return@withContext "Choose who they are going to."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone."
+        if (quantity <= 0) return@withContext "Enter how many pieces are going out"
+        if (karigar.isBlank()) return@withContext "Choose who they are going to"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone"
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
-        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}."
+        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}"
 
         val now = System.currentTimeMillis()
         val job = JobWork(
@@ -1092,7 +1085,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not send those out."
+            "Could not send those out"
         }
     }
 
@@ -1115,10 +1108,10 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         note: String
     ): String? = withContext(Dispatchers.IO) {
         val wanted = quantities.filterValues { it > 0 }
-        if (wanted.isEmpty()) return@withContext "Enter how many of each size to make."
-        if (karigar.isBlank()) return@withContext "Choose who is making them."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        dao.getDesignById(designId) ?: return@withContext "That design is gone."
+        if (wanted.isEmpty()) return@withContext "Enter how many of each size to make"
+        if (karigar.isBlank()) return@withContext "Choose who is making them"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        dao.getDesignById(designId) ?: return@withContext "That design is gone"
 
         val now = System.currentTimeMillis()
         val lotId = java.util.UUID.randomUUID().toString()
@@ -1134,7 +1127,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not start that production."
+            "Could not start that production"
         }
     }
 
@@ -1154,9 +1147,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         voicePath: String?
     ): String? = withContext(Dispatchers.IO) {
         val name = designName.trim()
-        if (name.isEmpty()) return@withContext "Give the new design a name to call it by."
-        if (karigar.isBlank()) return@withContext "Choose who is making the sample."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        if (name.isEmpty()) return@withContext "Give the new design a name to call it by"
+        if (karigar.isBlank()) return@withContext "Choose who is making the sample"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
 
         val now = System.currentTimeMillis()
         val id = java.util.UUID.randomUUID().toString()
@@ -1177,7 +1170,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not record that sample."
+            "Could not record that sample"
         }
     }
 
@@ -1197,12 +1190,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         photoPath: String?,
         voicePath: String?
     ): String? = withContext(Dispatchers.IO) {
-        if (quantity <= 0) return@withContext "Enter how many pieces need altering."
-        if (karigar.isBlank()) return@withContext "Choose who is altering them."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone."
+        if (quantity <= 0) return@withContext "Enter how many pieces need altering"
+        if (karigar.isBlank()) return@withContext "Choose who is altering them"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone"
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
-        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}."
+        if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}"
 
         val now = System.currentTimeMillis()
         val id = java.util.UUID.randomUUID().toString()
@@ -1222,7 +1215,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not record that alteration."
+            "Could not record that alteration"
         }
     }
 
@@ -1250,12 +1243,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * the batch history would stop describing anything that happened.
      */
     override suspend fun receiveJobWork(jobId: String, quantity: Int): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone"
         val now = System.currentTimeMillis()
         val job = row.toDomain()
         val updated = receive(job, quantity, now)
-            ?: return@withContext "That is more than went out."
+            ?: return@withContext "That is more than went out"
         try {
             when {
                 !job.kind.addsToStockOnReceive -> dao.insertJobWork(updated.toEntity())
@@ -1282,7 +1275,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not record that."
+            "Could not record that"
         }
     }
 
@@ -1294,14 +1287,14 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * that is not there.
      */
     override suspend fun closeJobWork(jobId: String): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val row = dao.jobWorkById(jobId) ?: return@withContext "That job is gone"
         try {
             dao.insertJobWork(close(row.toDomain(), System.currentTimeMillis()).toEntity())
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not close that."
+            "Could not close that"
         }
     }
 
@@ -1314,8 +1307,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * stock, which is honest: nothing has been made.
      */
     override suspend fun decideSample(jobId: String, approved: Boolean): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
-        val row = dao.jobWorkById(jobId) ?: return@withContext "That sample is gone."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val row = dao.jobWorkById(jobId) ?: return@withContext "That sample is gone"
         val job = row.toDomain()
         val now = System.currentTimeMillis()
         try {
@@ -1342,7 +1335,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            "Could not record that decision."
+            "Could not record that decision"
         }
     }
     // #endregion
@@ -1355,12 +1348,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         price: Long,
         note: String
     ): String? = withContext(Dispatchers.IO) {
-        if (quantity <= 0) return@withContext "A batch needs at least one piece."
-        if (number <= 0) return@withContext "A batch number has to be 1 or more."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        if (quantity <= 0) return@withContext "A batch needs at least one piece"
+        if (number <= 0) return@withContext "A batch number has to be 1 or more"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         try {
             val design = dao.getDesignById(designId)
-                ?: return@withContext "That design no longer exists."
+                ?: return@withContext "That design no longer exists"
             if (design.inventories.none { it.size == size }) {
                 return@withContext "Size " + size + " is no longer on " + design.design.name + "."
             }
@@ -1386,14 +1379,14 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            e.message ?: "Could not add that batch."
+            "Could not add that batch. Try again"
         }
     }
 
     override suspend fun nudgeStock(designId: String, size: String, delta: Int): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         val now = System.currentTimeMillis()
-        if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}."
+        if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}"
         val after = dao.getDesignById(designId)?.toDomain()
         val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
         recordChange(dao, designId, listOf("Stock $size: ${stock?.minus(delta)} → $stock (quick ${if (delta > 0) "+" else ""}$delta)"), now)
@@ -1402,24 +1395,24 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     }
 
     override suspend fun resetSizeStock(designId: String, size: String): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         try {
             dao.resetSizeStock(designId, size, System.currentTimeMillis())
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            e.message ?: "Could not reset that size."
+            "Could not reset that size. Try again"
         }
     }
 
     override suspend fun resetDesignStock(designId: String): String? = withContext(Dispatchers.IO) {
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         try {
             dao.resetDesignStock(designId, System.currentTimeMillis())
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            e.message ?: "Could not reset that design."
+            "Could not reset that design. Try again"
         }
     }
 
@@ -1481,12 +1474,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     override suspend fun addKarigar(name: String): String? = withContext(Dispatchers.IO) {
         val clean = name.trim()
-        if (clean.isEmpty()) return@withContext "A name cannot be blank."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        if (clean.isEmpty()) return@withContext "A name cannot be blank"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         // Case-insensitive, because two rows differing only in capitals are one person to
         // the workshop and would silently split their work between them.
         if (dao.karigarsOnce().map { it.toDomain() }.any { it.key == clean.lowercase() }) {
-            return@withContext clean + " is already on the list."
+            return@withContext clean + " is already on the list"
         }
         dao.upsertKarigar(
             KarigarEntity(
@@ -1501,14 +1494,14 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     override suspend fun renameKarigar(id: String, name: String): String? = withContext(Dispatchers.IO) {
         val clean = name.trim()
-        if (clean.isEmpty()) return@withContext "A name cannot be blank."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        if (clean.isEmpty()) return@withContext "A name cannot be blank"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         val all = dao.karigarsOnce().map { it.toDomain() }
         if (all.any { it.id != id && it.key == clean.lowercase() }) {
-            return@withContext clean + " is already on the list."
+            return@withContext clean + " is already on the list"
         }
         val current = all.firstOrNull { it.id == id }
-            ?: return@withContext "That karigar is no longer on the list."
+            ?: return@withContext "That karigar is no longer on the list"
         dao.upsertKarigar(current.copy(name = clean, updatedAt = System.currentTimeMillis()).toEntity())
         null
     }
@@ -1543,15 +1536,15 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
      * it pointing at somebody the Hub no longer has.
      */
     override suspend fun mergeKarigar(fromId: String, intoId: String): String? = withContext(Dispatchers.IO) {
-        if (fromId == intoId) return@withContext "Those are the same person already."
+        if (fromId == intoId) return@withContext "Those are the same person already"
         val dao = awaitDao()
-            ?: return@withContext "Still opening your catalogue - try again in a moment."
+            ?: return@withContext "Still opening your catalogue - try again in a moment"
         try {
             val all = dao.karigarsOnce().map { it.toDomain() }
             val from = all.firstOrNull { it.id == fromId }
-                ?: return@withContext "That karigar is no longer on the list."
+                ?: return@withContext "That karigar is no longer on the list"
             val into = all.firstOrNull { it.id == intoId }
-                ?: return@withContext "That karigar is no longer on the list."
+                ?: return@withContext "That karigar is no longer on the list"
 
             val now = System.currentTimeMillis()
             val plan = KarigarLinkPlan(renames = mapOf(from.name to into.name))
@@ -1571,16 +1564,16 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             null
         } catch (e: Exception) {
             e.printStackTrace()
-            e.message ?: "Could not merge those two."
+            "Could not merge those two. Try again"
         }
     }
 
     override suspend fun addActivity(name: String): String? = withContext(Dispatchers.IO) {
         val clean = name.trim()
-        if (clean.isEmpty()) return@withContext "An activity needs a name."
-        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment."
+        if (clean.isEmpty()) return@withContext "An activity needs a name"
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         if (dao.activitiesOnce().any { it.name.equals(clean, ignoreCase = true) }) {
-            return@withContext clean + " is already an activity."
+            return@withContext clean + " is already an activity"
         }
         dao.upsertActivity(ActivityEntity(clean, System.currentTimeMillis()))
         null
@@ -1674,6 +1667,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override suspend fun hasGuestData(): Boolean = withContext(Dispatchers.IO) {
         // Only meaningful while signed in: in guest mode "bi_database.db" IS the active DB.
         if (currentUserKey() == null) return@withContext false
+        // Never offered to a shop: whatever is in the guest workspace must not become its stock.
+        if (com.sc.biap.data.company.CompanyRoot.isShop.value) return@withContext false
         val dbFile = context.getDatabasePath("bi_database.db")
         if (!dbFile.exists()) return@withContext false
         var guestDb: AppDatabase? = null
@@ -1695,7 +1690,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     }
 
     override suspend fun mergeGuestData(): Boolean = withContext(Dispatchers.IO) {
-        if (currentUserKey() == null) return@withContext false
+        if (currentUserKey() == null || com.sc.biap.data.company.CompanyRoot.isShop.value) return@withContext false
         val dbFile = context.getDatabasePath("bi_database.db")
         if (!dbFile.exists()) return@withContext false
         dbLock.withLock {

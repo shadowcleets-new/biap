@@ -9,7 +9,7 @@ import com.sc.biap.util.SizeUtils
  * design. Kept in the app's canonical spelling (2XL is stored as XXL, as the catalogue already
  * does) so the same size is never counted twice.
  *
- * ponytail: saved on this phone only; move into the synced catalogue if a second phone adds designs.
+ * Kept on this phone per company (see [CompanyPrefs]), and synced by CompanySync.
  */
 object HouseSizes {
     val DEFAULT = listOf("S", "M", "L", "XL", "XXL")
@@ -20,14 +20,14 @@ object HouseSizes {
     val sizes: List<String> get() = _sizes.value
 
     fun load(context: Context) {
-        _sizes.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        _sizes.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CompanyPrefs.key(context, KEY), null)
             ?.split('\n')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() } ?: DEFAULT
     }
 
     fun set(context: Context, sizes: List<String>) {
         val clean = SizeUtils.sortSizes(sizes.map(::normalise).filter { it.isNotEmpty() }.distinct())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY, clean.joinToString("\n")).apply()
+            .putString(CompanyPrefs.key(context, KEY), clean.joinToString("\n")).apply()
         _sizes.value = clean
     }
 

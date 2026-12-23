@@ -24,6 +24,7 @@
 package com.sc.biap.ui.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,32 +33,45 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,25 +84,43 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.StockState
 import com.sc.biap.data.state
 import com.sc.biap.data.stats
+import com.sc.biap.theme.AtelierCorners
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.BiapMark
+import com.sc.biap.ui.auth.AuthBackButton
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.SmallAction
 import com.sc.biap.ui.main.rupees
 import com.sc.biap.util.SizeUtils
 
 // #region 1. Local constants & config
 
 private val CellSize = 46.dp
-private val RowRadius = 20.dp
-private val GroupRadius = 24.dp
-private val AttributeLabelWidth = 78.dp
-private val KarigarAvatar = 30.dp
+private val AttributeLabelWidth = 80.dp
+private val KarigarAvatar = 32.dp
+private val KarigarMarkSize = 16.dp
+private val PillMinHeight = 32.dp
+private val PillStroke = 1.5.dp
+private val DashOn = 4.dp
+private val DashOff = 3.dp
+private val SelectedStroke = 2.dp
+private val BannerBadge = 44.dp
+private val NoPhotoMinHeight = 200.dp
+private val NoPhotoBadge = 96.dp
+private val NoPhotoMark = 40.dp
+private val BannerIcon = 20.dp
 
 // #endregion
 
@@ -106,7 +138,7 @@ private val KarigarAvatar = 30.dp
 fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val state = inventory.state()
-    val outlineVariant = scheme.outlineVariant
+    val outline = scheme.outline
 
     val container = when (state) {
         StockState.HEALTHY -> scheme.secondaryContainer
@@ -116,42 +148,42 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
     val content = when (state) {
         StockState.HEALTHY -> scheme.onSecondaryContainer
         StockState.LOW -> scheme.onTertiaryContainer
-        StockState.OUT -> scheme.outline
+        StockState.OUT -> scheme.onSurfaceVariant
     }
-    val radius = if (state == StockState.LOW) 8.dp else 14.dp
+    val low = state == StockState.LOW
+    val shape = if (low) AtelierShapes.CornerSmall else AtelierShapes.CornerMedium
 
     Column(
         modifier = modifier
-            .size(CellSize)
-            .clip(RoundedCornerShape(radius))
+            .widthIn(min = CellSize)
+            .heightIn(min = CellSize)
+            .clip(shape)
             .background(container)
             .then(
                 if (state == StockState.OUT) {
                     Modifier.drawBehind {
                         drawRoundRect(
-                            color = outlineVariant,
-                            cornerRadius = CornerRadius(radius.toPx()),
+                            color = outline,
+                            cornerRadius = CornerRadius(AtelierCorners.Medium.toPx()),
                             style = Stroke(
-                                width = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(
-                                    floatArrayOf(4.dp.toPx(), 3.dp.toPx())
-                                )
+                                width = PillStroke.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()))
                             )
                         )
                     }
                 } else {
                     Modifier
                 }
-            ),
+            )
+            .padding(AtelierSpacing.Micro),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
-            color = content.copy(alpha = 0.75f),
-            maxLines = 1,
-            letterSpacing = 0.6.sp
+            color = content,
+            maxLines = 1
         )
         Text(
             text = if (state == StockState.OUT) "—" else inventory.stock.toString(),
@@ -170,6 +202,7 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
  * Circular tonal buttons rather than bare icons, matching the catalogue header - the sync
  * and avatar controls there are the same 44dp circles, and this screen is one tap away.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReadingTopBar(
     archived: Boolean,
@@ -183,82 +216,68 @@ fun ReadingTopBar(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     onResetStock: () -> Unit = {},
-    onDuplicate: () -> Unit = {}
+    onDuplicate: () -> Unit = {},
+    scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
-        Text(
-            text = if (archived) "Archived design" else "Design",
-            style = MaterialTheme.typography.titleSmallEmphasized,
-            color = if (archived) scheme.onSurfaceVariant else scheme.onSurface,
-            modifier = Modifier.weight(1f).padding(start = 4.dp)
-        )
-        if (!canEditDetails) {
-            // Accountant: prices only. Viewer: nothing to change.
-            if (canEditPrices && !archived) CircleButton(Icons.Default.Edit, "Edit prices", onEdit)
-        } else if (archived) {
-            // Restore reads as a label rather than an icon: it is the way back out of a state
-            // somebody may not have meant to enter, and an unlabelled glyph would not say so.
-            Row(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(scheme.secondaryContainer)
-                    .clickable(onClick = onRestore)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Restore",
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    color = scheme.onSecondaryContainer
-                )
-            }
-            CircleButton(Icons.Default.Delete, "Delete permanently", onDelete, tint = scheme.error)
-        } else {
-            // Edit is the everyday action, so it stays one tap away. The rest live in a menu
-            // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".
-            CircleButton(Icons.Default.Edit, "Edit design", onEdit)
-            Box {
-                var menuOpen by remember { mutableStateOf(false) }
-                CircleButton(Icons.Default.MoreVert, "More actions", { menuOpen = true })
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Duplicate as a new colour") },
-                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onDuplicate()
+    LargeFlexibleTopAppBar(
+        scrollBehavior = scrollBehavior,
+        title = { Text(if (archived) "Archived design" else "Design") },
+        navigationIcon = { AuthBackButton(onBack) },
+        actions = {
+            if (!canEditDetails) {
+                // Accountant: prices only. Viewer: nothing to change.
+                if (canEditPrices && !archived) BarAction(Icons.Default.Edit, "Edit prices", onEdit)
+            } else if (archived) {
+                // Restore reads as a label rather than an icon: it is the way back out of a state
+                // somebody may not have meant to enter, and an unlabelled glyph would not say so.
+                FilledTonalButton(onClick = onRestore, shapes = ButtonDefaults.shapes()) { Text("Restore") }
+                BarAction(Icons.Default.Delete, "Delete forever", onDelete, tint = scheme.error)
+            } else {
+                // Edit is the everyday action, so it stays one tap away. The rest live in a menu
+                // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".
+                BarAction(Icons.Default.Edit, "Edit design", onEdit)
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    BarAction(Icons.Default.MoreVert, "More actions", { menuOpen = true })
+                    DropdownMenuPopup(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+                            DropdownMenuItem(
+                                text = { Text("Duplicate as a new colour") },
+                                shape = MenuDefaults.itemShape(0, 2).shape,
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onDuplicate()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Archive") },
+                                shape = MenuDefaults.itemShape(1, 2).shape,
+                                leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onArchive()
+                                }
+                            )
                         }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Archive") },
-                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onArchive()
+                        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+                            DropdownMenuItem(
+                                text = { Text("Reset all stock to 0", color = scheme.error) },
+                                shape = MenuDefaults.itemShape(0, 1).shape,
+                                leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = scheme.error) },
+                                onClick = {
+                                    menuOpen = false
+                                    onResetStock()
+                                }
+                            )
                         }
-                    )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Reset all stock to 0", color = scheme.error) },
-                        leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null, tint = scheme.error) },
-                        onClick = {
-                            menuOpen = false
-                            onResetStock()
-                        }
-                    )
+                    }
                 }
             }
         }
-    }
+    )
 }
 
 /**
@@ -268,94 +287,42 @@ fun ReadingTopBar(
  * are in - so the signal is deliberately unmissable rather than tasteful. Back becomes
  * discard for the same reason: leaving is not saving.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EditingTopBar(canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
+fun EditingTopBar(dirty: Boolean, canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(scheme.primaryContainer)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(scheme.onPrimaryContainer.copy(alpha = 0.10f))
-                .clickable(onClick = onDiscard),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.Close, "Discard changes", tint = scheme.onPrimaryContainer)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "Editing",
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = scheme.onPrimaryContainer
-            )
-            Text(
-                "UNSAVED CHANGES",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
-                letterSpacing = 1.1.sp
-            )
-        }
-        Row(
-            modifier = Modifier
-                .height(44.dp)
-                .clip(CircleShape)
-                .background(if (canSave) scheme.primary else scheme.onPrimaryContainer.copy(alpha = 0.12f))
-                .clickable(enabled = canSave, onClick = onSave)
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = if (canSave) scheme.onPrimary else scheme.onPrimaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                "Save",
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = if (canSave) scheme.onPrimary else scheme.onPrimaryContainer.copy(alpha = 0.5f)
-            )
-        }
-    }
+    TopAppBar(
+        title = { Text("Editing") },
+        subtitle = { if (dirty) Text("Unsaved changes") },
+        navigationIcon = {
+            IconButton(onClick = onDiscard) { Icon(Icons.Default.Close, contentDescription = "Discard changes") }
+        },
+        actions = {
+            Button(onClick = onSave, enabled = canSave, shapes = ButtonDefaults.shapes()) { Text("Save") }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = scheme.primaryContainer,
+            titleContentColor = scheme.onPrimaryContainer,
+            subtitleContentColor = scheme.onPrimaryContainer,
+            navigationIconContentColor = scheme.onPrimaryContainer
+        )
+    )
 }
 
 @Composable
-private fun CircleButton(
+private fun BarAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = description, tint = tint)
-    }
+    IconButton(onClick = onClick) { Icon(icon, contentDescription = description, tint = tint) }
 }
 
-/** A section label: small, spaced caps, no rule under it. */
+/** The shared section header, under the name the detail screen calls it by. */
 @Composable
 fun SectionHeading(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.3.sp,
-        modifier = modifier.padding(start = 4.dp)
-    )
+    SectionHeader(text, modifier)
 }
 
 // #endregion
@@ -375,21 +342,20 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
     val sizes = design.sizeInventories.size
 
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = AtelierSpacing.Micro),
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
         verticalAlignment = Alignment.Bottom
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stats.units.toString(),
                 style = MaterialTheme.typography.displaySmallEmphasized,
-                color = scheme.onSurface,
-                letterSpacing = (-1).sp
+                color = scheme.onSurface
             )
             Text(
-                text = "UNITS ACROSS $sizes ${if (sizes == 1) "SIZE" else "SIZES"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp
+                text = "${if (stats.units == 1) "piece" else "pieces"} across $sizes ${if (sizes == 1) "size" else "sizes"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant
             )
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -407,17 +373,16 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
             Text(
                 text = when {
                     stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() ->
-                        "${stats.unpricedSizes} SIZE${if (stats.unpricedSizes == 1) "" else "S"} UNPRICED"
+                        "${stats.unpricedSizes} size${if (stats.unpricedSizes == 1) "" else "s"} unpriced"
 
-                    stats.outSizes > 0 -> "${stats.outSizes} OUT · ${stats.lowSizes} LOW"
+                    stats.outSizes > 0 -> "${stats.outSizes} out of stock · ${stats.lowSizes} low"
 
-                    stats.lowSizes > 0 -> "${stats.lowSizes} LOW"
+                    stats.lowSizes > 0 -> "${stats.lowSizes} low"
 
-                    else -> "ALL HEALTHY"
+                    else -> "All healthy"
                 },
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant
             )
         }
     }
@@ -435,24 +400,33 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
 fun MatrixRow(
     inventory: SizeInventory,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The size the catalogue was tapped on: outlined, and scrolled to once. */
+    focused: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = inventory.state()
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) { if (focused) intoView.bringIntoView() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RowRadius))
+            .bringIntoViewRequester(intoView)
+            .clip(AtelierShapes.CornerMedium)
             // Low sits one surface step up rather than gaining a border: the cell beside it
             // is already carrying the state, and an outline would compete with it.
             .background(
                 if (state == StockState.LOW) scheme.surfaceContainerHigh else scheme.surfaceContainer
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .then(
+                if (focused) Modifier.border(SelectedStroke, scheme.primary, AtelierShapes.CornerMedium) else Modifier
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { selected = focused }
+            .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         DetailSizeCell(inventory)
 
@@ -464,13 +438,12 @@ fun MatrixRow(
             )
             Text(
                 text = when (state) {
-                    StockState.OUT -> "RESTOCK"
-                    StockState.LOW -> "RUNNING LOW"
-                    StockState.HEALTHY -> "HEALTHY"
+                    StockState.OUT -> "Restock"
+                    StockState.LOW -> "Running low"
+                    StockState.HEALTHY -> "Healthy"
                 },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (state == StockState.OUT) scheme.error else scheme.onSurfaceVariant,
-                letterSpacing = 1.1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = if (state == StockState.OUT) scheme.error else scheme.onSurfaceVariant
             )
         }
 
@@ -487,13 +460,12 @@ fun MatrixRow(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(scheme.errorContainer)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
             ) {
                 Text(
-                    text = "PRICE NOT SET",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onErrorContainer,
-                    letterSpacing = 0.8.sp
+                    text = "Price not set",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onErrorContainer
                 )
             }
         }
@@ -505,12 +477,17 @@ fun MatrixRow(
 fun SizeMatrix(
     design: Design,
     onSizeClick: (SizeInventory) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusSize: String? = null
 ) {
     val ordered = design.sizeInventories.sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
         ordered.forEach { inventory ->
-            MatrixRow(inventory = inventory, onClick = { onSizeClick(inventory) })
+            MatrixRow(
+                inventory = inventory,
+                onClick = { onSizeClick(inventory) },
+                focused = inventory.size.equals(focusSize, ignoreCase = true)
+            )
         }
     }
 }
@@ -525,16 +502,16 @@ fun OutlinePill(text: String) {
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .height(32.dp)
+            .heightIn(min = PillMinHeight)
             .clip(CircleShape)
             .drawBehind {
                 drawRoundRect(
                     color = scheme.outlineVariant,
                     cornerRadius = CornerRadius(size.height / 2f),
-                    style = Stroke(width = 1.5.dp.toPx())
+                    style = Stroke(width = PillStroke.toPx())
                 )
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Micro),
         contentAlignment = Alignment.Center
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
@@ -547,10 +524,10 @@ fun StatePill(text: String) {
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .height(32.dp)
+            .heightIn(min = PillMinHeight)
             .clip(CircleShape)
             .background(scheme.errorContainer)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Micro),
         contentAlignment = Alignment.Center
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = scheme.onErrorContainer)
@@ -571,15 +548,15 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(AtelierShapes.CornerLarge)
             .background(scheme.error)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(AtelierSpacing.Base),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(BannerBadge)
                 .clip(MaterialShapes.Sunny.toShape())
                 .background(scheme.onError.copy(alpha = 0.25f)),
             contentAlignment = Alignment.Center
@@ -602,12 +579,12 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
             )
             Text(
                 text = if (sizes.size == 1) {
-                    "It cannot be sold or quoted until a price is set."
+                    "It cannot be sold or quoted until a price is set"
                 } else {
-                    "${sizes.joinToString(", ") { SizeUtils.label(it) }} cannot be sold or quoted until priced."
+                    "${sizes.joinToString(", ") { SizeUtils.label(it) }} cannot be sold or quoted until priced"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onError.copy(alpha = 0.85f)
+                color = scheme.onError
             )
         }
     }
@@ -621,51 +598,29 @@ fun NoPhotoBlock(canAdd: Boolean, onAdd: () -> Unit, modifier: Modifier = Modifi
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(200.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(scheme.surfaceContainer),
-        verticalArrangement = Arrangement.Center,
+            .heightIn(min = NoPhotoMinHeight)
+            .clip(AtelierShapes.CornerLarge)
+            .background(scheme.surfaceContainer)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .size(NoPhotoBadge)
                 .clip(MaterialShapes.Cookie12Sided.toShape())
                 .background(scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            BiapMark(size = 40.dp, color = scheme.onSurfaceVariant, showNodes = false)
+            BiapMark(size = NoPhotoMark, color = scheme.onSurfaceVariant, showNodes = false, description = null)
         }
-        Spacer(Modifier.height(12.dp))
         Text(
             "No photo on this design",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
         )
         if (canAdd) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .height(38.dp)
-                    .clip(CircleShape)
-                    .background(scheme.secondaryContainer)
-                    .clickable(onClick = onAdd)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = null,
-                    tint = scheme.onSecondaryContainer,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    "Add photo",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSecondaryContainer
-                )
-            }
+            SmallAction("Add photo", onClick = onAdd, icon = Icons.Default.Add)
         }
     }
 }
@@ -677,20 +632,20 @@ fun ArchivedBanner(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(AtelierShapes.CornerMedium)
             .background(scheme.surfaceContainerHighest)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         Icon(
             Icons.Default.Archive,
             contentDescription = null,
             tint = scheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(BannerIcon)
         )
         Text(
-            "Archived. Hidden from the catalogue and from orders. Stock is frozen, not deleted.",
+            "Archived. Hidden from Inventory and from orders. Stock is frozen, not deleted.",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant
         )
@@ -703,19 +658,21 @@ fun ArchivedBanner(modifier: Modifier = Modifier) {
 
 /** A karigar chip: their initial, then their name. */
 @Composable
-fun KarigarChip(name: String, editing: Boolean, onRemove: () -> Unit) {
+fun KarigarChip(name: String, notInWorkshop: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(scheme.surfaceContainerHigh)
-            .padding(start = 6.dp, end = if (editing) 8.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            .semantics(mergeDescendants = true) {}
+            .padding(start = AtelierSpacing.Compact, end = AtelierSpacing.Base, top = AtelierSpacing.Compact, bottom = AtelierSpacing.Compact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Box(
             modifier = Modifier
-                .size(KarigarAvatar)
+                .widthIn(min = KarigarAvatar)
+                .heightIn(min = KarigarAvatar)
                 .clip(CircleShape)
                 .background(scheme.tertiaryContainer),
             contentAlignment = Alignment.Center
@@ -735,14 +692,12 @@ fun KarigarChip(name: String, editing: Boolean, onRemove: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (editing) {
+        if (notInWorkshop) {
             Icon(
-                Icons.Default.Close,
-                contentDescription = "Remove $name",
+                Icons.AutoMirrored.Filled.HelpOutline,
+                contentDescription = "Not in Workshop",
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable(onClick = onRemove)
+                modifier = Modifier.size(KarigarMarkSize)
             )
         }
     }
@@ -801,16 +756,16 @@ fun AttributeGroup(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(GroupRadius))
+            .clip(AtelierShapes.CornerMedium)
             .background(if (editing) scheme.surfaceContainerHigh else scheme.surfaceContainer)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(AtelierSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
             color = scheme.onSurfaceVariant,
-            letterSpacing = 1.3.sp
+            modifier = Modifier.semantics { heading() }
         )
         rows.forEach { (label, value) ->
             Row(verticalAlignment = Alignment.Top) {
@@ -820,7 +775,7 @@ fun AttributeGroup(
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.width(AttributeLabelWidth)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(AtelierSpacing.Compact))
                 Text(
                     text = value.ifBlank { "—" },
                     style = MaterialTheme.typography.bodyMedium,

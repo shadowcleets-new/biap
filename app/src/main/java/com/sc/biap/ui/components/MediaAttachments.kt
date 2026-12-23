@@ -14,6 +14,7 @@ package com.sc.biap.ui.components
 
 // #region Imports
 import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -21,15 +22,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
@@ -38,11 +36,16 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,9 +63,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
 import com.sc.biap.security.AppLock
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.DesignImageState
+import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.rememberDesignImage
 import com.sc.biap.util.DriveImageStore
 import com.sc.biap.util.FileUtils
@@ -88,6 +95,8 @@ fun MediaAttachments(
     val scheme = MaterialTheme.colorScheme
 
     var tempPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    // The file stays on disk, so removing can be undone while the form is open.
+    var removedPhoto by remember { mutableStateOf<String?>(null) }
 
     val pickPhoto = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -108,7 +117,7 @@ fun MediaAttachments(
         }
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         if (photoPath != null) {
             val resolvedPhoto = remember(photoPath) {
                 FileUtils.resolveExistingImageFile(context, photoPath)
@@ -116,7 +125,7 @@ fun MediaAttachments(
             Box(
                 modifier = Modifier
                     .size(120.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(AtelierShapes.CornerSmall)
                     .background(scheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
@@ -134,28 +143,22 @@ fun MediaAttachments(
                         tint = scheme.onSurfaceVariant
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(scheme.surface)
-                        .clickable { onPhotoChange(null) },
-                    contentAlignment = Alignment.Center
+                FilledTonalIconButton(
+                    onClick = {
+                        removedPhoto = photoPath
+                        onPhotoChange(null)
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd)
                 ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Remove photo",
-                        modifier = Modifier.size(16.dp),
-                        tint = scheme.onSurface
-                    )
+                    Icon(Icons.Default.Close, contentDescription = "Remove photo")
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(
+        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+            SmallAction(
+                label = if (photoPath == null) "Photo" else "Retake",
+                icon = Icons.Default.PhotoCamera,
                 onClick = {
                     AppLock.beginTrustedFlow()
                     runCatching {
@@ -163,21 +166,20 @@ fun MediaAttachments(
                         tempPhotoUri = uri
                         takePhoto.launch(uri)
                     }.onFailure { AppLock.endTrustedFlow() }
-                },
-                label = { Text(if (photoPath == null) "Photo" else "Retake") },
-                leadingIcon = {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null, Modifier.size(18.dp))
                 }
             )
-            AssistChip(
+            SmallAction(
+                label = "Gallery",
                 onClick = {
                     AppLock.beginTrustedFlow()
                     pickPhoto.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
-                },
-                label = { Text("Gallery") }
+                }
             )
+            if (photoPath == null && removedPhoto != null) {
+                SmallAction(label = "Undo remove", onClick = { onPhotoChange(removedPhoto) })
+            }
         }
 
         VoiceNoteControl(
@@ -209,6 +211,9 @@ private fun VoiceNoteControl(
     var seconds by remember { mutableIntStateOf(0) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf("") }
+    var confirmingDelete by remember { mutableStateOf(false) }
+    var explainingMic by remember { mutableStateOf(false) }
 
     val recording = recorder != null
 
@@ -243,8 +248,19 @@ private fun VoiceNoteControl(
                 recorder = it
                 recordingFile = file
                 seconds = 0
-            }.onFailure { file.delete() }
+                failure = ""
+            }.onFailure {
+                file.delete()
+                failure = "Could not start recording"
+            }
+        } else {
+            failure = "Allow the microphone to record a note"
         }
+    }
+
+    fun record() {
+        AppLock.beginTrustedFlow()
+        askMic.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     // Ticks the counter while recording, and stops it running once it is not.
@@ -264,16 +280,44 @@ private fun VoiceNoteControl(
         }
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (confirmingDelete && voicePath != null) {
+        DangerDialog(
+            title = "Delete voice note?",
+            body = "The recording is erased and cannot be brought back",
+            verb = "Delete",
+            onDismiss = { confirmingDelete = false },
+            onConfirm = {
+                confirmingDelete = false
+                runCatching { player?.release() }
+                player = null
+                playing = false
+                VoiceNotes.delete(context, voicePath)
+                onVoiceChange(null)
+            }
+        )
+    }
+
+    AuthErrorLine(failure)
+
+    if (explainingMic) {
+        AlertDialog(
+            onDismissRequest = { explainingMic = false },
+            title = { Text("Use the microphone?") },
+            text = { Text("BIAP records sound only while you are recording a voice note") },
+            confirmButton = {
+                TextButton(shapes = ButtonDefaults.shapes(), onClick = {
+                    explainingMic = false
+                    record()
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { explainingMic = false }) { Text("Cancel") } }
+        )
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         when {
             recording -> {
-                AssistChip(
-                    onClick = { stopRecording(keep = true) },
-                    label = { Text("Stop  ${seconds}s") },
-                    leadingIcon = {
-                        Icon(Icons.Default.Stop, contentDescription = null, Modifier.size(18.dp))
-                    }
-                )
+                SmallAction(label = "Stop  ${seconds}s", icon = Icons.Default.Stop, onClick = { stopRecording(keep = true) })
                 Text(
                     "Recording",
                     style = MaterialTheme.typography.bodySmall,
@@ -283,7 +327,7 @@ private fun VoiceNoteControl(
 
             voicePath != null -> {
                 val length = remember(voicePath) { VoiceNotes.durationSeconds(context, voicePath) }
-                AssistChip(
+                SmallAction(
                     onClick = {
                         if (playing) {
                             runCatching {
@@ -313,45 +357,25 @@ private fun VoiceNoteControl(
                             }
                         }
                     },
-                    label = {
-                        Text(
-                            if (playing) {
-                                "Stop"
-                            } else if (length > 0) {
-                                "Play  ${length}s"
-                            } else {
-                                "Play"
-                            }
-                        )
+                    label = if (playing) {
+                        "Stop"
+                    } else if (length > 0) {
+                        "Play  ${length}s"
+                    } else {
+                        "Play"
                     },
-                    leadingIcon = {
-                        Icon(
-                            if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            Modifier.size(18.dp)
-                        )
-                    }
+                    icon = if (playing) Icons.Default.Stop else Icons.Default.PlayArrow
                 )
-                AssistChip(
-                    onClick = {
-                        runCatching { player?.release() }
-                        player = null
-                        playing = false
-                        VoiceNotes.delete(context, voicePath)
-                        onVoiceChange(null)
-                    },
-                    label = { Text("Delete note") }
-                )
+                SmallAction(label = "Delete note", onClick = { confirmingDelete = true })
             }
 
-            else -> AssistChip(
+            else -> SmallAction(
+                label = "Voice note",
+                icon = Icons.Default.Mic,
                 onClick = {
-                    AppLock.beginTrustedFlow()
-                    askMic.launch(Manifest.permission.RECORD_AUDIO)
-                },
-                label = { Text("Voice note") },
-                leadingIcon = {
-                    Icon(Icons.Default.Mic, contentDescription = null, Modifier.size(18.dp))
+                    // The reason first, the one time the phone is about to ask.
+                    val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (allowed) record() else explainingMic = true
                 }
             )
         }
@@ -363,6 +387,7 @@ private fun VoiceNoteControl(
  * A work photo thumbnail that checks the local file via [FileUtils.resolveExistingImageFile]
  * first and falls back to downloading/decrypting [photoRef] from Drive via [DriveImageStore].
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WorkPhotoThumbnail(
     photoPath: String?,
@@ -376,7 +401,7 @@ fun WorkPhotoThumbnail(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(AtelierShapes.CornerSmall)
             .background(scheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
@@ -388,19 +413,15 @@ fun WorkPhotoThumbnail(
                 modifier = Modifier.fillMaxSize()
             )
 
-            DesignImageState.Loading -> CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp
-            )
+            DesignImageState.Loading -> LoadingIndicator(Modifier.size(24.dp))
 
-            DesignImageState.Unavailable -> Icon(
-                Icons.Default.CloudOff,
-                contentDescription = "Photo unavailable - tap to retry",
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable { image.retry() }
-            )
+            DesignImageState.Unavailable -> IconButton(onClick = { image.retry() }) {
+                Icon(
+                    Icons.Default.CloudOff,
+                    contentDescription = "Photo unavailable, try again",
+                    tint = scheme.onSurfaceVariant
+                )
+            }
 
             DesignImageState.Lost -> Icon(
                 Icons.Default.BrokenImage,
@@ -480,20 +501,12 @@ fun VoiceNotePlayer(
     val isLoading = downloading || (resolvedFile == null && remoteKey != null && !failed)
 
     when {
-        isLoading -> AssistChip(
-            modifier = modifier,
-            enabled = false,
-            onClick = {},
-            label = { Text("Loading note…") },
-            leadingIcon = {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-        )
+        isLoading -> SmallAction(label = "Loading note…", onClick = {}, modifier = modifier, enabled = false)
 
-        resolvedFile != null -> AssistChip(
+        resolvedFile != null -> SmallAction(
             modifier = modifier,
             onClick = {
-                val file = resolvedFile ?: return@AssistChip
+                val file = resolvedFile ?: return@SmallAction
                 if (playing) {
                     runCatching {
                         player?.stop()
@@ -519,46 +532,27 @@ fun VoiceNotePlayer(
                     }
                 }
             },
-            label = {
-                Text(
-                    if (playing) {
-                        "Stop"
-                    } else if (length > 0) {
-                        "Play note  ${length}s"
-                    } else {
-                        "Play note"
-                    }
-                )
+            label = if (playing) {
+                "Stop"
+            } else if (length > 0) {
+                "Play note  ${length}s"
+            } else {
+                "Play note"
             },
-            leadingIcon = {
-                Icon(
-                    if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    Modifier.size(18.dp)
-                )
-            }
+            icon = if (playing) Icons.Default.Stop else Icons.Default.PlayArrow
         )
 
-        failed -> AssistChip(
+        failed -> SmallAction(
             modifier = modifier,
             onClick = {
                 failed = false
                 attempts++
             },
-            label = { Text("Note unavailable · Retry") },
-            leadingIcon = {
-                Icon(Icons.Default.CloudOff, contentDescription = null, Modifier.size(18.dp))
-            }
+            label = "Note unavailable · Retry",
+            icon = Icons.Default.CloudOff
         )
 
-        !voicePath.isNullOrBlank() -> AssistChip(
-            modifier = modifier,
-            enabled = false,
-            onClick = {},
-            label = { Text("Voice note not synced") },
-            leadingIcon = {
-                Icon(Icons.Default.CloudOff, contentDescription = null, Modifier.size(18.dp))
-            }
-        )
+        !voicePath.isNullOrBlank() ->
+            SmallAction(label = "Voice note not synced", onClick = {}, modifier = modifier, icon = Icons.Default.CloudOff, enabled = false)
     }
 }

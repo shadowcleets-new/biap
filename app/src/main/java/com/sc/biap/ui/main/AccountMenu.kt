@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Groups
@@ -49,6 +48,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -60,13 +60,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 
 private val MenuWidth = 268.dp
 private val ItemHeight = 56.dp
-private val ItemGap = 2.dp
+private val ItemIconSize = 22.dp
 
 @Composable
 fun AccountMenu(
@@ -90,22 +92,21 @@ fun AccountMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
+        shape = AtelierShapes.CornerLarge,
         containerColor = scheme.surfaceContainer,
         modifier = Modifier.width(MenuWidth)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(ItemGap)
+            modifier = Modifier.padding(horizontal = AtelierSpacing.Compact, vertical = AtelierSpacing.Micro),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
             // Who you are. Not an item - nothing happens if you press it - so it carries no
             // container and no ripple, only the label.
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact)) {
                 Text(
-                    text = "SIGNED IN AS",
+                    text = "Signed in as",
                     style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                    letterSpacing = 1.2.sp
+                    color = scheme.onSurfaceVariant
                 )
                 Text(
                     text = accountLabel,
@@ -119,7 +120,7 @@ fun AccountMenu(
             // --- destinations, one group ------------------------------------
             //
             // Built as a list so the index and count fed to MenuDefaults.itemShape() are
-            // always correct. Team Access appears conditionally, and hardcoding positions
+            // always correct. Team access appears conditionally, and hardcoding positions
             // around it is exactly how a group ends up with two rounded ends in the middle.
             val destinations = buildList {
                 add(
@@ -134,10 +135,10 @@ fun AccountMenu(
                     )
                 )
                 add(MenuEntry(Icons.Default.Person, "Profile", onClick = onProfile))
-                if (canSeeWorkshop) add(MenuEntry(Icons.Default.Handyman, "Business Hub", onClick = onBusinessHub))
+                if (canSeeWorkshop) add(MenuEntry(Icons.Default.Handyman, "Workshop", onClick = onBusinessHub))
                 if (canShare) add(MenuEntry(Icons.Default.PictureAsPdf, "Catalogue PDF", onClick = onCataloguePdf))
                 if (canManageAccess) {
-                    add(MenuEntry(Icons.Default.Groups, "Team Access", onClick = onTeamAccess))
+                    add(MenuEntry(Icons.Default.Groups, "Team access", onClick = onTeamAccess))
                 }
                 add(MenuEntry(Icons.Default.Settings, "Settings", onClick = onSettings))
             }
@@ -194,15 +195,15 @@ private fun MenuAction(
             .heightIn(min = ItemHeight)
             .clip(shape)
             .background(container)
-            .clickable(enabled = entry.enabled, onClick = entry.onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .clickable(enabled = entry.enabled, role = Role.Button, onClick = entry.onClick)
+            .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)
     ) {
         if (entry.busy) {
-            LoadingIndicator(modifier = Modifier.size(22.dp), color = fg)
+            LoadingIndicator(modifier = Modifier.size(ItemIconSize), color = fg)
         } else {
-            Icon(entry.icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+            Icon(entry.icon, contentDescription = null, tint = fg, modifier = Modifier.size(ItemIconSize))
         }
         Text(
             text = entry.label,
