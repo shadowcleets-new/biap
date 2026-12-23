@@ -26,6 +26,12 @@ object InviteStore {
 
     private const val TAG = "InviteStore"
     private const val DAYS_VALID = 7
+
+    /**
+     * Where an invited person gets the app: the newest GitHub release's BIAP.apk. Publishing a
+     * new release (same file name, same signing key, higher versionCode) moves this link on.
+     */
+    const val DOWNLOAD_LINK = "https://github.com/shadowcleets-new/biap/releases/latest/download/BIAP.apk"
     private val invites get() = FirebaseFirestore.getInstance().collection("invites")
 
     data class Invite(
@@ -65,7 +71,8 @@ object InviteStore {
 
     /** The text to send. Short - it is often read on a lock screen. */
     fun messageFor(invite: Invite, organisation: String = "BIAP"): String = "${invite.invitedByName} has invited you to $organisation as ${invite.level.label}. " +
-        "Install the app and sign in " +
+        "Download the app: $DOWNLOAD_LINK\n" +
+        "(allow the install when your phone asks), then sign in " +
         (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
         " within $DAYS_VALID days to accept."
 
@@ -98,7 +105,8 @@ object InviteStore {
 
     /** A buyer shop's invite text. */
     fun buyerMessageFor(invite: Invite, supplier: String): String = "${invite.invitedByName} has invited ${invite.buyerShopName} " +
-        "to see $supplier's catalogue on BIAP. Install the app and sign in " +
+        "to see $supplier's catalogue on BIAP. Download the app: $DOWNLOAD_LINK\n" +
+        "(allow the install when your phone asks), then sign in " +
         (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
         " within $DAYS_VALID days to accept."
 

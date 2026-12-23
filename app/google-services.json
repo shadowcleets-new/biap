@@ -7,35 +7,6 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:641571185711:android:05cf6e078240209f3192da",
-        "android_client_info": {
-          "package_name": "com.example.biap"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "641571185711-hhjdaooj678ekgn004qrvkeq7inalo9u.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyBpBiAN8kVxYyWAq1NDRgXrEkQKhYUX8NI"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "641571185711-hhjdaooj678ekgn004qrvkeq7inalo9u.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
         "mobilesdk_app_id": "1:641571185711:android:19d0ad0cfc06f3523192da",
         "android_client_info": {
           "package_name": "com.sc.biap"
@@ -48,6 +19,14 @@
           "android_info": {
             "package_name": "com.sc.biap",
             "certificate_hash": "aab66d8ba1d34af1ee43a702742f07404519b108"
+          }
+        },
+        {
+          "client_id": "641571185711-v8j1r85gu89o88e85m018n4mh4546bpj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sc.biap",
+            "certificate_hash": "88864f86651bc8aeac9f2003282e01595c108b3d"
           }
         },
         {

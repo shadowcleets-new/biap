@@ -13,6 +13,42 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-23 10:30:00] - Session buyer-download-and-phone-signin
+**In plain English:** Invites now carry a download link, and a downloaded copy of the app can sign people in by Google or by text message. Fraud protection stays on; the fraud-score block limit was raised from 0.5 to 0.7.
+
+### 2. Surgical Technical Modifications
+- `InviteStore.kt`: `DOWNLOAD_LINK` in staff and buyer messages (+ `InviteStoreTest`). `MainActivity.kt`: phone failures are logged and show Google's reason. Version 1.1 (code 2).
+- `app/google-services.json`: release-key OAuth client. GitHub release `v1.0` asset `BIAP.apk` (the invite link).
+- **Cloud (biap-67a71):** release SHA-1/256 registered; new Android reCAPTCHA key allowing non-Play installs, attached to Identity Platform (previous config saved in `C:\Users\acer\biap-backups\identity-recaptcha-config-before-20261223.json`); **reCAPTCHA SMS defense switched on** (the actual cause of "invalid reCAPTCHA token"); toll-fraud block threshold 0.7.
+- Not adopted: explicit reCAPTCHA 18.9.4 (needs `org.chromium` on the Google repository filter; 18.6.1 already meets the 18.5.1 minimum).
+
+### 3. Verification
+- Spare phone (release APK from the download): Google sign-in; SMS code sent and auto-read; buyer invite accepted; buyer view opened.
+- **Still to check:** a buyer seeing a shared design's photo on the live servers.
+
+## [2026-12-22 23:30:00] - Session versions-2026-12
+**In plain English:** Updated the app's building blocks to their newest stable versions, including the library that encrypts your data. Java for building moved from 21 to 25. The photo cropping screen is now the app's own (the old one was retired by its maker), with the same crop, rotate and "Use photo". A few newer versions were deliberately left out because they would break something: Kotlin 2.5 (GitHub's security scan cannot read it yet), the photo-scanner engine 1.5 (would drop phones older than Android 9), and Gradle 9.9.4 (the download failed on this computer twice).
+
+### 1. Intent, Roles, & Context
+- **The Problem:** Owner asked for every component at its latest version.
+- **Strategy:** A research workflow read official registries per family and a second pass tried to disprove each version; builds run one at a time.
+
+### 2. Surgical Technical Modifications
+- KSP 2.3.16; core 1.20.0; activity 1.13.1; Compose BOM 2026.12.00; biometric 1.4.0; fragment 1.9.2 (now declared); Firebase BOM 35.3.0; SQLCipher 4.22.0; Coil 3.7.0; ZXing 3.6.0.
+- Security floors: guava 33.8.0, BouncyCastle 1.87, wire 6.4.7, jose4j 0.9.7, commons-lang3 3.22.0.
+- JDK toolchain and Gradle daemon 25 (Java/Kotlin bytecode stays 21); CI installs 25; codeql-action v4.39.7 (security fix).
+- baselineprofile: compileSdk 37.2; managed device API 37 (profile generation not run).
+- firestore-tests: firebase 13.5.1, cross-env 10.1.0. Dependabot now covers npm. d3 7.9.2 in the feature-map page.
+- `ui/components/PhotoCrop.kt`: own `CropPhotoActivity` around `CropImageView`; library activity removed from the manifest.
+- `WidgetSnapshot.kt`: `PackageInfoFlags`. README version table corrected.
+- **Held:** Kotlin 2.5.0, MediaPipe 1.5.0 (minSdk 28), Room 3 (a migration), material-icons-extended (design change), Gradle 9.9.4.
+
+### 3. Verification & Validation
+- `assembleDebug assembleRelease testDebugUnitTest lintDebug spotlessCheck :baselineprofile:assemble`: pass, no Kotlin warnings.
+- Rule tests: 74/74 and 37/37 (4 skipped).
+- Emulator: upgrade install over old data opened the encrypted database; crop with rotate adds the photo (a `file://` output crashed first and was fixed); release build launches.
+- **Next:** install on the owner's phone; Restore Credentials before a Play listing (required from April 2027).
+
 ## [2026-12-05 12:30:00] - Session stage2-3-buyers
 **In plain English:** Buyer logins.
 - **Inviting shops:** Team Access now has a Buyers screen. An Owner or Admin invites a shop by its name and the buyer's phone number or Google email; the message opens ready to send on WhatsApp.
