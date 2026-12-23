@@ -38,14 +38,14 @@ include(":baselineprofile")
 // app, the build classpath or the tests - it is raised to at least the patched version. Remove
 // a line once the library that pulls it in ships the fix by itself.
 val securityFloors = mapOf(
-    "com.google.guava:guava" to "33.7.2", // CompactHashMap deserialization (alert 11)
-    "org.bouncycastle:bcprov-jdk18on" to "1.85", // name constraints, ASN.1 depth (alerts 9, 10)
-    "org.bouncycastle:bcpkix-jdk18on" to "1.85", // risky crypto (alert 5); kept with bcprov
-    "org.bouncycastle:bcutil-jdk18on" to "1.85", // kept with bcprov
-    "com.squareup.wire:wire-runtime" to "6.4.5", // decoder integer overflow (alert 8)
-    "org.bitbucket.b_c:jose4j" to "0.9.6", // compressed JWE DoS (alert 4)
+    "com.google.guava:guava" to "33.8.0", // CompactHashMap deserialization (alert 11)
+    "org.bouncycastle:bcprov-jdk18on" to "1.87", // name constraints, ASN.1 depth (alerts 9, 10)
+    "org.bouncycastle:bcpkix-jdk18on" to "1.87", // risky crypto (alert 5); kept with bcprov
+    "org.bouncycastle:bcutil-jdk18on" to "1.87", // kept with bcprov
+    "com.squareup.wire:wire-runtime" to "6.4.7", // decoder integer overflow (alert 8)
+    "org.bitbucket.b_c:jose4j" to "0.9.7", // compressed JWE DoS (alert 4)
     "org.jdom:jdom2" to "2.0.6.1", // XXE (alert 3)
-    "org.apache.commons:commons-lang3" to "3.18.0", // uncontrolled recursion (alert 2)
+    "org.apache.commons:commons-lang3" to "3.22.0", // uncontrolled recursion (alert 2)
     "org.apache.httpcomponents:httpclient" to "4.5.14" // XSS (alert 1)
 )
 

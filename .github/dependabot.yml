@@ -9,10 +9,7 @@
 # dozen pull requests a week, and a dozen a week is a stream nobody reads. Grouped, a
 # quiet week produces one or two.
 #
-# NOT COVERED BY DEPENDABOT: the Gradle wrapper itself
-# (gradle/wrapper/gradle-wrapper.properties). Dependabot updates dependencies, not the
-# build tool, so Gradle is upgraded by hand with `./gradlew wrapper --gradle-version=X`
-# and the distribution SHA-256 checked.
+# THE GRADLE WRAPPER: check the distribution SHA-256 on any pull request that moves it.
 
 version: 2
 
@@ -43,9 +40,8 @@ updates:
     groups:
       # THESE THREE MOVE TOGETHER OR NOT AT ALL.
       #
-      # The Kotlin version is capped by what KSP supports, because KSP runs inside the
-      # Kotlin compiler and a mismatch breaks Room's code generation rather than failing
-      # cleanly. The Compose compiler plugin is versioned with Kotlin itself. Proposed
+      # The Compose compiler plugin is versioned with Kotlin itself, and a new Kotlin can be
+      # ahead of what CodeQL can analyse (2.5.0 was, in December 2026). Proposed
       # separately, each would be an un-mergeable pull request every week; proposed
       # together, the group is either buildable or obviously not.
       #
@@ -109,5 +105,23 @@ updates:
       - "github-actions"
     groups:
       actions:
+        patterns:
+          - "*"
+
+  # The security-rule tests (test-only Node project).
+  - package-ecosystem: "npm"
+    directory: "/firestore-tests"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "test"
+    labels:
+      - "dependencies"
+    groups:
+      rules-tests:
         patterns:
           - "*"

@@ -1,3 +1,12 @@
+/**
+ * @file PhotoCrop.kt
+ * @description Cropping and rotating a design photo: the launcher the design screens use and
+ *   the app's own crop screen around the cropping library's view.
+ *
+ * [TABLE OF CONTENTS]
+ * 1. LAUNCHER
+ * 2. CROP SCREEN
+ */
 package com.sc.biap.ui.components
 
 import android.app.Activity
@@ -5,17 +14,40 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import com.canhub.cropper.CropImage
-import com.canhub.cropper.CropImageActivity
-import com.canhub.cropper.CropImageOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import com.canhub.cropper.CropImageView
 import com.sc.biap.security.AppLock
+import com.sc.biap.theme.BiapTheme
+import com.sc.biap.theme.titleLargeStrong
 
+// #region 1. Launcher
 /**
  * Crop and rotate a design photo before it is added, so catalogue cards and PDFs come out
  * straight and framed. Returns a function: hand it the picked or captured photo; [onCropped]
@@ -32,44 +64,84 @@ fun rememberPhotoCropper(onCropped: (Uri) -> Unit): (Uri) -> Unit {
     }
     return { source ->
         AppLock.beginTrustedFlow()
-        launcher.launch(
-            source to CropImageOptions(
-                guidelines = CropImageView.Guidelines.ON_TOUCH,
-                activityTitle = "Crop photo",
-                cropMenuCropButtonTitle = "Use photo",
-                allowRotation = true,
-                allowFlipping = false,
-                outputCompressFormat = Bitmap.CompressFormat.JPEG,
-                outputCompressQuality = 100,
-                imageSourceIncludeCamera = false,
-                imageSourceIncludeGallery = false
-            )
-        )
+        launcher.launch(source)
     }
 }
+
+/** Opens [CropPhotoActivity] for one photo; the result is the cropped photo, or null when backed out. */
+private object CropPhoto : ActivityResultContract<Uri, Uri?>() {
+    override fun createIntent(context: Context, input: Uri) = Intent(context, CropPhotoActivity::class.java).setData(input)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = intent?.data?.takeIf { resultCode == Activity.RESULT_OK }
+}
+
+// #endregion
+
+// #region 2. Crop screen
 
 /**
- * Opens the cropper's own screen for one photo; the result is the cropped photo, or null when
- * backed out. Our own contract because the library retired its CropImageContract and asks
- * apps to keep this small piece themselves.
+ * The crop screen: the cropping library's view inside the app's own top bar. The library
+ * retired its ready-made screen and asks apps to host the view themselves. The manifest keeps
+ * this screen from being re-created on rotation, dark mode or text-size changes, so a
+ * half-drawn crop is not lost.
  */
-private object CropPhoto : ActivityResultContract<Pair<Uri, CropImageOptions>, Uri?>() {
-    override fun createIntent(context: Context, input: Pair<Uri, CropImageOptions>) = Intent(context, CropImageActivity::class.java).putExtra(
-        CropImage.CROP_IMAGE_EXTRA_BUNDLE,
-        Bundle(2).apply {
-            putParcelable(CropImage.CROP_IMAGE_EXTRA_SOURCE, input.first)
-            putParcelable(CropImage.CROP_IMAGE_EXTRA_OPTIONS, input.second)
+class CropPhotoActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val source = intent.data ?: return finish()
+        var saving by mutableStateOf(false)
+        // Cropping does nothing until the photo has loaded, so "Use photo" waits for it.
+        var loaded by mutableStateOf(false)
+        val cropper = CropImageView(this).apply {
+            guidelines = CropImageView.Guidelines.ON_TOUCH
+            setOnSetImageUriCompleteListener { _, _, error -> if (error != null) fail() else loaded = true }
+            setOnCropImageCompleteListener { _, result ->
+                val cropped = result.uriContent
+                if (result.isSuccessful && cropped != null) {
+                    setResult(RESULT_OK, Intent().setData(cropped))
+                    finish()
+                } else {
+                    fail()
+                }
+            }
+            setImageUriAsync(source)
         }
-    )
+        setContent {
+            BiapTheme {
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = { Text("Crop photo", style = MaterialTheme.typography.titleLargeStrong) },
+                            navigationIcon = {
+                                IconButton(onClick = ::finish) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                            },
+                            actions = {
+                                IconButton(onClick = { cropper.rotateImage(90) }) {
+                                    Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate")
+                                }
+                                TextButton(
+                                    shapes = ButtonDefaults.shapes(),
+                                    enabled = loaded && !saving,
+                                    onClick = {
+                                        saving = true
+                                        // No output address: the library saves to its own cache and
+                                        // returns a content:// one (it refuses file:// addresses).
+                                        cropper.croppedImageAsync(Bitmap.CompressFormat.JPEG, 100)
+                                    }
+                                ) { Text("Use photo") }
+                            }
+                        )
+                    }
+                ) { padding -> AndroidView({ cropper }, Modifier.fillMaxSize().padding(padding)) }
+            }
+        }
+    }
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
-        if (resultCode != Activity.RESULT_OK || intent == null) return null
-        val result = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(CropImage.CROP_IMAGE_EXTRA_RESULT, CropImage.ActivityResult::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(CropImage.CROP_IMAGE_EXTRA_RESULT)
-        }
-        return result?.takeIf { it.isSuccessful }?.uriContent
+    private fun fail() {
+        Toast.makeText(this, "That photo could not be cropped.", Toast.LENGTH_LONG).show()
+        finish()
     }
 }
+// #endregion

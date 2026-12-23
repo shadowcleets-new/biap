@@ -25,7 +25,9 @@ plugins {
 
 android {
     namespace = "com.sc.biap.baselineprofile"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // Macrobenchmark needs 28+; the app itself still supports 24. This floor applies only
@@ -47,7 +49,7 @@ android {
     testOptions.managedDevices.allDevices {
         create<com.android.build.api.dsl.ManagedVirtualDevice>("profileGenerator") {
             device = "Pixel 6"
-            apiLevel = 34
+            apiLevel = 37
             // aosp, not google_apis: the Play-flavoured images are not rootable, and without
             // root the generator cannot read the profile back off the device.
             systemImageSource = "aosp"
@@ -57,7 +59,7 @@ android {
 
 // Same toolchain as :app, so Java and Kotlin agree on a target.
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 baselineProfile {

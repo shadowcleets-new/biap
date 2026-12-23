@@ -457,11 +457,13 @@ fun PhoneAuthScreen(
                         }
 
                         override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
+                            // The real reason, for diagnosis: the sentence shown below is a summary.
+                            android.util.Log.w("PhoneAuth", "verification failed", e)
                             releaseLock()
                             isLoading = false
                             errorMessage = when {
                                 e.message?.contains("reCAPTCHA") == true ->
-                                    "reCAPTCHA verification failed. Check Firebase Console Phone Auth setup."
+                                    "Google could not verify this phone. Try again, or sign in with Google. Details: ${e.message}"
 
                                 e.message?.contains("quota") == true ->
                                     "Request quota exceeded. Try again later."
