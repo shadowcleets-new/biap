@@ -10,8 +10,11 @@ rules_version = '2';
 // Membership and role are read from Firestore (companies/main/members/{uid}, or
 // members/{uid} before the move), the same record that
 // firestore.rules uses, so a suspended or removed person loses access here at once too.
+// A buyer shop keeps its own design photos under companies/{cid}/media/{key}, read and
+// added by that shop's members only. Neither side reaches the other's.
+//
 // Files are write-once: a new photo is a new key, so nothing is ever overwritten.
-// Everything outside media/ is refused.
+// Everything else, apart from the buyer copies under shop/, is refused.
 
 service firebase.storage {
   match /b/{bucket}/o {
@@ -75,15 +78,35 @@ service firebase.storage {
       allow list: if roleIn(['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
     }
 
+    // A buyer shop's design photos. Membership comes from that shop's own member record;
+    // the main company is never reached this way. No workshop photos or voice notes.
+    match /companies/{cid}/media/{key} {
+      allow get: if cid != 'main'
+        && roleOfIn(cid, ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF', 'VIEWER']);
+      allow create: if addsIn(cid)
+        && key.matches('img_.*') && !isWorkshopMedia(key)
+        && resource == null
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update: if false;
+      allow delete: if addsIn(cid);
+    }
+
+    match /companies/{cid}/media/{path=**} {
+      allow list: if addsIn(cid);
+    }
+
     // Photos of designs shown to buyers: shop/<cid>/<designId>/<file>, copied there by
     // the supplier's app. LIMIT: production allows only 2 Firestore documents per rules
     // evaluation (the emulator does not enforce it, firebase-tools#11167). The read below
     // uses exactly two - users/{uid} and the design's shopCatalogue copy. Keep it so. A
     // removed buyer is also taken out of every visibleTo, so the missing link check is safe.
+    // A shop's paused or removed person has users/{uid}.blocked (older records have none).
     match /shop/{cid}/{designId}/{file} {
       allow read: if request.auth != null
         && firestore.get(/databases/(default)/documents/companies/$(cid)/shopCatalogue/$(designId)).data.visibleTo
-             .hasAny([firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.company]);
+             .hasAny([firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.company])
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('blocked', false) != true;
 
       allow create: if sharerOf(cid)
         && resource == null
@@ -93,13 +116,22 @@ service firebase.storage {
       allow delete: if sharerOf(cid);
     }
 
-    // Owner, Admin or Manager of cid. One Firestore document.
+    // Owner, Admin or Manager of cid.
     function sharerOf(cid) {
+      return roleOfIn(cid, ['OWNER', 'ADMIN', 'MANAGER']);
+    }
+
+    function addsIn(cid) {
+      return cid != 'main' && roleOfIn(cid, ['OWNER', 'ADMIN', 'MANAGER', 'STAFF']);
+    }
+
+    // An active member of company cid with one of these roles. One Firestore document.
+    function roleOfIn(cid, roles) {
       let m = /databases/(default)/documents/companies/$(cid)/members/$(request.auth.uid);
       return request.auth != null
         && firestore.exists(m)
         && firestore.get(m).data.status == 'active'
-        && firestore.get(m).data.role in ['OWNER', 'ADMIN', 'MANAGER'];
+        && firestore.get(m).data.role in roles;
     }
 
     match /{allPaths=**} {
