@@ -16,6 +16,16 @@ class InputFiltersTest {
         assertEquals("98765", InputFilters.digitsTruncated("98-765-43", 5))
     }
 
+    @Test fun leadingZerosAreOnlyThoseBeforeAnotherDigit() {
+        assertEquals(1, InputFilters.leadingZeros("03"))
+        assertEquals(2, InputFilters.leadingZeros("007"))
+        assertEquals(1, InputFilters.leadingZeros("00"))
+        assertEquals(0, InputFilters.leadingZeros("0"))
+        assertEquals(0, InputFilters.leadingZeros("0.50"))
+        assertEquals(0, InputFilters.leadingZeros("30"))
+        assertEquals(0, InputFilters.leadingZeros(""))
+    }
+
     @Test fun dialCodeKeepsOnePlus() {
         assertEquals("+91", InputFilters.dialCode("+91"))
         assertEquals("+91", InputFilters.dialCode("++9a1"))

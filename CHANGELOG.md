@@ -13,6 +13,91 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-24 03:43:42] - Session retap-and-done-fixes
+**In plain English:** Tapping the current tab again keeps working after you touch a list while it is scrolling up. In the karigar sheet, Done now also saves a name still typed in "Add someone new".
+
+### 2. Surgical Technical Modifications
+- `ui/main/MainScreen.kt`: each re-tap scroll runs in its own coroutine. `ui/design/KarigarPicker.kt`: Done calls `addNew()` first.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`. Not tried on a device.
+
+## [2026-12-24 04:00:00] - Session karigar-picker-and-zeros
+**In plain English:** On New design you now pick karigars from your saved list, the same way as when editing, and can still add a new name. Work written on the design adds its karigar, as it does when editing. Empty stock boxes are blank instead of showing 0, so typing 3 gives 3, not 03.
+
+### 2. Surgical Technical Modifications
+- New `ui/design/KarigarPicker.kt` (picker sheet and chips moved out of `DesignDetailScreen.kt`). `AddDesignViewModel` offers the Workshop list and adds implied karigars. The new-design step count follows `seesWorkshop()`.
+- `ui/components/InputFilters.kt`: `DropLeadingZeros` and `dropLeadingZerosOnLeave` on size stock/price and batch pieces/price boxes.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`.
+
+## [2026-12-24 03:30:00] - Session expressive-menus
+**In plain English:** The account menu and the design page's three-dot menu now use Android's newest menu style. They hold the same choices as before, and a tall menu can be scrolled.
+
+### 2. Surgical Technical Modifications
+- New `ui/components/MenuPopup.kt` (material3 1.5.0 `DropdownMenuPopup` plus scrolling). `ui/main/AccountMenu.kt`: hand-built rows replaced by `DropdownMenuGroup` and `DropdownMenuItem`. `ui/design/DetailPieces.kt`: overflow uses `MenuPopup`, Material icon size and item colours.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`; API 36 emulator, light and dark, and landscape at 200% text.
+
+## [2026-12-24 03:15:00] - Session wide-screens
+**In plain English:** On wide screens (a tablet, an unfolded foldable, or a phone turned sideways) the Inventory, Orders and Workshop buttons now sit down the left side, and forms and lists no longer stretch across the whole screen. A phone held upright looks as before. Unfolding no longer pops up the keyboard.
+
+### 2. Surgical Technical Modifications
+- New `ui/main/MainTabs.kt` (tab state, `WideNavigationRail`) and `ui/components/Adaptive.kt` (width caps: lists 840dp, forms 640dp). `Navigation.kt`: a Navigation 3 scene decorator puts the rail beside the main scene; the pane directive no longer auto-focuses. Width caps in `ScreenScaffold`, new and edit design, new order, work dialogs, update screen. Sheets (640dp) and dialogs (560dp) already capped by material3 1.5.0.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`; API 36 emulator at several window sizes. No real foldable.
+
+## [2026-12-24 02:50:00] - Session system-splash
+**In plain English:** The app now opens with Android's own launch screen showing the BIAP mark, light or dark to match the phone, and goes straight to your first screen. The second launch screen the app used to draw itself is gone.
+
+### 2. Surgical Technical Modifications
+- `androidx.core:core-splashscreen` 1.2.0; `Theme.Biap.Splash`, `ic_splash_mark.xml`, `values*/colors.xml`; new `ui/FirstContent.kt` ends the splash (5 s limit); `ui/main/SplashScreen.kt` and the `Splash` route deleted.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` (352 tests), `stylecheck.py`, `featuremap.py check`. API 36 emulator: light and dark launch, app lock, add, order, search, attention and design links. Not tried on Android 7-11.
+
+## [2026-12-24 02:02:44] - Session duplicate-fixes
+**In plain English:** Fixes to the duplicate check. Scanner check is now in the released app too, so photo matching can be set up on your phone. "Use new photo" says when some photos will be left out. The sheet shows the design's current stock and price even if another phone changed it meanwhile. Save says when photos were not compared. Two or more new photos waiting to upload no longer turn into copies of the first after a sync.
+
+### 2. Surgical Technical Modifications
+- `CompanyDocs.fromDocs` matches pending extras by order; `DuplicateCheck` (close name plus similar photo asks even without a photo-only threshold, `current`, kept-apart pairs no longer pull in further ones); `DesignReuse.photosLeftOut`; New and Edit design, Possible duplicates, Settings.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` (352 tests), `stylecheck.py`, `featuremap.py check`. Not tried on a device; no threshold has been measured yet.
+
+## [2026-12-24 03:30:00] - Session duplicate-photos
+**In plain English:** Taking or picking a photo now compares it with every design, archived ones too, without the photo leaving the phone. For now the app only lists "Similar designs" under the photos; tap one to get the same choices as before. It will not interrupt you over a photo until it has been measured on your phone (Settings, Scanner check, test builds only). Settings also lists designs that may already be saved twice.
+
+### 2. Surgical Technical Modifications
+- `scan/ScanEngine.kt` (`similar`, `pairScores`, `nearestOthers`, `reshot`; `index(fetch = false)`), new `scan/DuplicateScores.kt`, `scan/DuplicateMemory.kt`; `DuplicateCheck.lookalikes` and `pairs`.
+- New `ui/settings/DuplicatesScreen.kt` and `ScannerCheckScreen.kt`; similar list on New and Edit design.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`. Not tried on a device; no threshold has been measured yet.
+
+## [2026-12-24 02:30:00] - Session duplicate-sheet
+**In plain English:** If a new design has the same name as one you already have (archived ones too), the app now asks. You can add what you typed to the old design, put the new photo on it, or create a new one anyway. It never merges by itself. Photos themselves are not compared yet.
+
+### 2. Surgical Technical Modifications
+- New `data/DesignReuse.kt` (stock, price, photo, archive rules), `DesignDao.changeDesign` and `reuseDesign` in the repository (one transaction with history).
+- New `ui/design/DuplicateSheet.kt`, wired into New design (name field left, photo added, Save) and Edit design (photo added: open or keep here).
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, `stylecheck.py`, `featuremap.py check`. Not tried on a device.
+
+## [2026-12-24 01:39:45] - Session duplicate-check-names
+**In plain English:** A main photo changed on one phone now replaces the old one on the other company phones (a photo still waiting to upload is never thrown away). The name matching for spotting duplicate designs is written and tested, but no screen uses it yet.
+
+### 2. Surgical Technical Modifications
+- `data/company/CompanyDocs.kt` (`fromDocs`): local photo files follow their storage key; a not-yet-uploaded cover is always kept.
+- New `data/DuplicateCheck.kt`; new node `sync.duplicateNames` in the feature map.
+
+### 3. Verification
+- `spotlessCheck :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` (321 tests), `stylecheck.py`, `featuremap.py check`. Not tried on a device.
+
 ## [2026-12-23 10:30:00] - Session buyer-download-and-phone-signin
 **In plain English:** Invites now carry a download link, and a downloaded copy of the app can sign people in by Google or by text message. Fraud protection stays on; the fraud-score block limit was raised from 0.5 to 0.7.
 

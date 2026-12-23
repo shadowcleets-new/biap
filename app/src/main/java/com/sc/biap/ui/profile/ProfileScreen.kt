@@ -77,6 +77,7 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthField
 import com.sc.biap.ui.auth.rememberBoundFieldState
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.InputFilters
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
@@ -174,6 +175,7 @@ fun ProfileScreen(
     }
 
     ScreenScaffold(
+        maxContentWidth = FormMaxWidth,
         title = "Profile",
         onBack = leave,
         snackbarHost = { SnackbarHost(snackbars) },

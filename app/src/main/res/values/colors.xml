@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- The system splash, which is drawn before the app's own theme exists: the launcher
+         tile's ink and the mark's near-white, swapped in values-night. -->
+    <color name="splash_background">#E9EEF4</color>
+    <color name="splash_mark">#12161C</color>
+</resources>

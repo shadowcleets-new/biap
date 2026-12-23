@@ -50,6 +50,8 @@ import com.sc.biap.data.InviteStore
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthPrimaryAction
+import com.sc.biap.ui.components.FormMaxWidth
+import com.sc.biap.ui.components.contentWidth
 import kotlinx.coroutines.launch
 // #endregion
 
@@ -110,6 +112,7 @@ private fun UpdateScreen(release: Release, onSkip: () -> Unit) {
                 modifier = Modifier
                     .safeDrawingPadding()
                     .verticalScroll(rememberScrollState())
+                    .contentWidth(FormMaxWidth)
                     .padding(AtelierSpacing.Large),
                 verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Base, Alignment.CenterVertically)
             ) {

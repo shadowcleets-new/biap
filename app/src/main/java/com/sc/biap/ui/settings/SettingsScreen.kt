@@ -33,12 +33,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SaveAlt
@@ -80,6 +82,7 @@ import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.ThemeMode
 import com.sc.biap.theme.ThemePreference
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +90,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val InfoIconSize = 20.dp
-private const val STOCK_ROWS = 2
+private const val STOCK_ROWS = 4
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -95,7 +98,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onArchived: () -> Unit = {},
-    onSizes: () -> Unit = {}
+    onSizes: () -> Unit = {},
+    onDuplicates: () -> Unit = {},
+    onScannerCheck: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val repository = remember { DefaultDataRepository.getInstance(context) }
@@ -161,7 +166,7 @@ fun SettingsScreen(
     // Scrollable, because the content is already taller than a phone screen and grows every
     // time a setting is added. Without this the last option is simply unreachable - which is
     // exactly what happened to AMOLED Black.
-    ScreenScaffold(title = "Settings", onBack = onBack, modifier = modifier, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
+    ScreenScaffold(maxContentWidth = FormMaxWidth, title = "Settings", onBack = onBack, modifier = modifier, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -339,11 +344,20 @@ fun SettingsScreen(
                     supportingContent = { Text(if (archivedCount == 0) "None" else "$archivedCount archived · see and restore them") }
                 ) { Text("Archived designs", style = MaterialTheme.typography.titleMediumEmphasized) }
 
+                SegmentedListItem(
+                    onClick = onDuplicates,
+                    shapes = ListItemDefaults.segmentedShapes(1, STOCK_ROWS),
+                    colors = settingColors(),
+                    leadingContent = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    supportingContent = { Text("Designs that may be saved twice") }
+                ) { Text("Possible duplicates", style = MaterialTheme.typography.titleMediumEmphasized) }
+
                 // What "running low" means everywhere: the banner, the size colours, the filter, the
                 // widget and the Monday reminder.
                 val lowAt = StockLevel.low
                 SegmentedListItem(
-                    shapes = ListItemDefaults.segmentedShapes(1, STOCK_ROWS),
+                    shapes = ListItemDefaults.segmentedShapes(2, STOCK_ROWS),
                     colors = settingColors(),
                     leadingContent = { Icon(Icons.Default.Inventory2, contentDescription = null) },
                     supportingContent = { Text("$lowAt or fewer pieces in a size") },
@@ -361,6 +375,16 @@ fun SettingsScreen(
                         }
                     }
                 ) { Text("Running low at", style = MaterialTheme.typography.titleMediumEmphasized) }
+
+                // In release builds too: photos never ask until this has set the thresholds on this phone.
+                SegmentedListItem(
+                    onClick = onScannerCheck,
+                    shapes = ListItemDefaults.segmentedShapes(3, STOCK_ROWS),
+                    colors = settingColors(),
+                    leadingContent = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    supportingContent = { Text("Set when a photo counts as a match") }
+                ) { Text("Scanner check", style = MaterialTheme.typography.titleMediumEmphasized) }
             }
 
             Spacer(Modifier.height(AtelierSpacing.Cozy))

@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withResumed
 import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.FirstContent
 
 private val LockIconSize = 48.dp
 
@@ -61,6 +62,8 @@ fun BiometricGate(content: @Composable () -> Unit) {
     }
 
     if (isLocked) {
+        // The lock is real content, and its prompt must not sit on a splash.
+        FirstContent.Ready()
         LockCover()
     }
 }

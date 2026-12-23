@@ -277,14 +277,20 @@ object CompanyDocs {
             )
             val mine = localDesigns[id]
             var design = json.decodeFromJsonElement(Design.serializer(), base)
-                .copy(imagePath = mine?.imagePath)
             // Photo files stay on the phone that took them; match them back by their key.
             if (mine != null) {
+                val files = mine.photos.filter { it.ref != null }.associate { it.ref to it.localPath }
+                // Extras still waiting to upload have no key to match on, so they keep their order.
+                val pending = mine.extraImages.filter { it.ref == null }.iterator()
                 design = design.copy(
+                    // A cover not uploaded yet exists nowhere else, so it is never dropped. Any
+                    // other file follows its key, or a cover changed on another phone would
+                    // stay hidden behind the old one.
+                    imagePath = mine.imagePath.takeIf { mine.imageRef == null } ?: files[design.imageRef],
                     extraImages = design.extraImages.map { photo ->
                         photo.copy(
-                            localPath = mine.extraImages.firstOrNull { it.ref != null && it.ref == photo.ref }?.localPath
-                                ?: mine.extraImages.firstOrNull { it.ref == null && photo.ref == null }?.localPath
+                            localPath = files[photo.ref]
+                                ?: if (photo.ref == null && pending.hasNext()) pending.next().localPath else null
                         )
                     }
                 )

@@ -17,6 +17,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.sc.biap.data.BusinessIntelligenceData
+import com.sc.biap.data.Design
+import com.sc.biap.data.DesignHistory
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.OrderLine
 import com.sc.biap.data.allocateOldestFirst
@@ -51,6 +53,23 @@ interface DesignDao {
         insertDesign(design)
         deleteInventoriesForDesign(design.id)
         insertInventories(inventories)
+    }
+
+    /**
+     * Rewrite one design from its row as it is now, with its history, in one transaction.
+     * Returns it before and after, or null when it is gone or [change] declines.
+     */
+    @Transaction
+    suspend fun changeDesign(id: String, byName: String?, change: (Design) -> Design?): Pair<Design, Design>? {
+        val before = getDesignById(id)?.toDomain() ?: return null
+        val after = change(before) ?: return null
+        insertDesignWithInventories(after.toEntity(), after.sizeInventories.map { it.toEntity(id) })
+        val lines = DesignHistory.describe(before, after)
+        if (lines.isNotEmpty()) {
+            val entry = DesignChangeEntity(java.util.UUID.randomUUID().toString(), id, after.updatedAt, byName, lines.joinToString("\n"))
+            insertDesignChanges(listOf(entry))
+        }
+        return before to after
     }
 
     /**

@@ -53,7 +53,7 @@ app/src/main/java/com/sc/biap/
 │   ├── components/          `MediaAttachments` (photo picker/camera + AAC voice-note recorder/player)
 │   ├── design/              `AddDesignScreen`, `DesignDetailScreen`, `DesignPhotos`, `SizeBatchSheet`
 │   ├── hub/                 `BusinessHubMenu`, `BusinessHubScreen`, `WorkManagementScreen`, `WorkDialogs`, `HubIcons`
-│   ├── main/                `MainScreen`, `CatalogueList`, `CatalogueRow`, `AccountMenu`, `SyncStamp`, `SplashScreen`
+│   ├── main/                `MainScreen`, `CatalogueList`, `CatalogueRow`, `AccountMenu`, `SyncStamp`
 │   ├── orders/              `OrdersList`, `NewOrderScreen`
 │   ├── profile/             `ProfileScreen`, `AccessManagementScreen`
 │   └── settings/            `SettingsScreen`, `PassphraseDialogs`

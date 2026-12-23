@@ -322,6 +322,10 @@ object DriveImageStore {
         ensureLocal(context, key)
     }
 
+    /** The photo if it is already on this phone. Never downloads. */
+    fun localCopy(context: Context, localPath: String?, remoteRef: String?): File? = FileUtils.resolveExistingImageFile(context, localPath)
+        ?: remoteRef?.takeIf { it.isNotBlank() }?.let { cachedFile(context, it) }?.takeIf { it.exists() && it.length() > 0 }
+
     /**
      * Resolves a voice note from [localPath] when present on disk, or downloads and decrypts
      * [remoteRef] from Drive if available.

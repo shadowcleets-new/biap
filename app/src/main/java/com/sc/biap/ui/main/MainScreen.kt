@@ -30,16 +30,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.outlined.Handyman
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,7 +71,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -105,6 +96,7 @@ import com.sc.biap.data.SyncStatus
 import com.sc.biap.reminders.WeeklyReminder
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.FirstContent
 import com.sc.biap.ui.ProfileAvatar
 import com.sc.biap.ui.buyer.Shelf
 import com.sc.biap.ui.buyer.SupplierTab
@@ -113,6 +105,7 @@ import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.ErrorState
 import com.sc.biap.ui.components.FabClearance
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.showsNavigationRail
 import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.orders.OrdersEmptyState
 import com.sc.biap.ui.orders.OrdersList
@@ -160,21 +153,11 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
             )
         )
     ) {
-        // Workshop: the karigars and the work out with them, a tab rather than a menu item:
-        // hidden in the account menu it went unused (no batch or work item had ever been
-        // recorded). Only for roles that may see karigars. A shop has no workshop: its
-        // supplier's catalogue takes that place.
-        val tabs = buildList {
-            add(MainTab.INVENTORY)
-            add(MainTab.ORDERS)
-            if (com.sc.biap.ui.seesWorkshop()) add(MainTab.WORKSHOP)
-            if (com.sc.biap.ui.isShop()) add(MainTab.SUPPLIER)
-        }
         ShortNavigationBar(
             containerColor = Color.Transparent,
             arrangement = if (horizontal) ShortNavigationBarArrangement.Centered else ShortNavigationBarArrangement.EqualWeight
         ) {
-            tabs.forEach { tab ->
+            visibleTabs().forEach { tab ->
                 ShortNavigationBarItem(
                     selected = selected == tab,
                     onClick = { onSelect(tab) },
@@ -197,28 +180,16 @@ fun defaultMainScreenViewModel(): MainScreenViewModel {
 // governs layout rhythm rather than component size.
 private const val SEARCH_FOCUS_DELAY_MS = 600L
 
-/**
- * The top-level destinations.
- *
- * A navigation bar rather than tabs at the top, per the Material guidance: these are separate
- * destinations, not views of one thing, and the bar keeps each reachable with a thumb on a
- * phone held one-handed.
- */
-private enum class MainTab(val title: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    INVENTORY("Inventory", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
-    ORDERS("Orders", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
-    WORKSHOP("Workshop", Icons.Outlined.Handyman, Icons.Filled.Handyman),
-    SUPPLIER("Supplier", Icons.Outlined.Storefront, Icons.Filled.Storefront)
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainScreen(
     onItemClick: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: MainScreenViewModel = defaultMainScreenViewModel()
+    viewModel: MainScreenViewModel = defaultMainScreenViewModel(),
+    tabs: MainTabState = rememberMainTabState()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (state !is MainScreenUiState.Loading) FirstContent.Ready()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
 
     val authManager = viewModel.authManager
@@ -520,11 +491,26 @@ fun MainScreen(
         }
     }
 
-    var tab by rememberSaveable { mutableStateOf(MainTab.INVENTORY) }
+    val tab = tabs.tab
     // Keeps each tab's scroll position and open item while another tab is showing.
     val tabStates = rememberSaveableStateHolder()
     val ordersListState = rememberLazyListState()
     val supplierListState = rememberLazyListState()
+
+    // Re-tapping the current tab goes back to the top.
+    LaunchedEffect(tabs) {
+        tabs.reselected.collect {
+            // Its own coroutine: a touch cancels the scroll, which must not end the collector.
+            launch {
+                when (it) {
+                    MainTab.INVENTORY -> catalogueListState.animateScrollToItem(0)
+                    MainTab.ORDERS -> ordersListState.animateScrollToItem(0)
+                    MainTab.SUPPLIER -> supplierListState.animateScrollToItem(0)
+                    MainTab.WORKSHOP -> Unit // three rows, nothing to scroll back over
+                }
+            }
+        }
+    }
 
     // A widget, app-icon shortcut or quick action asked for a task. Acted on once the
     // catalogue has loaded and the app is unlocked, so nothing opens behind the fingerprint.
@@ -545,7 +531,7 @@ fun MainScreen(
 
             else -> when (link.lastPathSegment) {
                 "attention" -> {
-                    tab = MainTab.INVENTORY
+                    tabs.select(MainTab.INVENTORY)
                     viewModel.showAttention()
                 }
 
@@ -553,7 +539,7 @@ fun MainScreen(
 
                 // "add" and "order" are opened by MainNavigation, from whatever screen is showing.
                 "search" -> {
-                    tab = MainTab.INVENTORY
+                    tabs.select(MainTab.INVENTORY)
                     // The field is composed with the tab, and the window only takes the
                     // keyboard once the app is fully in front, so ask after a beat. In its
                     // own coroutine: clearing the link above restarts this effect, which
@@ -785,21 +771,8 @@ fun MainScreen(
             )
         },
         bottomBar = {
-            MainNavigationBar(selected = tab, onSelect = { chosen ->
-                if (chosen != tab) {
-                    tab = chosen
-                } else {
-                    // Re-tapping the current tab goes back to the top.
-                    scope.launch {
-                        when (chosen) {
-                            MainTab.INVENTORY -> catalogueListState.animateScrollToItem(0)
-                            MainTab.ORDERS -> ordersListState.animateScrollToItem(0)
-                            MainTab.SUPPLIER -> supplierListState.animateScrollToItem(0)
-                            MainTab.WORKSHOP -> Unit // three rows, nothing to scroll back over
-                        }
-                    }
-                }
-            })
+            // A wide window has the rail instead, outside this screen.
+            if (!showsNavigationRail()) MainNavigationBar(selected = tab, onSelect = tabs::select)
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier

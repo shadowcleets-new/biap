@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
@@ -86,9 +87,11 @@ import com.sc.biap.ui.auth.AuthPrimaryAction
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.ChoiceList
 import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.DropLeadingZeros
 import com.sc.biap.ui.components.InputFilters
 import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.dropLeadingZerosOnLeave
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.main.rupees
 import com.sc.biap.util.FileUtils
@@ -454,7 +457,8 @@ private fun AddBatchSheet(
                     state = price,
                     label = "Price per piece",
                     prefix = "₹",
-                    inputTransformation = filterInput(InputFilters::price),
+                    modifier = Modifier.fillMaxWidth().dropLeadingZerosOnLeave(price),
+                    inputTransformation = DropLeadingZeros.then(filterInput(InputFilters::price)),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     container = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
@@ -491,10 +495,10 @@ private fun NumberField(
         required = required,
         state = state,
         label = label,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().dropLeadingZerosOnLeave(state),
         isError = isError,
         supportingText = supportingText,
-        inputTransformation = filterInput { InputFilters.digitsUpTo(it, maxDigits) },
+        inputTransformation = DropLeadingZeros.then(filterInput { InputFilters.digitsUpTo(it, maxDigits) }),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
         container = MaterialTheme.colorScheme.surfaceContainerHighest
     )

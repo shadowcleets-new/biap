@@ -5,6 +5,7 @@
 package com.sc.biap.ui.components
 
 // #region Imports
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sc.biap.ui.auth.AuthBackButton
 // #endregion
@@ -41,6 +43,8 @@ fun ScreenScaffold(
     snackbarHost: @Composable () -> Unit = {},
     /** Includes the keyboard and cutouts, so no screen needs its own padding around this. */
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    /** [FormMaxWidth] for forms and settings. */
+    maxContentWidth: Dp = ListMaxWidth,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -60,7 +64,7 @@ fun ScreenScaffold(
         floatingActionButton = floatingActionButton,
         snackbarHost = snackbarHost,
         contentWindowInsets = contentWindowInsets,
-        content = content
+        content = { padding -> Box(Modifier.contentWidth(maxContentWidth)) { content(padding) } }
     )
 }
 // #endregion

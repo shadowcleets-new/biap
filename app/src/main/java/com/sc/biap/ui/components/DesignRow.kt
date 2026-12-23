@@ -13,6 +13,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,10 @@ private val RowThumbSize = 56.dp
 
 // #region Row
 
-/** [checked] makes it a multi-choice row; otherwise [onClick] makes it a button, or it just shows. */
+/**
+ * [checked] makes it a multi-choice row and [selected] one of a single choice (with [onClick]);
+ * otherwise [onClick] makes it a button, or it just shows.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DesignRow(
@@ -42,6 +46,7 @@ fun DesignRow(
     supporting: String? = null,
     onClick: (() -> Unit)? = null,
     checked: Boolean? = null,
+    selected: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -72,6 +77,19 @@ fun DesignRow(
             supportingContent = sub,
             // The row toggles; the box only shows the state.
             trailingContent = { Checkbox(checked = checked, onCheckedChange = null) },
+            content = name
+        )
+
+        selected != null -> SegmentedListItem(
+            selected = selected,
+            onClick = { onClick?.invoke() },
+            shapes = shapes,
+            modifier = modifier,
+            colors = colors,
+            leadingContent = thumbnail,
+            supportingContent = sub,
+            // Told by more than the row's colour.
+            trailingContent = { RadioButton(selected = selected, onClick = null) },
             content = name
         )
 

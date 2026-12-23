@@ -20,6 +20,12 @@ sealed interface SyncStatus {
     data class PassphraseRequired(val isNewPassphrase: Boolean) : SyncStatus
 }
 
+/** How applying a typed design to an existing one went. */
+sealed interface ReuseResult {
+    data class Done(val notice: String) : ReuseResult
+    data class Failed(val message: String) : ReuseResult
+}
+
 interface DataRepository {
     /** Queue a design photo for background upload. Returns the storage key it will land on. */
     fun enqueueImageUpload(designId: String, localPath: String): String
@@ -58,6 +64,9 @@ interface DataRepository {
     val isDatabaseReady: StateFlow<Boolean>
 
     fun addOrUpdateDesign(design: Design)
+
+    /** Apply the typed [draft] to the design [id] that it duplicates. Never creates one. */
+    suspend fun reuseDesign(id: String, draft: Design, mode: ReuseMode): ReuseResult
 
     /** Hide a design from the working catalogue, or bring it back. */
     fun setDesignArchived(designId: String, archived: Boolean)

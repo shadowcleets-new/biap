@@ -27,38 +27,26 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -84,30 +72,32 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
+import com.sc.biap.data.DuplicateCheck
 import com.sc.biap.data.GarmentPieces
+import com.sc.biap.data.Lookalikes
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.stats
 import com.sc.biap.data.suggestValues
+import com.sc.biap.scan.DuplicateMemory
+import com.sc.biap.scan.ScanEngine
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.success
-import com.sc.biap.ui.auth.AuthField
-import com.sc.biap.ui.auth.AuthPrimaryAction
-import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.ShareOptionsDialog
+import com.sc.biap.ui.components.contentWidth
 import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.ui.components.showUndo
 import com.sc.biap.util.DesignShare
@@ -122,7 +112,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun defaultDesignDetailViewModel(designId: String): DesignDetailViewModel {
     val context = LocalContext.current.applicationContext
-    return viewModel { DesignDetailViewModel(designId, DefaultDataRepository.getInstance(context)) }
+    return viewModel {
+        val memory = DuplicateMemory(context)
+        DesignDetailViewModel(designId, DefaultDataRepository.getInstance(context), ScanEngine.get(context)) { memory.thresholds }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -144,13 +137,17 @@ fun DesignDetailScreen(
     openSize: String? = null,
     /** Opens another design, used to show a fresh duplicate. */
     onOpenDesign: (String) -> Unit = {},
+    /** Opens a design this one looks like, to read. */
+    onViewDesign: (String) -> Unit = {},
+    /** Said once on arrival, such as what a reused design gained. */
+    notice: String? = null,
     viewModel: DesignDetailViewModel = defaultDesignDetailViewModel(designId)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(startEditing) }
+    var isEditing by remember { mutableStateOf(startEditing || viewModel.stash != null) }
     // An Accountant edits prices only; everything else on the design stays as it is.
     val canEditDetails = com.sc.biap.ui.editsCatalogue()
     var sharing by remember { mutableStateOf(false) }
@@ -263,12 +260,42 @@ fun DesignDetailScreen(
         }
     }
 
+    var noticeShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(notice) {
+        if (notice != null && !noticeShown) {
+            noticeShown = true
+            snackbars.showSnackbar(notice)
+        }
+    }
+
+    // Designs a newly added photo may belong to, and those said to be different.
+    var duplicates by remember { mutableStateOf<List<Design>>(emptyList()) }
+    var keptApart by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pickedSimilar by remember { mutableStateOf(false) }
+    val similar by viewModel.similar.collectAsStateWithLifecycle()
+    val catalogue by viewModel.catalogue.collectAsStateWithLifecycle()
+
     // Every new photo goes through crop / rotate before it is kept.
     val cropPhoto = rememberPhotoCropper { cropped ->
         scope.launch {
             val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
             if (localPath != null && editPhotos.size < Design.MAX_PHOTOS) {
                 editPhotos = editPhotos + DesignPhoto(localPath = localPath)
+                // The name answers at once; the photo may take a while.
+                val named = viewModel.lookAlikes(editName.text.toString(), emptyList(), keptApart).prompt
+                pickedSimilar = false
+                duplicates = named
+                val found = viewModel.lookAlikes(editName.text.toString(), listOf(localPath), keptApart)
+                // Saved or left while comparing: nothing to ask any more.
+                if (isEditing) {
+                    // The sheet may have been answered while comparing.
+                    val now = found.afterAnswers(keptApart.toSet(), named.map { it.id }.toSet(), duplicates.map { it.id }.toSet())
+                    viewModel.similar.value = now
+                    if (now.prompt.isNotEmpty()) {
+                        pickedSimilar = false
+                        duplicates = now.prompt
+                    }
+                }
             }
         }
     }
@@ -448,8 +475,19 @@ fun DesignDetailScreen(
 
             // Sync with actual design when edit mode is activated
             LaunchedEffect(isEditing) {
+                if (!isEditing) viewModel.similar.value = Lookalikes()
                 if (!isEditing) snackbars.currentSnackbarData?.takeIf { it.visuals.message.endsWith(" removed") }?.dismiss()
-                if (isEditing) {
+                val stash = viewModel.stash
+                if (isEditing && stash != null) {
+                    viewModel.stash = null
+                    editBaseUpdatedAt = stash.baseUpdatedAt
+                    editName.setTextAndPlaceCursorAtEnd(stash.name)
+                    editCategory.setTextAndPlaceCursorAtEnd(stash.category)
+                    editPhotos = stash.photos
+                    editSizes = stash.sizes
+                    editCustomFields = stash.customFields
+                    editKarigars = stash.karigars
+                } else if (isEditing) {
                     editBaseUpdatedAt = design.updatedAt
                     editName.setTextAndPlaceCursorAtEnd(design.name)
                     editCategory.setTextAndPlaceCursorAtEnd(design.category)
@@ -458,6 +496,35 @@ fun DesignDetailScreen(
                     editCustomFields = design.customFields
                     editKarigars = design.karigars
                 }
+            }
+
+            val asking = DuplicateCheck.current(duplicates, catalogue.designs)
+            if (asking.isNotEmpty()) {
+                DuplicateSheet(
+                    matches = asking,
+                    draft = null,
+                    createLabel = "Keep here",
+                    picked = pickedSimilar,
+                    onDismiss = { duplicates = emptyList() },
+                    onCreate = {
+                        keptApart = keptApart + duplicates.map { it.id }
+                        viewModel.similar.value = Lookalikes(similar = viewModel.similar.value.similar.filterNot { it.id in keptApart })
+                        duplicates = emptyList()
+                    },
+                    onOpen = { id ->
+                        duplicates = emptyList()
+                        viewModel.stash = EditStash(
+                            name = editName.text.toString(),
+                            category = editCategory.text.toString(),
+                            photos = editPhotos,
+                            sizes = editSizes,
+                            customFields = editCustomFields,
+                            karigars = editKarigars,
+                            baseUpdatedAt = editBaseUpdatedAt
+                        )
+                        onViewDesign(id)
+                    }
+                )
             }
 
             if (showConflictDialog) {
@@ -540,6 +607,7 @@ fun DesignDetailScreen(
                         .padding(paddingValues)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
+                        .contentWidth(FormMaxWidth)
                         .padding(AtelierSpacing.Base),
                     verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
                 ) {
@@ -552,6 +620,7 @@ fun DesignDetailScreen(
                         onPickImage = { showSourceSelector = true },
                         onRemovePhoto = { index ->
                             val removed = editPhotos[index]
+                            viewModel.similar.value = Lookalikes()
                             editPhotos = editPhotos.filterIndexed { i, _ -> i != index }
                             photoPage = photoPage.coerceAtMost(maxOf(0, editPhotos.size - 1))
                             scope.launch {
@@ -561,6 +630,12 @@ fun DesignDetailScreen(
                             }
                         }
                     )
+                    if (isEditing) {
+                        SimilarList(DuplicateCheck.current(similar.similar, catalogue.designs), similar.notCompared) {
+                            pickedSimilar = true
+                            duplicates = listOf(it)
+                        }
+                    }
 
                     TitleCategoryCard(
                         design = design,
@@ -684,13 +759,10 @@ fun DesignDetailScreen(
 
                     if (showEditKarigarsDialog) {
                         KarigarPickerSheet(
-                            design = design,
-                            isEditing = isEditing,
-                            editKarigars = editKarigars,
+                            assigned = if (isEditing) editKarigars else design.karigars,
                             hubKarigars = hubKarigars,
-                            onAddToHub = { viewModel.addKarigarToHub(it) },
-                            viewModel = viewModel,
-                            onEditKarigarsChange = { editKarigars = it },
+                            onAddToHub = viewModel::addKarigarToHub,
+                            onDone = { if (isEditing) editKarigars = it else viewModel.updateKarigars(it) },
                             onDismiss = { showEditKarigarsDialog = false }
                         )
                     }
@@ -884,164 +956,6 @@ private fun SizeStockPriceEditorCard(
                     },
                     onDismiss = { sizeToRemove = null }
                 )
-            }
-        }
-    }
-}
-
-/**
- * Pick this design's karigars from the Workshop list.
- *
- * WHY THIS IS A PICKER AND NOT A TEXT FIELD:
- *   Typed names cannot be matched across designs. "Deen Mohd." on one and "Deen Mohd" on
- *   another are two people to the app and one to the workshop, which is exactly what breaks
- *   assigning work by activity. Workshop holds the master list, so the ordinary path is tapping
- *   a name that already exists. A name added here joins it, so the two lists never diverge.
- *
- * The design keeps NAMES rather than ids, deliberately: a design is a historical record and
- * should still read correctly if somebody is later removed from Workshop.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun KarigarPickerSheet(
-    design: Design,
-    isEditing: Boolean,
-    editKarigars: List<String>,
-    hubKarigars: List<com.sc.biap.data.Karigar>,
-    onAddToHub: (String) -> Unit,
-    viewModel: DesignDetailViewModel,
-    onEditKarigarsChange: (List<String>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val karigarsListToUse = if (isEditing) editKarigars else design.karigars
-    var tempKarigars by remember(karigarsListToUse) { mutableStateOf(karigarsListToUse) }
-    val newName = rememberTextFieldState()
-    val scheme = MaterialTheme.colorScheme
-
-    fun isOn(name: String) = tempKarigars.any { it.equals(name, ignoreCase = true) }
-
-    val addNew = {
-        val trimmed = newName.text.toString().trim()
-        if (trimmed.isNotBlank() && !isOn(trimmed)) {
-            tempKarigars = tempKarigars + trimmed
-            // Joins the Workshop list too, so the master list stays master.
-            onAddToHub(trimmed)
-            newName.clearText()
-        }
-    }
-    // Anyone on this design who is no longer in Workshop - removed since, or typed in before
-    // that list existed - stays in the rows so they can still be taken off.
-    val offList = tempKarigars.filterNot { name -> hubKarigars.any { it.name.equals(name, ignoreCase = true) } }
-    val rows = hubKarigars.map { it.name to false } + offList.map { it to true }
-
-    val changed = tempKarigars != karigarsListToUse || newName.text.isNotBlank()
-    AtelierSheet(onDismiss, scrollable = false, dirty = changed) {
-        Text(
-            "Assign karigars",
-            style = MaterialTheme.typography.headlineSmallEmphasized,
-            modifier = Modifier.semantics { heading() }
-        )
-        Text(
-            if (hubKarigars.isEmpty()) "No karigars in Workshop yet. Add someone below" else "Tap a name to put them on this design",
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant
-        )
-        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            itemsIndexed(rows) { index, (name, notListed) ->
-                SegmentedListItem(
-                    checked = isOn(name),
-                    onCheckedChange = { on ->
-                        tempKarigars = if (on) {
-                            tempKarigars + name
-                        } else {
-                            tempKarigars.filterNot { it.equals(name, ignoreCase = true) }
-                        }
-                    },
-                    shapes = ListItemDefaults.segmentedShapes(index, rows.size),
-                    colors = ListItemDefaults.segmentedColors(
-                        containerColor = scheme.surfaceContainerHighest,
-                        selectedContainerColor = scheme.secondaryContainer
-                    ),
-                    trailingContent = { Checkbox(checked = isOn(name), onCheckedChange = null) },
-                    supportingContent = if (notListed) {
-                        { Text("Not in Workshop") }
-                    } else {
-                        null
-                    }
-                ) { Text(name, style = MaterialTheme.typography.titleMediumEmphasized) }
-            }
-        }
-        AuthField(
-            state = newName,
-            label = "Add someone new",
-            modifier = Modifier.fillMaxWidth().padding(top = AtelierSpacing.Base),
-            inputTransformation = InputTransformation.maxLengthReject(50),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            onKeyboardAction = { addNew() },
-            container = scheme.surfaceContainerHighest,
-            trailingIcon = {
-                IconButton(onClick = addNew) {
-                    Icon(Icons.Default.Add, contentDescription = "Add karigar")
-                }
-            }
-        )
-        AuthPrimaryAction(
-            label = "Done",
-            loadingLabel = "Done",
-            isLoading = false,
-            enabled = true,
-            onClick = {
-                if (isEditing) {
-                    onEditKarigarsChange(tempKarigars)
-                } else {
-                    viewModel.updateKarigars(tempKarigars)
-                }
-                onDismiss()
-            }
-        )
-    }
-}
-
-/**
- * Shows the karigars assigned to this design while editing, with the way to change them.
- */
-@Composable
-private fun AssignedKarigarsCard(
-    editKarigars: List<String>,
-    hubKarigars: List<com.sc.biap.data.Karigar>,
-    onManageKarigars: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SectionHeading("Karigars", modifier = Modifier.weight(1f))
-            IconButton(onClick = onManageKarigars) {
-                Icon(
-                    Icons.Default.Edit,
-                    contentDescription = "Edit karigars",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        if (editKarigars.isEmpty()) {
-            Text(
-                "No karigars assigned to this design",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-            ) {
-                // Somebody removed from Workshop later still shows on the designs they worked
-                // on - and that wants saying rather than hiding.
-                editKarigars.forEach { karigar ->
-                    KarigarChip(karigar, notInWorkshop = hubKarigars.none { it.name.equals(karigar, ignoreCase = true) })
-                }
             }
         }
     }

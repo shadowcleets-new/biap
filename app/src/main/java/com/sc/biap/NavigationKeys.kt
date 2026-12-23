@@ -3,8 +3,6 @@ package com.sc.biap
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-@Serializable data object Splash : NavKey
-
 @Serializable data object Main : NavKey
 
 @Serializable data object AddDesign : NavKey
@@ -24,7 +22,9 @@ import kotlinx.serialization.Serializable
     /** Opens straight into edit mode, used for a design just duplicated. */
     val startEditing: Boolean = false,
     /** Opens that size's stock sheet on arrival, used when a size label is scanned. */
-    val openSize: String? = null
+    val openSize: String? = null,
+    /** Said once on arrival, after typed details were added to this design. */
+    val notice: String? = null
 ) : NavKey
 
 /**
@@ -52,6 +52,12 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Archived designs. */
 @Serializable data object ArchivedDesigns : NavKey
+
+/** Settings › Possible duplicates: saved designs that may be the same one. */
+@Serializable data object PossibleDuplicates : NavKey
+
+/** Settings › Scanner check, debug builds only: sets when a photo counts as a likely match. */
+@Serializable data object ScannerCheck : NavKey
 
 /** Business Hub › Settings: the sizes the business makes. */
 @Serializable data object HubSettings : NavKey

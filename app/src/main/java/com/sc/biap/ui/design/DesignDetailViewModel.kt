@@ -10,6 +10,7 @@
 package com.sc.biap.ui.design
 
 // #region Imports
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sc.biap.data.AttributeValue
@@ -18,10 +19,15 @@ import com.sc.biap.data.CutSuggestion
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPace
+import com.sc.biap.data.DesignPhoto
+import com.sc.biap.data.DuplicateCheck
 import com.sc.biap.data.JobWork
 import com.sc.biap.data.Karigar
+import com.sc.biap.data.Lookalikes
+import com.sc.biap.data.PhotoThresholds
 import com.sc.biap.data.ProductionHistory
 import com.sc.biap.data.SizeDemand
+import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.attributeVocabulary
 import com.sc.biap.data.designPace
 import com.sc.biap.data.karigarsForWork
@@ -29,6 +35,8 @@ import com.sc.biap.data.openJobs
 import com.sc.biap.data.productionHistory
 import com.sc.biap.data.sizeDemand
 import com.sc.biap.data.suggestCut
+import com.sc.biap.scan.PhotoSearch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,14 +56,53 @@ sealed interface DesignDetailUiState {
     object NotFound : DesignDetailUiState
 }
 
+/** Unsaved edits, held while another design is opened from the duplicate sheet. */
+data class EditStash(
+    val name: String,
+    val category: String,
+    val photos: List<DesignPhoto>,
+    val sizes: List<SizeInventory>,
+    val customFields: Map<String, String>,
+    val karigars: List<String>,
+    val baseUpdatedAt: Long
+)
+
 class DesignDetailViewModel(
     private val designId: String,
-    private val repository: DataRepository
+    private val repository: DataRepository,
+    private val photos: PhotoSearch? = null,
+    private val thresholds: () -> PhotoThresholds? = { null }
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<DesignDetailUiState>(DesignDetailUiState.Loading)
     val uiState: StateFlow<DesignDetailUiState> = _uiState.asStateFlow()
 
     private val _message = MutableStateFlow<String?>(null)
+
+    var stash: EditStash? = null
+
+    /** Other designs listed as similar to the photo last added, and how many could not be compared. */
+    val similar = MutableStateFlow(Lookalikes())
+
+    /** Every design as it is now, to refresh what a check found earlier. */
+    val catalogue = repository.biData
+
+    /**
+     * Other designs that may be this one, for a photo just added. [photoPaths] empty compares by
+     * name only. A failed photo check leaves the name matches.
+     */
+    suspend fun lookAlikes(name: String, photoPaths: List<String>, keptApart: List<String>): Lookalikes {
+        val designs = repository.biData.value.designs
+        val result = try {
+            photoPaths.takeIf { it.isNotEmpty() }?.let { photos?.similar(it, designs) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("DesignDetail", "photo check failed", e)
+            null
+        }
+        return DuplicateCheck.lookalikes(name, designs, result?.byDesign.orEmpty(), thresholds(), keptApart.toSet() + designId)
+            .copy(notCompared = result?.notCompared ?: 0)
+    }
 
     /** Something that needs saying - a rejected batch number, a failed write. */
     val message: StateFlow<String?> = _message.asStateFlow()

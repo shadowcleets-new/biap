@@ -81,10 +81,12 @@ import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.ChoiceList
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.DesignRow
+import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.InputFilters
 import com.sc.biap.ui.components.MediaAttachments
 import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.contentWidth
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.design.DiscardChangesDialog
 import com.sc.biap.ui.main.CatalogueSearchField
@@ -185,6 +187,7 @@ internal fun AddWorkScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
+                    .contentWidth(FormMaxWidth)
                     .padding(AtelierSpacing.Base),
                 verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
             ) {

@@ -10,6 +10,7 @@
 package com.sc.biap.ui.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,12 +54,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
@@ -228,10 +234,21 @@ fun AuthField(
     val textStyle = MaterialTheme.typography.titleLargeEmphasized.copy(
         color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = DISABLED_ALPHA)
     )
+    // The label and padding are part of the box, so a tap on them types into it too.
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(enabled) {
+                    if (enabled) {
+                        detectTapGestures {
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    }
+                }
                 .heightIn(min = FieldMinHeight)
                 .background(container, AtelierShapes.CornerMedium)
                 .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy),
@@ -248,7 +265,7 @@ fun AuthField(
                     if (prefix != null) {
                         Text(prefix, style = textStyle, modifier = Modifier.padding(end = AtelierSpacing.Micro))
                     }
-                    val inputModifier = Modifier.weight(1f)
+                    val inputModifier = Modifier.weight(1f).focusRequester(focus)
                     if (secure) {
                         BasicSecureTextField(
                             state = state,

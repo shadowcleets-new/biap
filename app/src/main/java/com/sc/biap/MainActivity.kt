@@ -6,6 +6,7 @@ package com.sc.biap
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -74,6 +76,7 @@ import com.sc.biap.security.BiometricGate
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.BiapTheme
 import com.sc.biap.theme.ThemePreference
+import com.sc.biap.ui.FirstContent
 import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.auth.AuthChoiceScreen
 import com.sc.biap.ui.auth.AuthErrorLine
@@ -96,6 +99,12 @@ import kotlinx.coroutines.launch
  * Under Firebase's own 120s timeout on purpose, so the person regains control first.
  */
 private const val STALLED_REQUEST_MS = 90_000L
+
+/**
+ * The longest the splash waits for a first screen. Past this the app is shown with its own
+ * loading indicator: a membership that cannot be read would otherwise freeze the splash.
+ */
+private const val SPLASH_LIMIT_MS = 5_000L
 
 private val DialCodeWidth = 116.dp
 private val GoogleBadgeSize = 72.dp
@@ -141,7 +150,13 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before super.onCreate, as the library requires: the system splash stays up until
+        // the first real screen says it has something to show.
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) FirstContent.reset()
+        val showBy = SystemClock.uptimeMillis() + SPLASH_LIMIT_MS
+        splash.setKeepOnScreenCondition { !FirstContent.isReady && SystemClock.uptimeMillis() < showBy }
         enableEdgeToEdge()
         // Not on a re-creation: that would replay a link already acted on.
         if (savedInstanceState == null) LaunchLink.take(intent)
@@ -210,6 +225,7 @@ fun BiapApp(
         // Only an active member of the company reaches the catalogue.
         com.sc.biap.update.UpdateGate { com.sc.biap.ui.auth.CompanyGate { MainNavigation() } }
     } else {
+        FirstContent.Ready()
         AuthNavigationScreen(
             auth = auth,
             activity = activity
