@@ -13,18 +13,14 @@
 package com.sc.biap.ui.main
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +33,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.BiapMark
 import com.sc.biap.ui.PerformanceProfile
@@ -48,10 +43,9 @@ import kotlinx.coroutines.launch
 
 private val MarkSize = 92.dp // splashScreenIconSize from the spec
 private val GridPitch = 32.dp
-private val ProgressHeight = 3.dp // deliberately un-rounded: a rule, not a pill
 private const val GRID_OPACITY = 0.30f
-private const val PROGRESS_FRACTION = 0.66f
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SplashScreen(
     onSplashComplete: () -> Unit,
@@ -60,6 +54,8 @@ fun SplashScreen(
     val alphaAnim = remember { Animatable(0f) }
     val scaleAnim = remember { Animatable(0.96f) }
     val profile = rememberPerformanceProfile()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val settle = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 
     LaunchedEffect(profile) {
         if (profile == PerformanceProfile.LOW_POWER) {
@@ -70,14 +66,8 @@ fun SplashScreen(
             // Fade and settle run together; the mark arrives already in place rather than
             // performing an entrance.
             coroutineScope {
-                launch { alphaAnim.animateTo(1f, tween(durationMillis = 240)) }
-                scaleAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
+                launch { alphaAnim.animateTo(1f, fade) }
+                scaleAnim.animateTo(targetValue = 1f, animationSpec = settle)
             }
             delay(320)
         }
@@ -118,54 +108,22 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
         ) {
-            BiapMark(size = MarkSize, color = scheme.primary)
+            BiapMark(size = MarkSize, color = scheme.primary, description = null)
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "BIAP",
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineLargeEmphasized,
                     color = scheme.onBackground,
-                    letterSpacing = 8.sp,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "ATELIER OPERATIONS",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "Atelier operations",
+                    style = MaterialTheme.typography.labelLarge,
                     color = scheme.onSurfaceVariant,
-                    letterSpacing = 4.sp,
                     modifier = Modifier.padding(top = AtelierSpacing.Compact)
                 )
             }
-        }
-
-        // Determinate rule: progress the user can read, rather than a spinner that only
-        // says "something is happening".
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = AtelierSpacing.Large)
-                .padding(bottom = AtelierSpacing.Double)
-                .alpha(alphaAnim.value)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ProgressHeight)
-                    .background(scheme.surfaceVariant)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(PROGRESS_FRACTION)
-                        .height(ProgressHeight)
-                        .background(scheme.primary)
-                )
-            }
-            Text(
-                text = "Restoring workspace",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = AtelierSpacing.Compact)
-            )
         }
     }
 }

@@ -17,6 +17,8 @@
  *   settings/sizes, settings/stock                                          everyone reads
  *   history/{change}-{kind}  one entry per kind it reveals                  by kind
  *
+ * A buyer shop has no workshop: it reads and writes no workshop or batch-cost record at all.
+ *
  * Deleting never removes a record: it stamps "deletedAt", exactly as the phone's own
  * tombstones do, so a deletion reaches every phone and nothing comes back from the dead.
  *
@@ -30,6 +32,7 @@
 package com.sc.biap.data.company
 
 // #region 1. Imports
+import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.Batch
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
@@ -60,7 +63,17 @@ data class Caps(
     val editCatalogue: Boolean,
     val seePrices: Boolean,
     val seeWorkshop: Boolean,
-    val manageSettings: Boolean
+    val manageSettings: Boolean,
+    val batchCosts: Boolean = seePrices
+)
+
+/** What [role] may do in the main company, or in a buyer [shop], which never has a workshop. */
+fun capsFor(role: AccessLevel, shop: Boolean) = Caps(
+    editCatalogue = role.canEditCatalogue,
+    seePrices = role.canSeePrices,
+    seeWorkshop = role.canSeeWorkshop && !shop,
+    manageSettings = role.canManageAccess,
+    batchCosts = role.canSeePrices && !shop
 )
 
 /** Business settings that live on the phone in preferences. */
@@ -130,7 +143,7 @@ object CompanyDocs {
 
         for (b in data.batches) {
             out["batches/${b.id}"] = JsonObject(encode(Batch.serializer(), b) - "price")
-            if (caps.seePrices) {
+            if (caps.batchCosts) {
                 out["batchCosts/${b.id}"] = obj(
                     "price" to JsonPrimitive(b.price),
                     "updatedAt" to JsonPrimitive(b.updatedAt)
@@ -282,7 +295,7 @@ object CompanyDocs {
 
         val costs = inCollection("batchCosts")
         val batches = inCollection("batches").map { (id, doc) ->
-            val price = if (caps.seePrices) long(costs[id]?.get("price")) else 0L
+            val price = if (caps.batchCosts) long(costs[id]?.get("price")) else 0L
             json.decodeFromJsonElement(Batch.serializer(), JsonObject(doc - WRITER + ("price" to JsonPrimitive(price))))
         }
 
@@ -386,7 +399,8 @@ object CompanyDocs {
     /** Which collections a role reads, and so which records this phone holds. */
     fun readable(caps: Caps): List<String> = buildList {
         addAll(listOf("designs", "batches", "orders", "catalogue", "settings"))
-        if (caps.seePrices) addAll(listOf("designPrices", "batchCosts", "orderPrices"))
+        if (caps.seePrices) addAll(listOf("designPrices", "orderPrices"))
+        if (caps.batchCosts) add("batchCosts")
         if (caps.seeWorkshop) addAll(listOf("designWorkshop", "karigars", "jobWork", "workshop"))
     }
 
@@ -394,7 +408,9 @@ object CompanyDocs {
     fun writable(path: String, caps: Caps): Boolean = when (path.substringBefore('/')) {
         "designs", "batches", "orders", "catalogue" -> caps.editCatalogue
 
-        "designPrices", "batchCosts", "orderPrices" -> caps.seePrices
+        "designPrices", "orderPrices" -> caps.seePrices
+
+        "batchCosts" -> caps.batchCosts
 
         "designWorkshop", "karigars", "jobWork", "workshop" -> caps.seeWorkshop
 

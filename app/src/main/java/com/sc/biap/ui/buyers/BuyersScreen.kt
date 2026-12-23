@@ -12,49 +12,38 @@ package com.sc.biap.ui.buyers
 
 // #region 1. Imports
 import android.content.Intent
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBusiness
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,27 +51,38 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.data.Design
 import com.sc.biap.data.InviteStore
 import com.sc.biap.data.company.CompanyRoot
 import com.sc.biap.data.company.ShopCatalogue
-import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.bodyMediumStrong
-import com.sc.biap.theme.titleLargeStrong
+import com.sc.biap.ui.auth.AuthErrorLine
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.auth.AuthPrimaryAction
+import com.sc.biap.ui.components.AtelierSheet
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.DesignRow
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.FabClearance
+import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.itemMotion
+import com.sc.biap.util.isOnline
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 // #endregion
 
 // #region 2. Screen
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -90,81 +90,114 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val buyers by ShopCatalogue.buyers.collectAsStateWithLifecycle()
     val entries by ShopCatalogue.entries.collectAsStateWithLifecycle()
     val data by DefaultDataRepository.getInstance(context).biData.collectAsStateWithLifecycle()
-    var invites by remember { mutableStateOf(emptyList<InviteStore.Invite>()) }
+    // Null until the first read answers, so "No buyers yet" never flashes first.
+    var invites by remember { mutableStateOf<List<InviteStore.Invite>?>(null) }
     var inviting by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf<ShopCatalogue.Buyer?>(null) }
     var removing by remember { mutableStateOf<ShopCatalogue.Buyer?>(null) }
-    var message by remember { mutableStateOf("") }
+    var withdrawing by remember { mutableStateOf<InviteStore.Invite?>(null) }
+    val snackbars = remember { SnackbarHostState() }
+    fun report(failure: String?) {
+        if (!failure.isNullOrEmpty()) scope.launch { snackbars.showSnackbar(failure) }
+    }
     suspend fun refreshInvites() {
         invites = InviteStore.pending().filter { it.kind == "buyer" }
     }
     LaunchedEffect(Unit) { refreshInvites() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Buyers", style = MaterialTheme.typography.titleLargeStrong) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }
-            )
-        },
+    // Sharing leaves BIAP; without this bracket the app lock would greet you on the way back.
+    val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { AppLock.endTrustedFlow() }
+
+    val listState = rememberLazyListState()
+    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+
+    ScreenScaffold(
+        title = "Buyers",
+        onBack = onBack,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            MediumExtendedFloatingActionButton(
                 onClick = { inviting = true },
-                icon = { Icon(Icons.Default.AddBusiness, contentDescription = null) },
+                expanded = atTop,
+                icon = { Icon(Icons.Default.AddBusiness, contentDescription = "Invite a shop") },
                 text = { Text("Invite a shop") }
             )
         },
+        snackbarHost = { SnackbarHost(snackbars) },
         modifier = modifier
     ) { padding ->
+        val waiting = invites
+        if (waiting == null && buyers.isEmpty()) {
+            LoadingState(Modifier.fillMaxSize().padding(padding))
+            return@ScreenScaffold
+        }
+        if (buyers.isEmpty() && waiting.isNullOrEmpty()) {
+            EmptyState(
+                Icons.Default.AddBusiness,
+                "No buyers yet",
+                "Invite a shop to share your designs with it. It never sees prices, stock or karigars",
+                modifier = Modifier.fillMaxSize().padding(padding)
+            )
+            return@ScreenScaffold
+        }
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(AtelierSpacing.Base),
-            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(
+                start = AtelierSpacing.Base,
+                end = AtelierSpacing.Base,
+                top = AtelierSpacing.Compact,
+                bottom = FabClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
             item {
                 Text(
-                    "Each shop sees only the designs you choose for it: name, category, sizes and photos. Never prices, stock or karigars.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "Each shop sees only the designs you choose for it: name, category, sizes and photos. Never prices, stock or karigars",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = AtelierSpacing.Compact)
                 )
             }
-            if (message.isNotEmpty()) item { Text(message, color = MaterialTheme.colorScheme.error) }
-            if (buyers.isEmpty() && invites.isEmpty()) {
-                item { Text("No buyers yet. Tap Invite a shop to add your first one.", style = MaterialTheme.typography.bodyMedium) }
-            }
-            items(buyers, key = { it.cid }) { b ->
-                val sees = entries.values.count { b.cid in it.visibleTo }
+            itemsIndexed(buyers, key = { _, it -> it.cid }) { i, b ->
                 BuyerRow(
+                    modifier = itemMotion(),
                     buyer = b,
-                    sees = sees,
+                    index = i,
+                    count = buyers.size,
+                    sees = entries.values.count { b.cid in it.visibleTo },
                     onChoose = { choosing = b },
                     onRemove = { removing = b }
                 )
             }
-            if (invites.isNotEmpty()) {
-                item { Text("Waiting to join", style = MaterialTheme.typography.bodyMediumStrong) }
-                items(invites, key = { it.key }) { inv ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${inv.buyerShopName} · ${inv.contact}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(shapes = ButtonDefaults.shapes(), onClick = {
-                            scope.launch {
-                                message = InviteStore.revoke(inv.key).orEmpty()
-                                refreshInvites()
-                            }
-                        }) { Text("Withdraw") }
-                    }
+            if (!waiting.isNullOrEmpty()) {
+                item { SectionHeader("Waiting to join") }
+                itemsIndexed(waiting, key = { _, it -> it.key }) { i, invite ->
+                    SegmentedListItem(
+                        modifier = itemMotion(),
+                        shapes = ListItemDefaults.segmentedShapes(i, waiting.size),
+                        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        supportingContent = { Text(invite.contact) },
+                        trailingContent = {
+                            TextButton(shapes = ButtonDefaults.shapes(), onClick = { withdrawing = invite }) { Text("Withdraw") }
+                        }
+                    ) { Text(invite.buyerShopName.orEmpty(), style = MaterialTheme.typography.titleMediumEmphasized) }
                 }
             }
         }
     }
 
     if (inviting) {
-        InviteShopDialog(
+        InviteShopSheet(
             onDismiss = { inviting = false },
             onInvited = { text ->
                 inviting = false
                 scope.launch { refreshInvites() }
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send the invite"))
+                AppLock.beginTrustedFlow()
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                runCatching { share.launch(Intent.createChooser(send, "Send the invite")) }.onFailure {
+                    AppLock.endTrustedFlow()
+                    report("Invite saved, but no app could send it")
+                }
             }
         )
     }
@@ -177,17 +210,30 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         )
     }
     removing?.let { b ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Stop sharing with ${b.name}?") },
-            text = { Text("They can no longer see any of your designs, straight away. You can invite them again later.") },
-            confirmButton = {
-                TextButton(shapes = ButtonDefaults.shapes(), onClick = {
-                    removing = null
-                    scope.launch { message = ShopCatalogue.removeBuyer(context, b).orEmpty() }
-                }) { Text("Stop sharing") }
-            },
-            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { removing = null }) { Text("Cancel") } }
+        DangerDialog(
+            title = "Stop sharing with ${b.name}?",
+            body = "They can no longer see any of your designs, straight away. You can invite them again later.",
+            verb = "Stop sharing",
+            onDismiss = { removing = null },
+            onConfirm = {
+                removing = null
+                scope.launch { report(ShopCatalogue.removeBuyer(context, b)) }
+            }
+        )
+    }
+    withdrawing?.let { invite ->
+        DangerDialog(
+            title = "Withdraw this invite?",
+            body = "${invite.contact} can no longer join with it. You can invite them again",
+            verb = "Withdraw",
+            onDismiss = { withdrawing = null },
+            onConfirm = {
+                withdrawing = null
+                scope.launch {
+                    report(InviteStore.revoke(invite.key))
+                    refreshInvites()
+                }
+            }
         )
     }
 }
@@ -196,156 +242,151 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 // #region 3. Pieces
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BuyerRow(buyer: ShopCatalogue.Buyer, sees: Int, onChoose: () -> Unit, onRemove: () -> Unit) {
-    Card(
-        shape = AtelierShapes.CornerLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(AtelierSpacing.Base), verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-            Text(buyer.name, style = MaterialTheme.typography.bodyMediumStrong)
-            Text(
-                if (buyer.active) "Sees $sees design${if (sees == 1) "" else "s"}" else "Not sharing any more",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+private fun BuyerRow(
+    buyer: ShopCatalogue.Buyer,
+    index: Int,
+    count: Int,
+    sees: Int,
+    onChoose: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SegmentedListItem(
+        modifier = modifier,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        supportingContent = {
+            Text(if (buyer.active) "Sees $sees design${if (sees == 1) "" else "s"}" else "Not sharing any more")
             if (buyer.active) {
-                Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-                    Button(shapes = ButtonDefaults.shapes(), onClick = onChoose) { Text("Choose designs") }
-                    OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = onRemove) { Text("Stop sharing") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                    FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = onChoose) { Text("Choose designs") }
+                    TextButton(shapes = ButtonDefaults.shapes(), onClick = onRemove) { Text("Stop sharing") }
                 }
             }
         }
-    }
+    ) { Text(buyer.name, style = MaterialTheme.typography.titleMediumEmphasized) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun InviteShopDialog(onDismiss: () -> Unit, onInvited: (String) -> Unit) {
+private fun InviteShopSheet(onDismiss: () -> Unit, onInvited: (String) -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var shop by remember { mutableStateOf("") }
-    var contact by remember { mutableStateOf("") }
+    val shop = rememberTextFieldState()
+    val contact = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Invite a shop") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-                OutlinedTextField(
-                    value = shop,
-                    onValueChange = { shop = it },
-                    label = { Text("Shop name") },
-                    placeholder = { Text("Sharma Garments") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = contact,
-                    onValueChange = { contact = it },
-                    label = { Text("Buyer's phone number or Google email") },
-                    placeholder = { Text("98765 43210 or name@gmail.com") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "They sign in with exactly this number (SMS code) or this Google account. " +
-                        "The invite lasts 7 days; your messaging app opens with it ready to send.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), enabled = !busy, onClick = {
-                val key = InviteStore.keyFor(contact)
+    AtelierSheet(onDismiss, busy = busy, dirty = shop.text.isNotEmpty() || contact.text.isNotEmpty()) {
+        Text("Invite a shop", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
+        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+            AuthField(
+                shop,
+                "Shop name",
+                required = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                supportingText = "For example Sharma Garments",
+                container = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            AuthField(
+                contact,
+                "Phone number or Google email",
+                required = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                supportingText = "The buyer's, for example 98765 43210 or name@gmail.com",
+                container = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+        }
+        Text(
+            "They sign in with exactly this number (SMS code) or this Google account. " +
+                "The invite lasts 7 days; your messaging app opens with it ready to send.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        AuthErrorLine(error)
+        AuthPrimaryAction(
+            label = "Create invite",
+            loadingLabel = "Creating…",
+            isLoading = busy,
+            enabled = true,
+            onClick = {
+                val key = InviteStore.keyFor(contact.text.toString())
                 if (key == null) {
-                    error = "Type a phone number or an email address."
-                    return@TextButton
+                    error = "Type a phone number or an email address"
+                    return@AuthPrimaryAction
                 }
+                if (!isOnline(context)) {
+                    error = "You are offline. Connect to the internet to create an invite"
+                    return@AuthPrimaryAction
+                }
+                val shopName = shop.text.toString()
                 busy = true
+                error = ""
                 scope.launch {
                     val supplier = runCatching {
                         com.google.firebase.firestore.FirebaseFirestore.getInstance().document(CompanyRoot.MOVED_TO).get().await().getString("name")
                     }.getOrNull() ?: "us"
-                    error = InviteStore.inviteBuyer(key, shop, supplier).orEmpty()
+                    error = InviteStore.inviteBuyer(key, shopName, supplier).orEmpty()
                     busy = false
                     if (error.isEmpty()) {
                         val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() } ?: supplier
-                        val invite = InviteStore.Invite(key, com.sc.biap.data.AccessLevel.OWNER, me, kind = "buyer", buyerShopName = shop.trim())
+                        val invite = InviteStore.Invite(key, com.sc.biap.data.AccessLevel.OWNER, me, kind = "buyer", buyerShopName = shopName.trim())
                         onInvited(InviteStore.buyerMessageFor(invite, supplier))
                     }
                 }
-            }) { Text(if (busy) "Inviting..." else "Invite") }
-        },
-        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text("Cancel") } }
-    )
+            }
+        )
+        TextButton(shapes = ButtonDefaults.shapes(), enabled = !busy, onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Cancel")
+        }
+    }
 }
 
-// Mirrors the Catalogue PDF sheet: expanded only, "Designs · N of M" with All / None, a list
-// bounded so the Save button always stays on screen, 48 x 60 thumbnails, the row toggles.
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/** The designs one shop sees: the row toggles, and Save stays pinned under the list. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChooseDesignsSheet(buyer: ShopCatalogue.Buyer, designs: List<com.sc.biap.data.Design>, shownNow: Set<String>, onDismiss: () -> Unit) {
+private fun ChooseDesignsSheet(buyer: ShopCatalogue.Buyer, designs: List<Design>, shownNow: Set<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
     var shown by remember { mutableStateOf(shownNow) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val count = designs.count { it.id in shown }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Designs ${buyer.name} sees", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Designs · $count of ${designs.size}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(shapes = ButtonDefaults.shapes(), onClick = { shown = designs.map { it.id }.toSet() }) { Text("All") }
-                TextButton(shapes = ButtonDefaults.shapes(), onClick = { shown = emptySet() }) { Text("None") }
-            }
-            // Bounded, so the Save button below always stays on screen.
-            LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                items(designs, key = { it.id }) { d ->
-                    val on = d.id in shown
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .toggleable(value = on, role = Role.Checkbox) { shown = if (it) shown + d.id else shown - d.id }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(width = 48.dp, height = 60.dp).clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center
-                        ) { com.sc.biap.ui.main.DesignThumbnail(d, 48.dp) }
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        // The row toggles; the box only shows the state.
-                        Checkbox(checked = on, onCheckedChange = null)
-                    }
-                }
-            }
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            Button(
-                shapes = ButtonDefaults.shapes(),
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        error = ShopCatalogue.setBuyerDesigns(context, buyer.cid, shown, designs).orEmpty()
-                        busy = false
-                        if (error.isEmpty()) onDismiss()
-                    }
-                }
-            ) { Text(if (busy) "Saving..." else "Show $count design${if (count == 1) "" else "s"} to ${buyer.name}") }
+    AtelierSheet(onDismiss, scrollable = false, busy = busy, dirty = shown != shownNow) {
+        Text("Designs ${buyer.name} sees", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$count of ${designs.size} chosen", style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = { shown = designs.map { it.id }.toSet() }) { Text("All") }
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = { shown = emptySet() }) { Text("None") }
         }
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            itemsIndexed(designs, key = { _, it -> it.id }) { i, d ->
+                DesignRow(
+                    d,
+                    i,
+                    designs.size,
+                    modifier = itemMotion(),
+                    checked = d.id in shown,
+                    onCheckedChange = { shown = if (it) shown + d.id else shown - d.id },
+                    container = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            }
+        }
+        AuthErrorLine(error)
+        AuthPrimaryAction(
+            label = "Show $count design${if (count == 1) "" else "s"} to ${buyer.name}",
+            loadingLabel = "Saving…",
+            isLoading = busy,
+            enabled = true,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    error = ShopCatalogue.setBuyerDesigns(context, buyer.cid, shown, designs).orEmpty()
+                    busy = false
+                    if (error.isEmpty()) onDismiss()
+                }
+            }
+        )
     }
 }
 // #endregion

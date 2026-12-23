@@ -7,11 +7,13 @@ package com.sc.biap
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialCancellationException
@@ -67,6 +71,7 @@ import com.sc.biap.reminders.WidgetSnapshots
 import com.sc.biap.security.AccountLinker
 import com.sc.biap.security.AppLock
 import com.sc.biap.security.BiometricGate
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.theme.BiapTheme
 import com.sc.biap.theme.ThemePreference
 import com.sc.biap.ui.auth.AuthBackButton
@@ -91,6 +96,9 @@ import kotlinx.coroutines.launch
  * Under Firebase's own 120s timeout on purpose, so the person regains control first.
  */
 private const val STALLED_REQUEST_MS = 90_000L
+
+private val DialCodeWidth = 116.dp
+private val GoogleBadgeSize = 72.dp
 
 // FragmentActivity rather than ComponentActivity: BiometricPrompt attaches to the
 // fragment manager, and there is no supported way to show it from a bare ComponentActivity.
@@ -159,6 +167,8 @@ class MainActivity : FragmentActivity() {
 
         // Monday stock reminder: scheduled once, kept (not reset) on every later launch.
         WeeklyReminder.sync(this)
+        com.sc.biap.update.AppUpdater.openedThisProcess = true
+        com.sc.biap.update.AppUpdater.schedule(this)
         lifecycleScope.launch { runCatching { WidgetSnapshots.publishPreviews(applicationContext) } }
 
         setContent {
@@ -198,7 +208,7 @@ fun BiapApp(
         // menu owns in-app sign-out (Drive/AuthManager); Firebase sign-out is
         // reached from there too.
         // Only an active member of the company reaches the catalogue.
-        com.sc.biap.ui.auth.CompanyGate { MainNavigation() }
+        com.sc.biap.update.UpdateGate { com.sc.biap.ui.auth.CompanyGate { MainNavigation() } }
     } else {
         AuthNavigationScreen(
             auth = auth,
@@ -212,7 +222,8 @@ fun AuthNavigationScreen(
     auth: FirebaseAuth,
     activity: Activity
 ) {
-    var authMethod by remember { mutableStateOf<String?>(null) }
+    var authMethod by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = authMethod != null) { authMethod = null }
 
     when (authMethod) {
         "email" -> EmailAuthScreen(
@@ -243,6 +254,7 @@ fun AuthNavigationScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmailAuthScreen(
     auth: FirebaseAuth,
@@ -254,12 +266,12 @@ fun EmailAuthScreen(
     val password = passwordField.text.toString()
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
-    var isSignUp by remember { mutableStateOf(false) }
+    var isSignUp by rememberSaveable { mutableStateOf(false) }
 
     AuthScaffold(actions = {
         AuthPrimaryAction(
             label = if (isSignUp) "Create account" else "Sign in",
-            loadingLabel = if (isSignUp) "Creating..." else "Signing in...",
+            loadingLabel = if (isSignUp) "Creating…" else "Signing in…",
             isLoading = isLoading,
             enabled = true,
             onClick = {
@@ -287,25 +299,27 @@ fun EmailAuthScreen(
 
                     isSignUp -> auth.createUserWithEmailAndPassword(email, password)
                         .addOnFailureListener { e ->
-                            errorMessage = e.localizedMessage ?: "Could not create the account"
+                            Log.w("EmailSignIn", "create account failed", e)
+                            errorMessage = AccountLinker.plainReason(e, "Could not create the account. Try again")
                             isLoading = false
                         }
 
                     else -> auth.signInWithEmailAndPassword(email, password)
                         .addOnFailureListener { e ->
-                            errorMessage = e.localizedMessage ?: "Sign-in failed"
+                            Log.w("EmailSignIn", "sign-in failed", e)
+                            errorMessage = AccountLinker.plainReason(e, "Sign-in failed. Check your connection and try again")
                             isLoading = false
                         }
                 }
             }
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Base))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = if (isSignUp) "Already registered?" else "No account yet?",
@@ -323,43 +337,46 @@ fun EmailAuthScreen(
     }) {
         AuthBackButton(onBack = onBack)
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         AuthTitle(
             title = if (isSignUp) "Create account" else "Sign in",
             supporting = if (isSignUp) {
-                "Your admin still decides what you can see."
+                "Your admin still decides what you can see"
             } else {
-                "Use the address your admin registered."
+                "Use the address your admin registered"
             }
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         AuthField(
             state = emailField,
             label = "Email",
+            required = true,
             isError = errorMessage.isNotEmpty(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         AuthField(
             state = passwordField,
             label = "Password",
+            required = true,
             isError = errorMessage.isNotEmpty(),
             secure = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)
         )
 
         if (errorMessage.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AtelierSpacing.Cozy))
             AuthErrorLine(errorMessage)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PhoneAuthScreen(
     auth: FirebaseAuth,
@@ -371,13 +388,13 @@ fun PhoneAuthScreen(
     // would leave the caret sitting in front of it half the time.
     val dialCodeField = rememberTextFieldState("+91")
     val localNumberField = rememberTextFieldState()
-    var phoneNumber by remember { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     val otpField = rememberTextFieldState()
     val dialCode = dialCodeField.text.toString()
     val localNumber = localNumberField.text.toString()
     val otpCode = otpField.text.toString()
-    var otpSent by remember { mutableStateOf(false) }
-    var verificationId by remember { mutableStateOf("") }
+    var otpSent by rememberSaveable { mutableStateOf(false) }
+    var verificationId by rememberSaveable { mutableStateOf("") }
     var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
@@ -418,11 +435,16 @@ fun PhoneAuthScreen(
         errorMessage = "That took too long. Check your connection and try again."
     }
 
+    BackHandler(enabled = otpSent) {
+        otpSent = false
+        errorMessage = ""
+    }
+
     AuthScaffold(actions = {
         if (!otpSent) {
             AuthPrimaryAction(
                 label = "Send code",
-                loadingLabel = "Sending...",
+                loadingLabel = "Sending…",
                 isLoading = isLoading,
                 enabled = true,
                 onClick = {
@@ -463,7 +485,7 @@ fun PhoneAuthScreen(
                             isLoading = false
                             errorMessage = when {
                                 e.message?.contains("reCAPTCHA") == true ->
-                                    "Google could not verify this phone. Try again, or sign in with Google. Details: ${e.message}"
+                                    "Google could not verify this phone. Try again, or sign in with Google."
 
                                 e.message?.contains("quota") == true ->
                                     "Request quota exceeded. Try again later."
@@ -471,7 +493,7 @@ fun PhoneAuthScreen(
                                 e.message?.contains("appVerification") == true ->
                                     "App verification failed. Ensure App Check is configured in Firebase."
 
-                                else -> "Verification failed: ${e.message?.take(50) ?: "Unknown error"}"
+                                else -> "Could not verify the number. Check your connection and try again."
                             }
                         }
 
@@ -514,12 +536,12 @@ fun PhoneAuthScreen(
         } else {
             AuthPrimaryAction(
                 label = "Verify",
-                loadingLabel = "Verifying...",
+                loadingLabel = "Verifying…",
                 isLoading = isLoading,
                 enabled = true,
                 onClick = {
                     if (otpCode.isBlank() || otpCode.length != 6) {
-                        errorMessage = "Enter 6-digit OTP"
+                        errorMessage = "Enter the 6-digit code"
                         return@AuthPrimaryAction
                     }
 
@@ -537,13 +559,14 @@ fun PhoneAuthScreen(
                 }
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(AtelierSpacing.Compact))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
                 TextButton(
+                    shapes = ButtonDefaults.shapes(),
                     onClick = {
                         otpSent = false
                         errorMessage = ""
@@ -570,38 +593,39 @@ fun PhoneAuthScreen(
             }
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         if (!otpSent) {
             AuthTitle(
                 title = "Your number",
-                supporting = "We send a 6-digit code by SMS."
+                supporting = "We send a 6-digit code by SMS"
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                 AuthField(
                     state = dialCodeField,
                     // Always exactly one leading '+', then digits.
                     inputTransformation = filterInput(InputFilters::dialCode),
                     label = "Code",
                     isError = errorMessage.isNotEmpty(),
-                    modifier = Modifier.width(116.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    modifier = Modifier.width(DialCodeWidth),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next)
                 )
                 AuthField(
                     state = localNumberField,
                     inputTransformation = filterInput { InputFilters.digitsTruncated(it, 14) },
                     label = "Phone number",
+                    required = true,
                     isError = errorMessage.isNotEmpty(),
                     modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done)
                 )
             }
 
             if (errorMessage.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(AtelierSpacing.Base))
                 AuthErrorLine(errorMessage)
             }
         } else {
@@ -610,7 +634,7 @@ fun PhoneAuthScreen(
                 supporting = "Sent to $phoneNumber"
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(AtelierSpacing.Double))
 
             // The six cells ARE the field: a real text field sits underneath with its own
             // rendering suppressed, so the platform keyboard and SMS autofill still work.
@@ -620,14 +644,14 @@ fun PhoneAuthScreen(
                 inputTransformation = filterInput { InputFilters.digitsUpTo(it, 6) },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 enabled = !isLoading,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
                 cursorBrush = SolidColor(Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(otpFocus),
                 decorator = { innerTextField ->
                     Box {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                             repeat(6) { index ->
                                 OtpCell(
                                     digit = otpCode.getOrNull(index),
@@ -645,7 +669,7 @@ fun PhoneAuthScreen(
             LaunchedEffect(Unit) { otpFocus.requestFocus() }
 
             if (errorMessage.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(AtelierSpacing.Base))
                 AuthErrorLine(errorMessage)
             }
         }
@@ -679,14 +703,14 @@ fun GoogleSignInScreen(
                     if (error != null) isLoading = false
                 }
             } catch (e: GetCredentialCancellationException) {
-                errorMessage = "Sign in cancelled"
+                errorMessage = "Sign-in cancelled"
                 isLoading = false
             } catch (e: NoGoogleAccountException) {
                 errorMessage = e.message.orEmpty()
                 isLoading = false
             } catch (e: Exception) {
                 Log.w("GoogleSignInScreen", "Google sign-in failed", e)
-                errorMessage = "Sign in failed"
+                errorMessage = "Sign-in failed"
                 isLoading = false
             } finally {
                 AppLock.endTrustedFlow()
@@ -697,16 +721,16 @@ fun GoogleSignInScreen(
     AuthScaffold(actions = {
         AuthPrimaryAction(
             label = "Continue with Google",
-            loadingLabel = "Opening...",
+            loadingLabel = "Opening…",
             isLoading = isLoading,
             enabled = true,
             onClick = { signIn() }
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Cozy))
 
         Text(
-            "What you can see is set by your role in the company.",
+            "What you can see is set by your role in the company",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth(),
@@ -715,12 +739,12 @@ fun GoogleSignInScreen(
     }) {
         AuthBackButton(onBack = onBack)
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         // Google's mark keeps its own brand colour; the badge behind it takes the theme.
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(GoogleBadgeSize)
                 .clip(MaterialShapes.Sunny.toShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest),
             contentAlignment = Alignment.Center
@@ -732,34 +756,34 @@ fun GoogleSignInScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         AuthTitle(
             title = "Continue with Google",
-            supporting = "Use the Google account your invite was sent to."
+            supporting = "Use the Google account your invite was sent to"
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Large))
 
         // Say what is actually granted before the picker opens, not after.
         AuthInfoCard(
             title = "Your identity",
-            body = "Name and email, used to recognise you across devices."
+            body = "Name and email, used to recognise you across devices"
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Cozy))
         AuthInfoCard(
             title = "No password",
             body = "Google confirms it is you. If you ever lose access, your Owner or Admin can re-invite you.",
             highlighted = true
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AtelierSpacing.Cozy))
         AuthInfoCard(
             title = "Nothing is shared",
-            body = "No contacts, no posting, no access to your other files."
+            body = "No contacts, no posting, no access to your other files"
         )
 
         if (errorMessage.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(AtelierSpacing.Base))
             AuthErrorLine(errorMessage)
         }
     }

@@ -29,7 +29,7 @@ private const val DAYS_BEFORE_SHOWING_A_DATE = 7L
 // #region Public API
 
 /**
- * The sync half of the catalogue header: "SYNCED AT 7:45 PM", "SYNCED 3 DAYS AGO".
+ * The sync half of the catalogue header: "Synced at 7:45 PM", "Synced 3 days ago".
  *
  * WHY THIS IS NOT JUST A CLOCK TIME:
  *   The header used to print "SYNCED 09:12" and nothing else. A bare time is only
@@ -55,20 +55,20 @@ fun syncStamp(
     use24Hour: Boolean,
     locale: Locale = Locale.getDefault()
 ): String {
-    if (syncedAt <= 0L) return "NOT SYNCED YET"
+    if (syncedAt <= 0L) return "Not synced yet"
 
     val days = calendarDaysBetween(syncedAt, now)
     return when {
         // Negative means the sync is stamped in the future - a clock correction or a
         // flight across timezones. Treating it as "just now" is the one reading that is
         // never alarming and never wrong by much.
-        days <= 0L -> "SYNCED AT ${timeOf(syncedAt, use24Hour, locale)}"
+        days <= 0L -> "Synced at ${timeOf(syncedAt, use24Hour, locale)}"
 
-        days == 1L -> "SYNCED YESTERDAY AT ${timeOf(syncedAt, use24Hour, locale)}"
+        days == 1L -> "Synced yesterday at ${timeOf(syncedAt, use24Hour, locale)}"
 
-        days < DAYS_BEFORE_SHOWING_A_DATE -> "SYNCED $days DAYS AGO"
+        days < DAYS_BEFORE_SHOWING_A_DATE -> "Synced $days days ago"
 
-        else -> "SYNCED ON ${formatter("dd/MM/yyyy", locale).format(Date(syncedAt))}"
+        else -> "Synced on ${formatter("d MMM yyyy", locale).format(Date(syncedAt))}"
     }
 }
 // #endregion
@@ -97,8 +97,7 @@ private fun formatter(pattern: String, locale: Locale): SimpleDateFormat = forma
 
 private fun timeOf(at: Long, use24Hour: Boolean, locale: Locale): String {
     val pattern = if (use24Hour) "HH:mm" else "h:mm a"
-    // Uppercased so "7:45 pm" matches the header's voice; a 24-hour stamp is unaffected.
-    return formatter(pattern, locale).format(Date(at)).uppercase(locale)
+    return formatter(pattern, locale).format(Date(at))
 }
 
 /**

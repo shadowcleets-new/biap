@@ -13,6 +13,8 @@
  *      later, so a sale made without signal is never lost.
  *
  * Rounds run when the company changes, when this phone's data changes, and on request.
+ * A round belongs to the account and company it started under: if either changes while it
+ * is working, it stops without writing anything more.
  *
  * FIRST ROUND ON A PHONE
  *   The phone that set the company up sends everything it holds - that IS the move of the
@@ -34,6 +36,7 @@ package com.sc.biap.data.company
 // #region 1. Imports
 import android.content.Context
 import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
@@ -123,6 +126,8 @@ object CompanySync {
         appContext = context.applicationContext
         member = m
         root = p
+        // This company's sizes and low-stock level, before any round reads them.
+        com.sc.biap.data.CompanyPrefs.use(context, CompanyRoot.idFor(p))
         val caps = m.caps
         val repo = DefaultDataRepository.getInstance(context)
 
@@ -217,7 +222,9 @@ object CompanySync {
     // #region 4. A round
 
     private suspend fun round() = roundLock.withLock {
-        val m = member ?: return@withLock
+        // Who and where this round is for, taken together.
+        val (m, at) = synchronized(this) { (member ?: return@withLock) to root }
+        fun stale() = member == null || !stillSame(m.uid, at, FirebaseAuth.getInstance().currentUser?.uid, CompanyRoot.prefix.value)
         val context = appContext ?: return@withLock
         val repo = DefaultDataRepository.getInstance(context)
         val caps = m.caps
@@ -230,6 +237,7 @@ object CompanySync {
         try {
             val before = repo.biData.value
             val local = repo.companySnapshot() ?: return@withLock
+            if (stale()) return@withLock
             val settings = CompanySettings(HouseSizes.sizes, StockLevel.low)
             val known = base ?: loadBase(context, m.uid)?.toMutableMap()
 
@@ -238,7 +246,8 @@ object CompanySync {
                 if (local.designs.isNotEmpty() || local.orders.isNotEmpty()) {
                     backupFile(context, m.uid).writeText(json.encodeToString(BusinessIntelligenceData.serializer(), local))
                 }
-                applyLocally(repo, CompanyDocs.fromDocs(company, local, caps), CompanyDocs.settingsFrom(company, settings), context)
+                applyLocally(repo, CompanyDocs.fromDocs(company, local, caps), CompanyDocs.settingsFrom(company, settings), context, at)
+                if (stale()) return@withLock
                 base = company.toMutableMap()
                 saveBase(context, m.uid, company)
                 markSyncedIfLive(repo)
@@ -250,7 +259,8 @@ object CompanySync {
 
             val mine = CompanyDocs.toDocs(local, settings, caps, m.uid, company)
             val result = HashMap(company)
-            var changedHere = false
+            // A shop keeps no karigars or work: rows an older build left behind are cleared.
+            var changedHere = CompanyRoot.isShop.value && (local.karigars.isNotEmpty() || local.jobWork.isNotEmpty())
             val sends = mutableListOf<Triple<String, JsonObject, ThreeWay.Push>>()
 
             for (path in mine.keys + company.keys) {
@@ -302,9 +312,13 @@ object CompanySync {
                     kick()
                     return@withLock
                 }
-                applyLocally(repo, CompanyDocs.fromDocs(result, local, caps), CompanyDocs.settingsFrom(result, settings), context)
+                applyLocally(repo, CompanyDocs.fromDocs(result, local, caps), CompanyDocs.settingsFrom(result, settings), context, at)
             }
-            for ((path, target, push) in sends) send(context, m.uid, path, target, push)
+            for ((path, target, push) in sends) {
+                if (stale()) return@withLock
+                send(context, m.uid, at, path, target, push)
+            }
+            if (stale()) return@withLock
             saveBase(context, m.uid, agreed)
             if (claimedFile(context, m.uid).exists()) {
                 // The phone that set the company up also brings every photo across, once.
@@ -325,13 +339,18 @@ object CompanySync {
         }
     }
 
-    private suspend fun applyLocally(repo: DefaultDataRepository, data: BusinessIntelligenceData, s: CompanySettings, context: Context) {
+    private suspend fun applyLocally(repo: DefaultDataRepository, data: BusinessIntelligenceData, s: CompanySettings, context: Context, at: String) {
         repo.importCompanyData(data)
         withContext(Dispatchers.Main) {
+            // Switched company meanwhile: these settings are not the new one's.
+            if (CompanyRoot.prefix.value != at) return@withContext
             if (s.sizes.isNotEmpty() && s.sizes != HouseSizes.sizes) HouseSizes.set(context, s.sizes)
             if (s.lowAt > 0 && s.lowAt != StockLevel.low) StockLevel.set(context, s.lowAt)
         }
     }
+
+    /** Whether the account and company a round started under are still the ones in use. */
+    internal fun stillSame(uid: String, at: String, nowUid: String?, nowAt: String?): Boolean = uid == nowUid && at == nowAt
 
     private fun markSyncedIfLive(repo: DefaultDataRepository) {
         val live = synchronized(remote) { fromCache.values.none { it } && pending.values.all { it.isEmpty() } } &&
@@ -348,13 +367,13 @@ object CompanySync {
      * only when the server confirms it; a refusal leaves the change on this phone, unsent,
      * and it is not tried again until it changes.
      */
-    private fun send(context: Context, uid: String, path: String, target: JsonObject, push: ThreeWay.Push) {
+    private fun send(context: Context, uid: String, at: String, path: String, target: JsonObject, push: ThreeWay.Push) {
         if (push.isEmpty) {
             base?.set(path, target)
             return
         }
         synchronized(inFlight) { inFlight[path] = target }
-        val ref = db.document(CompanyRoot.path(path, root))
+        val ref = db.document(CompanyRoot.path(path, at))
         val stamp = !path.startsWith("history/")
         val task = if (push.create != null) {
             val body = fromJson(push.create) as Map<*, *>
@@ -378,6 +397,8 @@ object CompanySync {
         task.addOnSuccessListener {
             scope.launch {
                 roundLock.withLock {
+                    // Answered after an account or company switch: not this session's record.
+                    if (member?.uid != uid || root != at) return@withLock
                     synchronized(inFlight) {
                         inFlight.remove(path)
                         refused.remove(path)
@@ -391,6 +412,7 @@ object CompanySync {
             }
         }.addOnFailureListener { e ->
             Log.w(TAG, "$path refused, kept on this phone: ${e.message}")
+            if (member?.uid != uid || root != at) return@addOnFailureListener
             synchronized(inFlight) {
                 inFlight.remove(path)
                 refused[path] = target
@@ -402,7 +424,11 @@ object CompanySync {
     // #region 6. The agreed versions
 
     private fun dir(context: Context) = File(context.filesDir, "company").apply { mkdirs() }
-    private fun baseFile(context: Context, uid: String) = File(dir(context), "$uid.base.json")
+
+    // Per company as well as account: a login that moves shops must not bring its old base.
+    private fun baseFile(context: Context, uid: String) = File(dir(context), baseName(uid, CompanyRoot.idFor(root)))
+
+    internal fun baseName(uid: String, cid: String) = if (cid == CompanyRoot.CID) "$uid.base.json" else "$uid@$cid.base.json"
     private fun claimedFile(context: Context, uid: String) = File(dir(context), "$uid.claimed")
     private fun backupFile(context: Context, uid: String) = File(dir(context), "$uid.before-join-${System.currentTimeMillis()}.json")
 

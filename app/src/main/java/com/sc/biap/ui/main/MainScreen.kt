@@ -1,6 +1,7 @@
 /**
  * @file MainScreen.kt
- * @description The main screen: Portfolio, Orders and Workshop tabs, header, search, scanning and widget-link handling.
+ * @description The main screen: Inventory, Orders and Workshop tabs (a buyer shop has Supplier
+ *   instead of Workshop), header, search, scanning and widget-link handling.
  */
 package com.sc.biap.ui.main
 
@@ -20,15 +21,14 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -36,30 +36,30 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarArrangement
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,15 +79,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import androidx.window.core.layout.WindowSizeClass
 import com.sc.biap.AccessManagement
 import com.sc.biap.AddDesign
 import com.sc.biap.BusinessHub
@@ -101,27 +104,31 @@ import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.SyncStatus
 import com.sc.biap.reminders.WeeklyReminder
 import com.sc.biap.security.AppLock
-import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.titleMediumStrong
-import com.sc.biap.ui.PerformanceProfile
 import com.sc.biap.ui.ProfileAvatar
+import com.sc.biap.ui.buyer.Shelf
+import com.sc.biap.ui.buyer.SupplierTab
+import com.sc.biap.ui.buyer.rememberShelf
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.ErrorState
+import com.sc.biap.ui.components.FabClearance
+import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.orders.OrdersEmptyState
 import com.sc.biap.ui.orders.OrdersList
-import com.sc.biap.ui.rememberPerformanceProfile
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
 import kotlinx.coroutines.launch
 
 /**
- * The bottom navigation bar. Two destinations, filled icon when selected.
+ * The bottom navigation bar, filled icon when selected.
  *
  * Filled-when-selected, outlined otherwise, is Material's own convention for this component
  * and does the work a colour change alone would not: the selection is legible at a glance and
  * without relying on colour, which matters on the AMOLED theme where the indicator has very
  * little background left to contrast against.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     // THE BAR FLOATS OVER THE CATALOGUE RATHER THAN CARVING A STRIP OUT OF IT.
@@ -135,6 +142,10 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     // surface colour as it passes behind: solid where the labels are, nothing at the top
     // edge, so there is no visible line across the screen either.
     val scheme = MaterialTheme.colorScheme
+    val windowSize = currentWindowAdaptiveInfoV2().windowSizeClass
+    // Icon beside label on a medium window. Not above it: there the list sits in a narrow pane.
+    val horizontal = windowSize.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
+        !windowSize.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     Box(
         modifier = Modifier.background(
             Brush.verticalGradient(
@@ -149,51 +160,27 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
             )
         )
     ) {
-        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-            NavigationBarItem(
-                selected = selected == MainTab.INVENTORY,
-                onClick = { onSelect(MainTab.INVENTORY) },
-                icon = {
-                    Icon(
-                        if (selected == MainTab.INVENTORY) {
-                            Icons.Filled.Inventory2
-                        } else {
-                            Icons.Outlined.Inventory2
-                        },
-                        contentDescription = null
-                    )
-                },
-                label = { Text("Inventory") }
-            )
-            NavigationBarItem(
-                selected = selected == MainTab.ORDERS,
-                onClick = { onSelect(MainTab.ORDERS) },
-                icon = {
-                    Icon(
-                        if (selected == MainTab.ORDERS) {
-                            Icons.AutoMirrored.Filled.ReceiptLong
-                        } else {
-                            Icons.AutoMirrored.Outlined.ReceiptLong
-                        },
-                        contentDescription = null
-                    )
-                },
-                label = { Text("Orders") }
-            )
-            // The karigars and the work out with them, a tab rather than a menu item: hidden in
-            // the account menu it went unused (no batch or work item had ever been recorded).
-            // Only for roles that may see karigars.
-            if (com.sc.biap.ui.seesWorkshop()) {
-                NavigationBarItem(
-                    selected = selected == MainTab.WORKSHOP,
-                    onClick = { onSelect(MainTab.WORKSHOP) },
-                    icon = {
-                        Icon(
-                            if (selected == MainTab.WORKSHOP) Icons.Filled.Handyman else Icons.Outlined.Handyman,
-                            contentDescription = null
-                        )
-                    },
-                    label = { Text("Workshop") }
+        // Workshop: the karigars and the work out with them, a tab rather than a menu item:
+        // hidden in the account menu it went unused (no batch or work item had ever been
+        // recorded). Only for roles that may see karigars. A shop has no workshop: its
+        // supplier's catalogue takes that place.
+        val tabs = buildList {
+            add(MainTab.INVENTORY)
+            add(MainTab.ORDERS)
+            if (com.sc.biap.ui.seesWorkshop()) add(MainTab.WORKSHOP)
+            if (com.sc.biap.ui.isShop()) add(MainTab.SUPPLIER)
+        }
+        ShortNavigationBar(
+            containerColor = Color.Transparent,
+            arrangement = if (horizontal) ShortNavigationBarArrangement.Centered else ShortNavigationBarArrangement.EqualWeight
+        ) {
+            tabs.forEach { tab ->
+                ShortNavigationBarItem(
+                    selected = selected == tab,
+                    onClick = { onSelect(tab) },
+                    icon = { Icon(if (selected == tab) tab.selectedIcon else tab.icon, contentDescription = null) },
+                    label = { Text(tab.title, maxLines = 1) },
+                    iconPosition = if (horizontal) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top
                 )
             }
         }
@@ -208,23 +195,20 @@ fun defaultMainScreenViewModel(): MainScreenViewModel {
 
 // Component metrics: intrinsic sizes, deliberately off the AtelierSpacing scale, which
 // governs layout rhythm rather than component size.
-private val SyncSpinnerSmall = 20.dp
-private val SyncSpinnerLarge = 28.dp
-private val SyncSpinnerStroke = 2.dp
+private const val SEARCH_FOCUS_DELAY_MS = 600L
 
 /**
- * The two halves of the same ledger: what came in, and what went out.
+ * The top-level destinations.
  *
- * A navigation bar rather than tabs at the top, per the Material guidance: these are two
- * top-level destinations, not two views of one thing, and the bar keeps both reachable with
- * a thumb on a phone held one-handed. Two destinations is at the low end of the three-to-five
- * the guidance suggests - a third would need to be a real destination rather than one
- * invented to fill the bar.
+ * A navigation bar rather than tabs at the top, per the Material guidance: these are separate
+ * destinations, not views of one thing, and the bar keeps each reachable with a thumb on a
+ * phone held one-handed.
  */
-private enum class MainTab(val title: String) {
-    INVENTORY("Portfolio"),
-    ORDERS("Orders"),
-    WORKSHOP("Workshop")
+private enum class MainTab(val title: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    INVENTORY("Inventory", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
+    ORDERS("Orders", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
+    WORKSHOP("Workshop", Icons.Outlined.Handyman, Icons.Filled.Handyman),
+    SUPPLIER("Supplier", Icons.Outlined.Storefront, Icons.Filled.Storefront)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -276,7 +260,8 @@ fun MainScreen(
                 val result = snackbarHostState.showSnackbar(
                     message = status.message,
                     actionLabel = "Retry",
-                    duration = SnackbarDuration.Long
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     viewModel.syncWithGoogleDrive()
@@ -320,12 +305,12 @@ fun MainScreen(
                 }
                 viewModel.syncWithGoogleDrive()
             } catch (e: GetCredentialCancellationException) {
-                snackbarHostState.showSnackbar("Google Sign-In cancelled")
+                snackbarHostState.showSnackbar("Google sign-in cancelled")
             } catch (e: com.sc.biap.util.NoGoogleAccountException) {
                 snackbarHostState.showSnackbar(e.message.orEmpty())
             } catch (e: Exception) {
                 android.util.Log.w("MainScreen", "Connect Drive failed", e)
-                snackbarHostState.showSnackbar("Google Sign-In failed: ${e.localizedMessage ?: "Unknown error"}")
+                snackbarHostState.showSnackbar("Google sign-in failed. Try again.")
             }
             AppLock.endTrustedFlow()
         }
@@ -334,22 +319,49 @@ fun MainScreen(
     // Scanning is finding by photo now; that screen also reads printed QR labels.
     fun scanLabel() = onItemClick(com.sc.biap.FindByPhoto)
 
-    // The weekly stock reminder is on by default, so ask once for permission to show it.
+    // The weekly stock reminder is on by default, so ask once for permission to show it -
+    // the first time something is actually low, and saying why before Android asks.
     // Asked a single time ever: refusing is an answer, and Settings can switch it back on.
     val askNotifications = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {}
-    LaunchedEffect(Unit) {
-        val prefs = activityContext.getSharedPreferences("biap_reminders", android.content.Context.MODE_PRIVATE)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && WeeklyReminder.isOn(activityContext) &&
-            !prefs.getBoolean("asked_notifications", false)
+    val reminderPrefs = remember {
+        activityContext.getSharedPreferences("biap_reminders", android.content.Context.MODE_PRIVATE)
+    }
+    val somethingLow = (state as? MainScreenUiState.Success)?.summary?.isClear == false
+    var explainReminders by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(somethingLow) {
+        if (somethingLow && android.os.Build.VERSION.SDK_INT >= 33 && WeeklyReminder.isOn(activityContext) &&
+            !reminderPrefs.getBoolean("asked_notifications", false)
         ) {
-            prefs.edit().putBoolean("asked_notifications", true).apply()
-            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            explainReminders = true
         }
     }
+    if (explainReminders) {
+        val answered = {
+            explainReminders = false
+            reminderPrefs.edit().putBoolean("asked_notifications", true).apply()
+        }
+        AlertDialog(
+            onDismissRequest = answered,
+            title = { Text("Get low stock reminders?") },
+            text = { Text("BIAP can tell you on Mondays which designs are running low or out of stock") },
+            confirmButton = {
+                TextButton(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = {
+                        answered()
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                ) { Text("Allow") }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = answered) { Text("Not now") } }
+        )
+    }
 
-    val catalogueListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val catalogueListState = rememberLazyListState()
     val catalogueAtTop by remember {
         derivedStateOf { catalogueListState.firstVisibleItemIndex == 0 }
     }
@@ -423,51 +435,52 @@ fun MainScreen(
     val use24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
 
     /**
-     * "48 DESIGNS · SYNCED AT 7:45 PM".
+     * "48 designs · Synced at 7:45 PM".
      *
      * Three things this deliberately gets right, having got all three wrong first time:
      *
      *  - The count is the WHOLE catalogue, not the filtered view. A number that drops when
      *    you tap a filter is indistinguishable from designs disappearing.
      *  - The time is a real sync completion, not the newest design's edit time. The old
-     *    version read "UPDATED 19:08" off the last edit, so it sat frozen while syncs
+     *    version read "Updated 19:08" off the last edit, so it sat frozen while syncs
      *    succeeded behind it - a header reporting success it never actually observed.
-     *  - NOT SYNCED YET now means never, not "not since this launch". The time is persisted
+     *  - "Not synced yet" now means never, not "not since this launch". The time is persisted
      *    (see DataRepository), so a cold start no longer denies a sync that did happen.
      *
      * [syncStamp] carries the rest: a clock time only while it still identifies a moment on
      * its own, and an age or a date once it does not.
      */
-    val piecesWithKarigars by viewModel.piecesWithKarigars.collectAsStateWithLifecycle()
+    val piecesOut by viewModel.piecesWithKarigars.collectAsStateWithLifecycle()
+    val piecesWithKarigars = if (com.sc.biap.ui.isShop()) 0 else piecesOut
     val photosNotBackedUp by viewModel.photosNotBackedUp.collectAsStateWithLifecycle()
 
     val catalogueStatusLine: (MainScreenUiState, Boolean, Long) -> String = { s, syncing, syncedAt ->
         if (syncing) {
-            "SYNCING…"
+            "Syncing…"
         } else {
             when (s) {
-                MainScreenUiState.Loading -> "LOADING…"
+                MainScreenUiState.Loading -> "Loading…"
 
-                is MainScreenUiState.Error -> "COULD NOT LOAD"
+                is MainScreenUiState.Error -> "Could not load"
 
                 is MainScreenUiState.Success -> {
                     val total = s.totalCount
                     if (total == 0) {
-                        "NO DESIGNS YET"
+                        "No designs yet"
                     } else {
-                        val designs = if (total == 1) "1 DESIGN" else "$total DESIGNS"
-                        // Said as WITH KARIGARS rather than OUT, because the Orders tab one thumb away
-                        // already says OUT and means something else entirely - pieces that left in an
+                        val designs = if (total == 1) "1 design" else "$total designs"
+                        // Said as "with karigars" rather than "out", because the Orders tab one thumb away
+                        // already says "out" and means something else entirely - pieces that left in an
                         // order. Two counts both called "out" on adjacent screens would be worse than
                         // showing neither.
                         val withKarigars =
-                            if (piecesWithKarigars > 0) " · $piecesWithKarigars WITH KARIGARS" else ""
+                            if (piecesWithKarigars > 0) " · $piecesWithKarigars with karigars" else ""
                         // A photo not yet in Drive outranks the sync time: it is the one thing
                         // here that can still be lost.
                         val tail = when (photosNotBackedUp) {
                             0 -> syncStamp(syncedAt, System.currentTimeMillis(), use24Hour)
-                            1 -> "1 PHOTO NOT BACKED UP"
-                            else -> "$photosNotBackedUp PHOTOS NOT BACKED UP"
+                            1 -> "1 photo not backed up"
+                            else -> "$photosNotBackedUp photos not backed up"
                         }
                         "$designs$withKarigars · $tail"
                     }
@@ -475,11 +488,24 @@ fun MainScreen(
             }
         }
     }
-    val orders by viewModel.orders.collectAsStateWithLifecycle()
+    // Followed here rather than in the tab, so switching tabs does not load it again.
+    val shelf = if (com.sc.biap.ui.isShop()) rememberShelf() else null
+    val supplierStatusLine = when (shelf) {
+        is Shelf.Ready -> shelf.supplier.ifBlank { "Your supplier" } +
+            " · ${shelf.designs.size} ${if (shelf.designs.size == 1) "design" else "designs"}"
+
+        Shelf.Loading -> "Loading…"
+
+        is Shelf.Failed -> "Could not load"
+
+        else -> "Nothing shared"
+    }
+    val loadedOrders by viewModel.orders.collectAsStateWithLifecycle()
+    val orders = loadedOrders.orEmpty()
     val designsById by viewModel.designsById.collectAsStateWithLifecycle()
 
     /**
-     * "12 ORDERS · 47 PIECES OUT".
+     * "12 orders · 47 pieces out".
      *
      * Counts pieces rather than rupees, because the question this tab answers is what left
      * the workshop. Money is on each order where it belongs to one order.
@@ -487,14 +513,18 @@ fun MainScreen(
     val ordersStatusLine: (List<com.sc.biap.data.Order>) -> String = { list ->
         val pieces = list.sumOf { it.pieces }
         when {
-            list.isEmpty() -> "NO ORDERS YET"
+            list.isEmpty() -> "No orders yet"
 
-            else -> "${list.size} ${if (list.size == 1) "ORDER" else "ORDERS"} · " +
-                "$pieces ${if (pieces == 1) "PIECE" else "PIECES"} OUT"
+            else -> "${list.size} ${if (list.size == 1) "order" else "orders"} · " +
+                "$pieces ${if (pieces == 1) "piece" else "pieces"} out"
         }
     }
 
     var tab by rememberSaveable { mutableStateOf(MainTab.INVENTORY) }
+    // Keeps each tab's scroll position and open item while another tab is showing.
+    val tabStates = rememberSaveableStateHolder()
+    val ordersListState = rememberLazyListState()
+    val supplierListState = rememberLazyListState()
 
     // A widget, app-icon shortcut or quick action asked for a task. Acted on once the
     // catalogue has loaded and the app is unlocked, so nothing opens behind the fingerprint.
@@ -529,7 +559,7 @@ fun MainScreen(
                     // own coroutine: clearing the link above restarts this effect, which
                     // would cancel a wait made here before it finished.
                     scope.launch {
-                        kotlinx.coroutines.delay(600)
+                        kotlinx.coroutines.delay(SEARCH_FOCUS_DELAY_MS)
                         runCatching { searchFocus.requestFocus() }
                         keyboard?.show()
                     }
@@ -540,7 +570,6 @@ fun MainScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showMergePrompt by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val profile = rememberPerformanceProfile()
 
     // BUG-14: surface Google's interactive re-approval instead of silently retrying forever.
     val pendingAuthIntent by authManager.pendingAuthIntent.collectAsStateWithLifecycle()
@@ -548,9 +577,10 @@ fun MainScreen(
         val intent = pendingAuthIntent
         if (intent != null) {
             val result = snackbarHostState.showSnackbar(
-                message = "Google Drive needs re-approval to back up your data.",
+                message = "Google Drive needs re-approval to back up your data",
                 actionLabel = "Approve",
-                duration = SnackbarDuration.Long
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite
             )
             if (result == SnackbarResult.ActionPerformed) {
                 AppLock.beginTrustedFlow()
@@ -570,92 +600,71 @@ fun MainScreen(
     if (showMergePrompt) {
         AlertDialog(
             onDismissRequest = { showMergePrompt = false },
-            title = {
-                Text(
-                    "Import Offline Designs?",
-                    style = MaterialTheme.typography.titleMediumStrong
-                )
-            },
+            title = { Text("Import offline designs?") },
             text = {
                 Text(
-                    "We found designs created in your offline guest workspace. Would you like to import them into your Google Account portfolio? This makes them available for cloud backup and syncing across other devices.",
-                    style = MaterialTheme.typography.bodyMedium
+                    "These designs were added in the offline guest workspace. Import them into your Google account " +
+                        "so they are backed up and synced to your other devices."
                 )
             },
             confirmButton = {
-                Button(
+                TextButton(
+                    shapes = ButtonDefaults.shapes(),
                     onClick = {
                         showMergePrompt = false
                         scope.launch {
                             val success = viewModel.mergeGuestData()
                             if (success) {
-                                snackbarHostState.showSnackbar("Offline designs successfully imported!")
+                                snackbarHostState.showSnackbar("Offline designs imported")
                                 viewModel.syncWithGoogleDrive()
                             } else {
-                                snackbarHostState.showSnackbar("Failed to import offline designs.")
+                                snackbarHostState.showSnackbar("Could not import the offline designs")
                             }
                         }
-                    },
-                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Import & Sync")
-                }
+                    }
+                ) { Text("Import and sync") }
             },
             dismissButton = {
                 TextButton(
+                    shapes = ButtonDefaults.shapes(),
                     onClick = {
                         showMergePrompt = false
                         showDiscardConfirm = true
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Discard guest data")
-                }
-            },
-            shape = AtelierShapes.CornerLarge,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
+                    }
+                ) { Text("Discard") }
+            }
         )
     }
 
     if (showDiscardConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDiscardConfirm = false },
-            title = { Text("Delete offline designs?", style = MaterialTheme.typography.titleMediumStrong) },
-            text = { Text("This permanently deletes the designs created in the offline guest workspace. This cannot be undone.", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardConfirm = false
-                        scope.launch {
-                            val cleared = viewModel.discardGuestData()
-                            snackbarHostState.showSnackbar(
-                                if (cleared) "Offline guest data deleted." else "Could not delete offline guest data."
-                            )
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Delete")
+        DangerDialog(
+            title = "Delete offline designs?",
+            body = "This deletes the designs added in the offline guest workspace. It cannot be undone.",
+            verb = "Delete",
+            onDismiss = { showDiscardConfirm = false },
+            onConfirm = {
+                showDiscardConfirm = false
+                scope.launch {
+                    val cleared = viewModel.discardGuestData()
+                    snackbarHostState.showSnackbar(
+                        if (cleared) "Offline guest data deleted" else "Could not delete offline guest data"
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDiscardConfirm = false },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Keep")
-                }
-            },
-            shape = AtelierShapes.CornerLarge,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
+            }
+        )
+    }
+
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    if (confirmSignOut) {
+        DangerDialog(
+            title = "Sign out?",
+            body = "You need to sign in again to see your designs on this phone",
+            verb = "Sign out",
+            onDismiss = { confirmSignOut = false },
+            onConfirm = {
+                confirmSignOut = false
+                viewModel.signOut {}
+            }
         )
     }
 
@@ -666,8 +675,16 @@ fun MainScreen(
                 title = tab.title,
                 statusLine = when (tab) {
                     MainTab.INVENTORY -> catalogueStatusLine(state, isSyncing, lastSyncAt)
-                    MainTab.ORDERS -> if (state is MainScreenUiState.Loading) "LOADING…" else ordersStatusLine(orders)
-                    MainTab.WORKSHOP -> if (piecesWithKarigars > 0) "$piecesWithKarigars PIECES WITH KARIGARS" else "NOTHING OUT WITH KARIGARS"
+
+                    MainTab.ORDERS -> if (state is MainScreenUiState.Loading || loadedOrders == null) "Loading…" else ordersStatusLine(orders)
+
+                    MainTab.WORKSHOP -> when (piecesWithKarigars) {
+                        0 -> "Nothing out with karigars"
+                        1 -> "1 piece with karigars"
+                        else -> "$piecesWithKarigars pieces with karigars"
+                    }
+
+                    MainTab.SUPPLIER -> supplierStatusLine
                 },
                 modifier = Modifier.windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -687,36 +704,8 @@ fun MainScreen(
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = "Share catalogue PDF")
                                 }
                             }
-                            // Syncing is a STATE of this button, not a separate spinner that
-                            // replaces it - so the control never disappears out from under a
-                            // finger already reaching for it.
-                            CircleAction(
-                                onClick = { if (!isSyncing) viewModel.syncWithGoogleDrive() },
-                                container = if (isSyncing) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                }
-                            ) {
-                                if (isSyncing) {
-                                    if (profile == PerformanceProfile.LOW_POWER) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(SyncSpinnerSmall),
-                                            strokeWidth = SyncSpinnerStroke,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    } else {
-                                        LoadingIndicator(
-                                            modifier = Modifier.size(SyncSpinnerLarge),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                } else {
-                                    Icon(Icons.Default.Sync, contentDescription = "Sync now")
-                                }
-                            }
                             Box {
-                                // Sized to HeaderActionSize, matching the sync button beside
+                                // Sized to HeaderActionSize, matching the button beside
                                 // it. Not wrapped in an IconButton: that adds its own padding
                                 // and shrinks the avatar back inside the touch target, which
                                 // is what made it look undersized in the first place.
@@ -728,7 +717,7 @@ fun MainScreen(
                                     // rather than a square behind a round avatar.
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .clickable { showMenu = true }
+                                        .clickable(role = Role.Button) { showMenu = true }
                                         .semantics { contentDescription = "Account" }
                                 )
                                 AccountMenu(
@@ -739,7 +728,7 @@ fun MainScreen(
                                         ?: "Signed in",
                                     isSyncing = isSyncing,
                                     canManageAccess = myAccessLevel.canManageAccess,
-                                    canSeeWorkshop = myAccessLevel.canSeeWorkshop,
+                                    canSeeWorkshop = com.sc.biap.ui.seesWorkshop(),
                                     canShare = myAccessLevel.canShare,
                                     onSync = {
                                         showMenu = false
@@ -763,7 +752,7 @@ fun MainScreen(
                                     },
                                     onSignOut = {
                                         showMenu = false
-                                        viewModel.signOut {}
+                                        confirmSignOut = true
                                     },
                                     onCataloguePdf = {
                                         showMenu = false
@@ -777,40 +766,48 @@ fun MainScreen(
             )
         },
         floatingActionButton = {
-            if (tab == MainTab.WORKSHOP) return@Scaffold
+            if (tab == MainTab.WORKSHOP || tab == MainTab.SUPPLIER) return@Scaffold
             // Accountant and Viewer look; only those who change the catalogue add to it.
             if (!myAccessLevel.canEditCatalogue) return@Scaffold
-            // Extended and labelled, in the saturated primary role. A bare "+" is a guess;
-            // each tab has one obvious thing to add and can afford to say which.
+            // Extended and labelled. A bare "+" is a guess; each tab has one obvious thing to
+            // add and can afford to say which.
             // Shrinks to a round "+" once the catalogue is scrolled, so it stops sitting over
             // every row's sizes; back at the top it says what it adds again.
             val label = if (tab == MainTab.INVENTORY) "Add design" else "New order"
-            ExtendedFloatingActionButton(
+            val expanded = tab != MainTab.INVENTORY || catalogueAtTop
+            MediumExtendedFloatingActionButton(
                 onClick = {
                     onItemClick(if (tab == MainTab.INVENTORY) AddDesign else NewOrder())
                 },
-                expanded = tab != MainTab.INVENTORY || catalogueAtTop,
+                expanded = expanded,
                 icon = { Icon(Icons.Default.Add, contentDescription = label) },
-                text = { Text(label, style = MaterialTheme.typography.titleMedium) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(26.dp),
-                modifier = Modifier.height(64.dp)
+                text = { Text(label) }
             )
         },
-        bottomBar = { MainNavigationBar(selected = tab, onSelect = { tab = it }) },
+        bottomBar = {
+            MainNavigationBar(selected = tab, onSelect = { chosen ->
+                if (chosen != tab) {
+                    tab = chosen
+                } else {
+                    // Re-tapping the current tab goes back to the top.
+                    scope.launch {
+                        when (chosen) {
+                            MainTab.INVENTORY -> catalogueListState.animateScrollToItem(0)
+                            MainTab.ORDERS -> ordersListState.animateScrollToItem(0)
+                            MainTab.SUPPLIER -> supplierListState.animateScrollToItem(0)
+                            MainTab.WORKSHOP -> Unit // three rows, nothing to scroll back over
+                        }
+                    }
+                }
+            })
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
         val layoutDirection = LocalLayoutDirection.current
         when (state) {
             MainScreenUiState.Loading -> {
-                Box(
-                    modifier = Modifier.padding(paddingValues).fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingIndicator()
-                }
+                LoadingState(Modifier.padding(paddingValues).fillMaxSize())
             }
 
             is MainScreenUiState.Success -> {
@@ -843,31 +840,92 @@ fun MainScreen(
                         )
                     }
                 ) {
-                    when (tab) {
-                        MainTab.INVENTORY -> Column(modifier = Modifier.fillMaxSize()) {
-                            CatalogueSearchField(
-                                state = viewModel.searchField,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                fieldModifier = Modifier.focusRequester(searchFocus),
-                                onScan = { scanLabel() }
-                            )
+                    tabStates.SaveableStateProvider(tab) {
+                        when (tab) {
+                            MainTab.INVENTORY -> Column(modifier = Modifier.fillMaxSize()) {
+                                CatalogueSearchField(
+                                    state = viewModel.searchField,
+                                    modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro),
+                                    fieldModifier = Modifier.focusRequester(searchFocus),
+                                    onScan = { scanLabel() }
+                                )
 
-                            CatalogueMatchCount(
-                                count = data.designs.size,
-                                totalCount = success.totalCount,
-                                query = searchQuery,
-                                filters = success.filters
-                            )
-
-                            if (data.designs.isEmpty()) {
-                                CatalogueEmptyState(
+                                CatalogueMatchCount(
+                                    count = data.designs.size,
+                                    totalCount = success.totalCount,
                                     query = searchQuery,
-                                    filters = success.filters,
-                                    onAddDesign = { onItemClick(AddDesign) },
-                                    onClearFilters = { viewModel.clearFilters() },
-                                    onClearSearch = { viewModel.updateSearchQuery("") },
+                                    filters = success.filters
+                                )
+
+                                if (data.designs.isEmpty()) {
+                                    CatalogueEmptyState(
+                                        query = searchQuery,
+                                        filters = success.filters,
+                                        onAddDesign = { onItemClick(AddDesign) },
+                                        onClearFilters = { viewModel.clearFilters() },
+                                        onClearSearch = { viewModel.updateSearchQuery("") },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(bottom = paddingValues.calculateBottomPadding())
+                                            .consumeWindowInsets(
+                                                PaddingValues(bottom = paddingValues.calculateBottomPadding())
+                                            )
+                                            .imePadding()
+                                    )
+                                } else {
+                                    CatalogueList(
+                                        listState = catalogueListState,
+                                        bottomClearance =
+                                            paddingValues.calculateBottomPadding() + FabClearance,
+                                        designs = data.designs,
+                                        onOpenDesign = { onItemClick(DesignDetail(it.id)) },
+                                        onOpenSize = { design, size ->
+                                            onItemClick(DesignDetail(design.id, focusSize = size.size))
+                                        },
+                                        onNudgeSize = { design, size -> nudging = design.id to size.size },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
+                                            AttentionBand(
+                                                summary = success.summary,
+                                                isActive = success.filters.attentionOnly,
+                                                onClick = { viewModel.toggleAttentionFilter() }
+                                            )
+                                            CatalogueFilterRow(
+                                                filters = success.filters,
+                                                categories = success.categories,
+                                                archivedCount = success.archivedCount,
+                                                onToggleAttention = { viewModel.toggleAttentionFilter() },
+                                                onToggleArchived = { viewModel.toggleArchivedFilter() },
+                                                onSelectCategory = { viewModel.selectCategory(it) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            MainTab.WORKSHOP -> BusinessHubScreen(
+                                onBack = null,
+                                onKarigarsAndActivities = { onItemClick(KarigarActivities) },
+                                onWorkManagement = { onItemClick(WorkManagement) },
+                                onSettings = { onItemClick(com.sc.biap.HubSettings) },
+                                modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
+                            )
+
+                            MainTab.SUPPLIER -> shelf?.let {
+                                SupplierTab(it, bottomClearance = paddingValues.calculateBottomPadding(), listState = supplierListState)
+                            }
+
+                            MainTab.ORDERS -> if (loadedOrders == null) {
+                                LoadingState(Modifier.fillMaxSize())
+                            } else if (orders.isEmpty()) {
+                                OrdersEmptyState(
+                                    // Reads the whole catalogue, not the filtered view: whether
+                                    // there is anything to order has nothing to do with what the
+                                    // Inventory tab is currently narrowed to.
+                                    hasDesigns = designsById.isNotEmpty(),
+                                    onNewOrder = { onItemClick(NewOrder()) },
                                     modifier = Modifier
-                                        .weight(1f)
                                         .padding(bottom = paddingValues.calculateBottomPadding())
                                         .consumeWindowInsets(
                                             PaddingValues(bottom = paddingValues.calculateBottomPadding())
@@ -875,85 +933,28 @@ fun MainScreen(
                                         .imePadding()
                                 )
                             } else {
-                                CatalogueList(
-                                    listState = catalogueListState,
+                                OrdersList(
+                                    listState = ordersListState,
                                     bottomClearance =
-                                        paddingValues.calculateBottomPadding() + 96.dp,
-                                    designs = data.designs,
-                                    onOpenDesign = { onItemClick(DesignDetail(it.id)) },
-                                    onOpenSize = { design, size ->
-                                        onItemClick(DesignDetail(design.id, focusSize = size.size))
-                                    },
-                                    onNudgeSize = { design, size -> nudging = design.id to size.size },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        AttentionBand(
-                                            summary = success.summary,
-                                            isActive = success.filters.attentionOnly,
-                                            onClick = { viewModel.toggleAttentionFilter() }
-                                        )
-                                        CatalogueFilterRow(
-                                            filters = success.filters,
-                                            categories = success.categories,
-                                            archivedCount = success.archivedCount,
-                                            onToggleAttention = { viewModel.toggleAttentionFilter() },
-                                            onToggleArchived = { viewModel.toggleArchivedFilter() },
-                                            onSelectCategory = { viewModel.selectCategory(it) },
-                                            modifier = Modifier.padding(horizontal = 0.dp)
-                                        )
-                                    }
-                                }
+                                        paddingValues.calculateBottomPadding() + FabClearance,
+                                    orders = orders,
+                                    designs = designsById,
+                                    onEdit = { onItemClick(NewOrder(orderId = it.id)) },
+                                    onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
+                                    onCancel = { viewModel.cancelOrder(it.id) }
+                                )
                             }
-                        }
-
-                        MainTab.WORKSHOP -> BusinessHubScreen(
-                            onBack = null,
-                            onKarigarsAndActivities = { onItemClick(KarigarActivities) },
-                            onWorkManagement = { onItemClick(WorkManagement) },
-                            onSettings = { onItemClick(com.sc.biap.HubSettings) },
-                            modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
-                        )
-
-                        MainTab.ORDERS -> if (orders.isEmpty()) {
-                            OrdersEmptyState(
-                                // Reads the whole catalogue, not the filtered view: whether
-                                // there is anything to order has nothing to do with what the
-                                // Inventory tab is currently narrowed to.
-                                hasDesigns = designsById.isNotEmpty(),
-                                onNewOrder = { onItemClick(NewOrder()) },
-                                modifier = Modifier
-                                    .padding(bottom = paddingValues.calculateBottomPadding())
-                                    .consumeWindowInsets(
-                                        PaddingValues(bottom = paddingValues.calculateBottomPadding())
-                                    )
-                                    .imePadding()
-                            )
-                        } else {
-                            OrdersList(
-                                bottomClearance =
-                                    paddingValues.calculateBottomPadding() + 96.dp,
-                                orders = orders,
-                                designs = designsById,
-                                onEdit = { onItemClick(NewOrder(orderId = it.id)) },
-                                onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
-                                onCancel = { viewModel.cancelOrder(it.id) }
-                            )
                         }
                     }
                 }
             }
 
             is MainScreenUiState.Error -> {
-                Box(
-                    modifier = Modifier.padding(paddingValues).fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Error loading data: ${(state as MainScreenUiState.Error).throwable.message}",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+                ErrorState(
+                    message = "Your designs could not be read from this phone",
+                    onRetry = { viewModel.retryLoad() },
+                    modifier = Modifier.padding(paddingValues).fillMaxSize()
+                )
             }
         }
     }

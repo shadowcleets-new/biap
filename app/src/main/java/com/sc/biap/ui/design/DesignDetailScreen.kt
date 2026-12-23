@@ -13,38 +13,34 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
@@ -52,56 +48,49 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Tab
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
-import com.sc.biap.data.GarmentPiece
 import com.sc.biap.data.GarmentPieces
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.stats
@@ -109,25 +98,25 @@ import com.sc.biap.data.suggestValues
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.bodyMediumStrong
-import com.sc.biap.theme.horizontalFadingEdges
-import com.sc.biap.theme.labelLargeStrong
 import com.sc.biap.theme.success
-import com.sc.biap.theme.titleLargeStrong
-import com.sc.biap.theme.titleMediumStrong
-import com.sc.biap.ui.components.InputFilters
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.auth.AuthPrimaryAction
+import com.sc.biap.ui.components.AtelierSheet
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.ShareOptionsDialog
-import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.components.rememberPhotoCropper
-import com.sc.biap.ui.hub.KarigarIcon
+import com.sc.biap.ui.components.showUndo
 import com.sc.biap.util.DesignShare
 import com.sc.biap.util.FileUtils
 import com.sc.biap.util.QrLabels
 import com.sc.biap.util.SizeUtils
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.sc.biap.util.dateText
+import com.sc.biap.util.dateTimeText
 import java.util.Locale
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
@@ -135,11 +124,6 @@ fun defaultDesignDetailViewModel(designId: String): DesignDetailViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel { DesignDetailViewModel(designId, DefaultDataRepository.getInstance(context)) }
 }
-
-// Stock at or below this count reads as low rather than healthy.
-
-/** The rupee column keeps one edge while typing, so the prices still read down. */
-private val PriceWellWidth = 110.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -245,21 +229,39 @@ fun DesignDetailScreen(
         if (implied.isNotEmpty()) editKarigars = editKarigars + implied
     }
 
-    // Anything the batch or reset paths needed to say. Shown as a dialog rather than a
-    // snackbar because this screen has no scaffold to host one, and every message here is
-    // a refusal the owner has to act on rather than a passing note.
+    // A refused batch, job or reset: a failed save, so it is said in a dialog (the size sheet
+    // would cover a snackbar).
     detailMessage?.let { text ->
         AlertDialog(
             onDismissRequest = { viewModel.clearMessage() },
-            title = { Text("Could not do that") },
+            title = { Text("Not saved") },
             text = { Text(text) },
             confirmButton = {
-                TextButton(onClick = { viewModel.clearMessage() }) { Text("OK") }
+                TextButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.clearMessage() }) { Text("OK") }
             }
         )
     }
 
     val scope = rememberCoroutineScope()
+    val snackbars = remember { SnackbarHostState() }
+
+    // Archive and restore are reversible, so they act at once and offer Undo.
+    fun setArchivedWithUndo(archived: Boolean) {
+        viewModel.setArchived(archived)
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            val result = snackbars.showSnackbar(
+                message = if (archived) "Design archived" else "Design restored",
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite
+            )
+            when (result) {
+                SnackbarResult.ActionPerformed -> viewModel.setArchived(!archived)
+                SnackbarResult.Dismissed -> Unit
+            }
+        }
+    }
 
     // Every new photo goes through crop / rotate before it is kept.
     val cropPhoto = rememberPhotoCropper { cropped ->
@@ -297,7 +299,7 @@ fun DesignDetailScreen(
             inventory = live,
             batches = batchesBySize[live.size].orEmpty(),
             suggestedNumber = suggestedBatchNumber,
-            jobs = jobsBySize[live.size].orEmpty(),
+            jobs = if (com.sc.biap.ui.isShop()) emptyList() else jobsBySize[live.size].orEmpty(),
             karigars = hubKarigars.map { it.name },
             activities = hubActivities,
             onAddBatch = { number, quantity, price, note ->
@@ -326,10 +328,11 @@ fun DesignDetailScreen(
 
     if (confirmingResetAll) {
         val design = (state as? DesignDetailUiState.Success)?.design
+        val kept = if (com.sc.biap.ui.isShop()) "Prices" else "Prices, karigars"
         ResetConfirmation(
             title = "Reset all stock to 0?",
-            body = "Every size of " + (design?.name ?: "this design") + " goes to 0. Prices, " +
-                "karigars, photographs and every other detail stay exactly as they are, and " +
+            body = "Every size of " + (design?.name ?: "this design") + " goes to 0. $kept, " +
+                "photographs and every other detail stay exactly as they are, and " +
                 "the batch history is kept - each batch just shows nothing left.",
             onConfirm = {
                 viewModel.resetWholeDesign()
@@ -394,23 +397,21 @@ fun DesignDetailScreen(
     }
 
     if (askingKeepCopy) {
-        AlertDialog(
-            onDismissRequest = { askingKeepCopy = false },
-            title = { Text("Keep this copy?") },
-            text = { Text("You have not changed the copy yet. Delete it, or keep it to finish later.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    askingKeepCopy = false
-                    viewModel.deleteDesign()
-                    onBack()
-                }) { Text("Delete copy", color = MaterialTheme.colorScheme.error) }
+        DangerDialog(
+            title = "Keep this copy?",
+            body = "You have not changed the copy yet. Delete it, or keep it to finish later",
+            verb = "Delete copy",
+            dismissLabel = "Keep",
+            onDismiss = { askingKeepCopy = false },
+            onDismissButton = {
+                askingKeepCopy = false
+                unsavedCopy = false
+                isEditing = false
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    askingKeepCopy = false
-                    unsavedCopy = false
-                    isEditing = false
-                }) { Text("Keep") }
+            onConfirm = {
+                askingKeepCopy = false
+                viewModel.deleteDesign()
+                onBack()
             }
         )
     }
@@ -431,14 +432,14 @@ fun DesignDetailScreen(
 
     when (val uiState = state) {
         DesignDetailUiState.Loading -> {
-            DetailStatusScaffold(title = "Loading...", onBack = onBack, modifier = modifier) {
-                LoadingIndicator()
+            DetailStatusScaffold(title = "Design", onBack = onBack, modifier = modifier) {
+                LoadingState()
             }
         }
 
         DesignDetailUiState.NotFound -> {
-            DetailStatusScaffold(title = "Not Found", onBack = onBack, modifier = modifier) {
-                Text("Design not found", style = MaterialTheme.typography.titleMedium)
+            DetailStatusScaffold(title = "Not found", onBack = onBack, modifier = modifier) {
+                EmptyState(Icons.Default.Checkroom, "Design not found", "It may have been deleted on another phone")
             }
         }
 
@@ -447,6 +448,7 @@ fun DesignDetailScreen(
 
             // Sync with actual design when edit mode is activated
             LaunchedEffect(isEditing) {
+                if (!isEditing) snackbars.currentSnackbarData?.takeIf { it.visuals.message.endsWith(" removed") }?.dismiss()
                 if (isEditing) {
                     editBaseUpdatedAt = design.updatedAt
                     editName.setTextAndPlaceCursorAtEnd(design.name)
@@ -477,6 +479,7 @@ fun DesignDetailScreen(
                 )
             }
 
+            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
             Scaffold(
                 topBar = {
                     if (isEditing) {
@@ -486,6 +489,7 @@ fun DesignDetailScreen(
                         // with primaryContainer, back becomes discard, and Save is the only
                         // saturated thing on the screen.
                         EditingTopBar(
+                            dirty = hasUnsavedEdits(),
                             canSave = editName.text.isNotBlank(),
                             onDiscard = leaveEditMode,
                             onSave = {
@@ -506,7 +510,6 @@ fun DesignDetailScreen(
                                         ).withPhotos(editPhotos)
                                         viewModel.updateDesign(updated)
                                         unsavedCopy = false
-                                        unsavedCopy = false
                                         isEditing = false
                                     }
                                 }
@@ -514,29 +517,23 @@ fun DesignDetailScreen(
                         )
                     } else {
                         ReadingTopBar(
+                            scrollBehavior = scrollBehavior,
                             canEditDetails = canEditDetails,
                             canEditPrices = com.sc.biap.ui.seesPrices(),
                             archived = design.isArchived,
                             onBack = onBack,
                             onEdit = { isEditing = true },
-                            onArchive = { viewModel.setArchived(true) },
-                            onRestore = { viewModel.setArchived(false) },
+                            onArchive = { setArchivedWithUndo(true) },
+                            onRestore = { setArchivedWithUndo(false) },
                             onDelete = { showDeleteDialog = true },
                             onResetStock = { confirmingResetAll = true },
                             onDuplicate = { viewModel.duplicate()?.let(onOpenDesign) }
                         )
                     }
                 },
-                // The page drops a surface step while editing, so even the background says
-                // which mode you are in.
-                containerColor = if (isEditing) {
-                    MaterialTheme.colorScheme.surfaceContainerLowest
-                } else if (design.isArchived) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                modifier = modifier
+                snackbarHost = { SnackbarHost(snackbars) },
+                contentWindowInsets = WindowInsets.safeDrawing,
+                modifier = if (isEditing) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
             ) { paddingValues ->
                 Column(
                     modifier = Modifier
@@ -544,7 +541,7 @@ fun DesignDetailScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(AtelierSpacing.Base),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
                 ) {
                     DesignImageCard(
                         design = design,
@@ -554,8 +551,14 @@ fun DesignDetailScreen(
                         onPageChange = { photoPage = it },
                         onPickImage = { showSourceSelector = true },
                         onRemovePhoto = { index ->
+                            val removed = editPhotos[index]
                             editPhotos = editPhotos.filterIndexed { i, _ -> i != index }
-                            photoPage = photoPage.coerceAtMost(maxOf(0, editPhotos.size - 2))
+                            photoPage = photoPage.coerceAtMost(maxOf(0, editPhotos.size - 1))
+                            scope.launch {
+                                snackbars.showUndo("Photo removed") {
+                                    editPhotos = editPhotos.toMutableList().apply { add(index.coerceAtMost(size), removed) }
+                                }
+                            }
                         }
                     )
 
@@ -624,11 +627,12 @@ fun DesignDetailScreen(
                         // The WHOLE matrix, every size, always. This screen used to show one
                         // size at a time behind chips, which made it thinner than the
                         // catalogue row it was opened from.
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                             SectionHeading(if (com.sc.biap.ui.seesPrices()) "Inventory & pricing" else "Inventory")
                             MatrixHeader(design)
                             SizeMatrix(
                                 design = design,
+                                focusSize = focusSize,
                                 // Tapping a size opens its batch history, where adding a
                                 // batch and resetting that size both live. Editing is one
                                 // button inside the sheet, so the tap gained a destination
@@ -652,41 +656,34 @@ fun DesignDetailScreen(
                         // Karigars are not this role's to see.
                     } else if (isEditing && canEditDetails) {
                         AssignedKarigarsCard(
-                            design = design,
-                            hubKarigars = hubKarigars,
-                            isEditing = true,
                             editKarigars = editKarigars,
+                            hubKarigars = hubKarigars,
                             onManageKarigars = { showEditKarigarsDialog = true }
                         )
                     } else if (design.karigars.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 SectionHeading("Karigars", modifier = Modifier.weight(1f))
                                 if (!design.isArchived) {
-                                    Text(
-                                        "Edit",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clickable { isEditing = true }
-                                    )
+                                    TextButton(shapes = ButtonDefaults.shapes(), onClick = { isEditing = true }) {
+                                        Text("Edit")
+                                    }
                                 }
                             }
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
                             ) {
-                                design.karigars.forEach { name ->
-                                    KarigarChip(name = name, editing = false, onRemove = {})
-                                }
+                                design.karigars.forEach { name -> KarigarChip(name) }
                             }
                         }
                     }
 
                     if (showEditKarigarsDialog) {
-                        KarigarEditorDialog(
+                        KarigarPickerSheet(
                             design = design,
                             isEditing = isEditing,
                             editKarigars = editKarigars,
@@ -699,21 +696,37 @@ fun DesignDetailScreen(
                     }
 
                     if (isEditing && canEditDetails) {
-                        SpecificationsCard(
-                            design = design,
-                            isEditing = true,
-                            editCustomFields = editCustomFields,
-                            suggestionsFor = { field, typed ->
-                                suggestValues(vocabulary, field, typed)
-                            },
-                            onEditCustomFieldsChange = { editCustomFields = it }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                            SectionHeading("Attributes")
+                            AttributesAndCustomFieldsCard(
+                                customFields = editCustomFields,
+                                globalCustomFields = emptySet(),
+                                suggestionsFor = { field, typed -> suggestValues(vocabulary, field, typed) },
+                                onValueChange = { key, value -> editCustomFields = editCustomFields + (key to value) },
+                                onRemoveField = { key ->
+                                    val value = editCustomFields[key].orEmpty()
+                                    val at = editCustomFields.keys.indexOf(key)
+                                    editCustomFields = editCustomFields - key
+                                    scope.launch {
+                                        snackbars.showUndo("Field removed") { editCustomFields = editCustomFields.withFieldAt(key, value, at) }
+                                    }
+                                },
+                                onAddField = { key, _ ->
+                                    if (key !in editCustomFields) editCustomFields = editCustomFields + (key to "")
+                                },
+                                onTogglePiece = { piece, on ->
+                                    editCustomFields = GarmentPieces.toggle(editCustomFields, piece, on)
+                                },
+                                offerEveryDesign = false,
+                                container = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        }
                     } else {
                         val groups = remember(design.customFields) {
                             groupAttributes(design.customFields)
                         }
                         if (groups.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                                 SectionHeading("Attributes")
                                 groups.forEach { (title, rows) ->
                                     AttributeGroup(title = title, rows = rows, editing = false)
@@ -731,9 +744,9 @@ fun DesignDetailScreen(
                     }
 
                     if (showSourceSelector) {
-                        ImageSourceSelectorDialog(
+                        PhotoSourceSheet(
                             onDismiss = { showSourceSelector = false },
-                            onChooseGallery = {
+                            onPickFromGallery = {
                                 showSourceSelector = false
                                 AppLock.beginTrustedFlow()
                                 imagePickerLauncher.launch(
@@ -765,287 +778,6 @@ fun DesignDetailScreen(
 // #region Extracted dialogs
 
 /**
- * Asks whether to pick an existing photo or take a new one.
- *
- * Each action is passed as a whole lambda rather than being reconstructed here, so the
- * caller keeps ownership of the exact statement order - dismissing before launching is
- * load-bearing, and splitting it into "dismiss, then act" would change behaviour.
- */
-@Composable
-private fun ImageSourceSelectorDialog(
-    onDismiss: () -> Unit,
-    onChooseGallery: () -> Unit,
-    onTakePhoto: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Select image source", style = MaterialTheme.typography.titleLargeStrong) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
-                Button(
-                    onClick = onChooseGallery,
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
-                ) {
-                    Text("Choose from Gallery")
-                }
-
-                Button(
-                    onClick = onTakePhoto,
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
-                ) {
-                    Text("Take Photo with Camera")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
-// #endregion
-
-/**
- * Three-piece attributes and custom fields, in both read and edit modes.
- *
- * Owns its own tab selection and new-field inputs; only the field map crosses the
- * boundary, hoisted so the parent still drives the save.
- */
-@Composable
-private fun SpecificationsCard(
-    design: Design,
-    isEditing: Boolean,
-    editCustomFields: Map<String, String>,
-    /** What this field already holds elsewhere in the catalogue, to pick instead of retype. */
-    suggestionsFor: (field: String, typed: String) -> List<String> = { _, _ -> emptyList() },
-    onEditCustomFieldsChange: (Map<String, String>) -> Unit
-) {
-    // Specifications Card
-    val specsToUse = if (isEditing) editCustomFields else design.customFields
-
-    if (specsToUse.isNotEmpty() || isEditing) {
-        Card(
-            shape = AtelierShapes.CornerLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AtelierSpacing.Base),
-                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
-            ) {
-                Text("Specifications", style = MaterialTheme.typography.titleMediumStrong)
-
-                if (isEditing) {
-                    GarmentPiecesRow(
-                        fields = editCustomFields,
-                        onToggle = { piece, on ->
-                            onEditCustomFieldsChange(GarmentPieces.toggle(editCustomFields, piece, on))
-                        }
-                    )
-                }
-
-                // null is "General". Tabs exist only for the pieces this design has.
-                val scopes = GarmentPiece.entries.filter { it in GarmentPieces.present(specsToUse) } + null
-                val specTabs = scopes.map { it?.tabLabel ?: "General" }
-                var chosenScope by remember { mutableStateOf<GarmentPiece?>(GarmentPiece.TOP) }
-                val scope = chosenScope.takeIf { it in scopes } ?: scopes.first()
-                val selectedSpecTab = scopes.indexOf(scope)
-
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedSpecTab,
-                    edgePadding = AtelierSpacing.None,
-                    indicator = {},
-                    divider = {}
-                ) {
-                    specTabs.forEachIndexed { index, title ->
-                        val isSelected = selectedSpecTab == index
-                        Tab(
-                            selected = isSelected,
-                            onClick = { chosenScope = scopes[index] },
-                            text = {
-                                Text(
-                                    text = title,
-                                    maxLines = 1,
-                                    style = if (isSelected) MaterialTheme.typography.labelLargeStrong else MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            modifier = Modifier
-                                .padding(horizontal = AtelierSpacing.Micro, vertical = 6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                                )
-                        )
-                    }
-                }
-
-                val prefix = scope?.prefix.orEmpty()
-                val filteredSpecs = specsToUse.filter { (key, _) ->
-                    if (scope != null) key.startsWith(prefix) else GarmentPieces.isGeneral(key)
-                }
-
-                if (filteredSpecs.isEmpty()) {
-                    Text(
-                        "No specifications under this category.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = AtelierSpacing.Cozy)
-                    )
-                } else {
-                    filteredSpecs.forEach { (key, value) ->
-                        val cleanLabel = key.removePrefix(prefix)
-                        if (isEditing) {
-                            var fieldFocused by remember(key) { mutableStateOf(false) }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = AtelierSpacing.Micro),
-                                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-                            ) {
-                                OutlinedTextField(
-                                    value = value,
-                                    onValueChange = { newValue ->
-                                        if (newValue.length <= 200) {
-                                            val updated = editCustomFields.toMutableMap()
-                                            updated[key] = newValue
-                                            onEditCustomFieldsChange(updated)
-                                        }
-                                    },
-                                    label = { Text(cleanLabel) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .onFocusChanged { fieldFocused = it.isFocused },
-                                    shape = AtelierShapes.CornerMedium
-                                )
-                                val defaultFields = setOf(
-                                    "Top - Fabric", "Top - Work", "Top - Color",
-                                    "Bottom - Fabric", "Bottom - Work", "Bottom - Color",
-                                    "Dupatta - Fabric", "Dupatta - Work", "Dupatta - Color"
-                                )
-                                if (!defaultFields.contains(key)) {
-                                    IconButton(
-                                        onClick = {
-                                            val updated = editCustomFields.toMutableMap()
-                                            updated.remove(key)
-                                            onEditCustomFieldsChange(updated)
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Remove")
-                                    }
-                                }
-                            }
-                            val picks = if (fieldFocused) suggestionsFor(key, value) else emptyList()
-                            if (picks.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(bottom = AtelierSpacing.Compact),
-                                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
-                                ) {
-                                    picks.forEach { pick ->
-                                        SuggestionChip(
-                                            onClick = {
-                                                val updated = editCustomFields.toMutableMap()
-                                                updated[key] = pick
-                                                onEditCustomFieldsChange(updated)
-                                            },
-                                            label = { Text(pick) }
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = AtelierSpacing.Micro),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = cleanLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = value.ifBlank { "Not Specified" },
-                                    style = MaterialTheme.typography.bodyMediumStrong
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (isEditing) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = AtelierSpacing.Compact))
-
-                    var newKey by remember { mutableStateOf("") }
-                    var selectedScopeIndex by remember { mutableStateOf(0) }
-                    val scopes = listOf("Top", "Bottom", "Dupatta", "General")
-
-                    Text("Add a custom field", style = MaterialTheme.typography.bodyMediumStrong)
-
-                    OutlinedTextField(
-                        value = newKey,
-                        onValueChange = { if (it.length <= 50) newKey = it },
-                        label = { Text("Field Name (e.g. Sleeve Style, Lining)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = AtelierShapes.CornerMedium
-                    )
-
-                    Text("Add it to", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-                    ) {
-                        scopes.forEachIndexed { idx, scopeName ->
-                            FilterChip(
-                                selected = selectedScopeIndex == idx,
-                                onClick = { selectedScopeIndex = idx },
-                                label = { Text(scopeName) }
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            if (newKey.isNotBlank()) {
-                                val scopedKey = when (selectedScopeIndex) {
-                                    0 -> "Top - ${newKey.trim()}"
-                                    1 -> "Bottom - ${newKey.trim()}"
-                                    2 -> "Dupatta - ${newKey.trim()}"
-                                    else -> newKey.trim()
-                                }
-                                if (!editCustomFields.containsKey(scopedKey)) {
-                                    val updated = editCustomFields.toMutableMap()
-                                    updated[scopedKey] = ""
-                                    onEditCustomFieldsChange(updated)
-                                }
-                                newKey = ""
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.End),
-                        shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add")
-                        Spacer(Modifier.width(AtelierSpacing.Micro))
-                        Text("Add field")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Edit mode for sizes, stock and per-size price.
  *
  * Self-contained: the size catalogue, the custom-size dialog, the pending removal and the
@@ -1062,7 +794,6 @@ private fun SizeStockPriceEditorCard(
             SectionHeading(if (com.sc.biap.ui.seesPrices()) "Sizes, stock & prices" else "Sizes & stock")
 
             var showCustomSizeDialog by remember { mutableStateOf(false) }
-            var newSizeInput by remember { mutableStateOf("") }
             var sizeToRemove by remember { mutableStateOf<String?>(null) }
             val availableSizes = remember { mutableStateListOf(*com.sc.biap.data.HouseSizes.sizes.toTypedArray()) }
             val sizeCache = remember { mutableMapOf<String, SizeInventory>() }
@@ -1082,168 +813,46 @@ private fun SizeStockPriceEditorCard(
                 }
             }
 
-            val editSizesScrollState = rememberScrollState()
+            fun remove(size: String) {
+                editSizes.find { it.size == size }?.let { sizeCache[size] = it }
+                onEditSizesChange(editSizes.filterNot { it.size == size })
+            }
             // Adding or removing sizes is a catalogue change, not the Accountant's.
             if (com.sc.biap.ui.editsCatalogue()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalFadingEdges(editSizesScrollState)
-                        .horizontalScroll(editSizesScrollState),
-                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    availableSizes.forEach { size ->
-                        val isEnabled = editSizes.any { it.size == size }
-                        TonalPill(
-                            text = SizeUtils.label(size),
-                            selected = isEnabled,
-                            onClick = {
-                                if (isEnabled) {
-                                    val inventory = editSizes.find { it.size == size }
-                                    if (inventory != null) {
-                                        sizeCache[size] = inventory
-                                    }
-                                    if (inventory != null && (inventory.stock > 0 || inventory.price > 0L)) {
-                                        sizeToRemove = size
-                                    } else {
-                                        val updated = editSizes.toMutableList()
-                                        updated.removeAll { it.size == size }
-                                        onEditSizesChange(updated)
-                                    }
-                                } else {
-                                    val cached = sizeCache[size]
-                                    val updated = editSizes.toMutableList()
-                                    updated.add(cached ?: SizeInventory(size, 0, 0L))
-                                    onEditSizesChange(updated)
-                                }
-                            },
-                            leading = if (isEnabled) {
-                                {
-                                    Icon(
-                                        Icons.Default.Done,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            }
-                        )
-                    }
-                    TonalPill(
-                        text = "Custom",
-                        selected = false,
-                        onClick = { showCustomSizeDialog = true },
-                        leading = {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                SizeScaleChipRow(
+                    availableSizes = availableSizes,
+                    sizes = editSizes,
+                    onToggleSize = { size, enable ->
+                        val inventory = editSizes.find { it.size == size }
+                        if (enable) {
+                            onEditSizesChange(editSizes + (sizeCache[size] ?: SizeInventory(size, 0, 0L)))
+                        } else if (inventory != null && (inventory.stock > 0 || inventory.price > 0L)) {
+                            sizeToRemove = size
+                        } else {
+                            remove(size)
                         }
-                    )
-                }
+                    },
+                    onAddCustom = { showCustomSizeDialog = true }
+                )
             }
 
             if (editSizes.isEmpty()) {
                 Text(
-                    "Select sizes above to configure stock and pricing.",
+                    if (com.sc.biap.ui.seesPrices()) "Turn on a size above to add its stock and price" else "Turn on a size above to add its stock",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = AtelierSpacing.Cozy)
                 )
             } else {
-                editSizes.sortedBy { SizeUtils.getSizeSortWeight(it.size) }.forEach { inv ->
-                    // One field per size, kept across edits so typing never resets the cursor.
-                    val stockField = remember(inv.size) { TextFieldState(inv.stock.toString()) }
-                    val priceField = remember(inv.size) { TextFieldState(priceFieldText(inv.price)) }
-                    // What this row last wrote. An incoming value equal to it is our own edit
-                    // coming back a frame late, and must not overwrite newer typing.
-                    val pushed = remember(inv.size) { longArrayOf(inv.stock.toLong(), inv.price) }
-                    val sizesNow by rememberUpdatedState(editSizes)
-                    val onSizesNow by rememberUpdatedState(onEditSizesChange)
-                    fun pushEdit(change: (SizeInventory) -> SizeInventory) {
-                        val updated = sizesNow.toMutableList()
-                        val idx = updated.indexOfFirst { it.size == inv.size }
-                        if (idx >= 0) {
-                            updated[idx] = change(updated[idx])
-                            onSizesNow(updated)
-                        }
-                    }
-
-                    // Outside changes (a reset, a batch) flow into the fields.
-                    LaunchedEffect(inv.stock) {
-                        if (inv.stock.toLong() != pushed[0] &&
-                            (stockField.text.toString().toIntOrNull() ?: 0) != inv.stock
-                        ) {
-                            stockField.setTextAndPlaceCursorAtEnd(inv.stock.toString())
-                        }
-                    }
-                    LaunchedEffect(inv.price) {
-                        if (inv.price != pushed[1] &&
-                            FileUtils.parsePriceToCents(priceField.text.toString()) != inv.price
-                        ) {
-                            priceField.setTextAndPlaceCursorAtEnd(priceFieldText(inv.price))
-                        }
-                    }
-                    // Typing flows out to the sizes being edited.
-                    LaunchedEffect(stockField) {
-                        snapshotFlow { stockField.text.toString() }.drop(1).collect { text ->
-                            val stock = text.toIntOrNull() ?: 0
-                            pushed[0] = stock.toLong()
-                            pushEdit { it.copy(stock = stock) }
-                        }
-                    }
-                    LaunchedEffect(priceField) {
-                        snapshotFlow { priceField.text.toString() }.drop(1).collect { text ->
-                            val cents = FileUtils.parsePriceToCents(text)
-                            pushed[1] = cents
-                            pushEdit { it.copy(price = cents) }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = AtelierSpacing.Micro),
-                        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-                    ) {
-                        // The size keeps the catalogue's own cell, coded exactly as it is
-                        // everywhere else. Editing the numbers must not change what the size
-                        // looks like, or the shape stops being a reliable signal.
-                        DetailSizeCell(inv)
-
-                        if (!com.sc.biap.ui.editsCatalogue()) {
-                            Text(
-                                "${inv.stock} in stock",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            WellTextField(
-                                label = "Stock",
-                                state = stockField,
-                                placeholder = "0",
-                                inputTransformation = filterInput { InputFilters.digitsUpTo(it, 6) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        if (com.sc.biap.ui.seesPrices()) {
-                            WellTextField(
-                                label = "Price",
-                                state = priceField,
-                                // Never "0". An unpriced size is a size nobody has decided on,
-                                // and a zero in the field would read as a decision.
-                                placeholder = "Set",
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                // Fixed rather than weighted, so the rupee column stays put while
-                                // the stock beside it grows a digit.
-                                modifier = Modifier.width(PriceWellWidth),
-                                inputTransformation = filterInput(InputFilters::price)
+                Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+                    editSizes.sortedBy { SizeUtils.getSizeSortWeight(it.size) }.forEach { inv ->
+                        key(inv.size) {
+                            SizeStockPriceRow(
+                                inventory = inv,
+                                canEditStock = com.sc.biap.ui.editsCatalogue(),
+                                onEdit = { change ->
+                                    onEditSizesChange(editSizes.map { if (it.size == inv.size) change(it) else it })
+                                }
                             )
                         }
                     }
@@ -1251,101 +860,29 @@ private fun SizeStockPriceEditorCard(
             }
 
             if (showCustomSizeDialog) {
-                val normInput = newSizeInput.trim().uppercase()
-                val sizeExists = remember(newSizeInput, availableSizes) {
-                    normInput.isNotEmpty() && availableSizes.contains(normInput)
-                }
-                AlertDialog(
-                    onDismissRequest = { showCustomSizeDialog = false },
-                    title = { Text("Add custom size", style = MaterialTheme.typography.titleLargeStrong) },
-                    text = {
-                        OutlinedTextField(
-                            value = newSizeInput,
-                            onValueChange = { if (it.length <= 10) newSizeInput = it },
-                            label = { Text("Size Label (e.g. 3XL)") },
-                            singleLine = true,
-                            shape = AtelierShapes.CornerMedium,
-                            isError = sizeExists,
-                            supportingText = if (sizeExists) {
-                                { Text("This size is already configured!", color = MaterialTheme.colorScheme.error) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            shapes = ButtonDefaults.shapes(),
-                            onClick = {
-                                if (newSizeInput.isNotBlank() && !sizeExists) {
-                                    val norm = SizeUtils.stored(newSizeInput)
-                                    if (!availableSizes.contains(norm)) {
-                                        availableSizes.add(norm)
-                                        val sorted = SizeUtils.sortSizes(availableSizes.toList())
-                                        availableSizes.clear()
-                                        availableSizes.addAll(sorted)
-                                    }
-                                    val updated = editSizes.toMutableList()
-                                    if (!updated.any { it.size == norm }) {
-                                        updated.add(SizeInventory(norm, 0, 0L))
-                                        onEditSizesChange(updated)
-                                    }
-                                    newSizeInput = ""
-                                    showCustomSizeDialog = false
-                                }
-                            },
-                            enabled = newSizeInput.isNotBlank() && !sizeExists,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Text("Add")
+                CustomSizeDialog(
+                    availableSizes = availableSizes,
+                    onAdd = { size ->
+                        if (size !in availableSizes) {
+                            val sorted = SizeUtils.sortSizes(availableSizes + size)
+                            availableSizes.clear()
+                            availableSizes.addAll(sorted)
                         }
+                        if (editSizes.none { it.size == size }) onEditSizesChange(editSizes + SizeInventory(size, 0, 0L))
+                        showCustomSizeDialog = false
                     },
-                    dismissButton = {
-                        TextButton(
-                            shapes = ButtonDefaults.shapes(),
-                            onClick = { showCustomSizeDialog = false },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Text("Cancel")
-                        }
-                    }
+                    onDismiss = { showCustomSizeDialog = false }
                 )
             }
 
-            if (sizeToRemove != null) {
-                AlertDialog(
-                    onDismissRequest = { sizeToRemove = null },
-                    title = { Text("Remove Size $sizeToRemove?") },
-                    text = { Text("This will clear the price and stock values configured for this size. Are you sure you want to remove it?") },
-                    confirmButton = {
-                        TextButton(
-                            shapes = ButtonDefaults.shapes(),
-                            onClick = {
-                                val inventory = editSizes.find { it.size == sizeToRemove }
-                                if (inventory != null) {
-                                    sizeCache[sizeToRemove!!] = inventory
-                                }
-                                val updated = editSizes.toMutableList()
-                                updated.removeAll { it.size == sizeToRemove }
-                                onEditSizesChange(updated)
-                                sizeToRemove = null
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Text("Remove")
-                        }
+            sizeToRemove?.let { size ->
+                RemoveSizeDialog(
+                    size = size,
+                    onConfirm = {
+                        remove(size)
+                        sizeToRemove = null
                     },
-                    dismissButton = {
-                        TextButton(
-                            shapes = ButtonDefaults.shapes(),
-                            onClick = { sizeToRemove = null },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Text("Cancel")
-                        }
-                    }
+                    onDismiss = { sizeToRemove = null }
                 )
             }
         }
@@ -1353,37 +890,20 @@ private fun SizeStockPriceEditorCard(
 }
 
 /**
- * Read-only inventory and pricing, with the size selector.
+ * Pick this design's karigars from the Workshop list.
  *
- * Reads nothing but the design. The selected-size index is local and keyed on design.id
- * rather than the design object, so a background sync refresh does not reset the choice.
- */
-
-/**
- * Add and remove karigars for this design.
- *
- * Its working copy and the new-name input are local; only the confirmed list crosses
- * back out, so the parent still owns what gets saved.
- */
-
-/**
- * Pick this design's karigars from the Business Hub list.
- *
- * WHY THIS IS A PICKER AND NOT A TEXT FIELD ANY MORE:
+ * WHY THIS IS A PICKER AND NOT A TEXT FIELD:
  *   Typed names cannot be matched across designs. "Deen Mohd." on one and "Deen Mohd" on
  *   another are two people to the app and one to the workshop, which is exactly what breaks
- *   assigning work by activity. The Hub is the master list, so the ordinary path is tapping
- *   a name that already exists.
- *
- *   Adding someone new is still here, because the alternative is being unable to record a
- *   karigar until you have visited another screen. A name added here joins the Hub, so the
- *   two lists never diverge.
+ *   assigning work by activity. Workshop holds the master list, so the ordinary path is tapping
+ *   a name that already exists. A name added here joins it, so the two lists never diverge.
  *
  * The design keeps NAMES rather than ids, deliberately: a design is a historical record and
- * should still read correctly if somebody is later removed from the Hub.
+ * should still read correctly if somebody is later removed from Workshop.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun KarigarEditorDialog(
+private fun KarigarPickerSheet(
     design: Design,
     isEditing: Boolean,
     editKarigars: List<String>,
@@ -1395,233 +915,132 @@ private fun KarigarEditorDialog(
 ) {
     val karigarsListToUse = if (isEditing) editKarigars else design.karigars
     var tempKarigars by remember(karigarsListToUse) { mutableStateOf(karigarsListToUse) }
-    var newKarigarInput by remember { mutableStateOf("") }
+    val newName = rememberTextFieldState()
     val scheme = MaterialTheme.colorScheme
 
-    fun toggle(name: String) {
-        tempKarigars = if (tempKarigars.any { it.equals(name, ignoreCase = true) }) {
-            tempKarigars.filterNot { it.equals(name, ignoreCase = true) }
-        } else {
-            tempKarigars + name
+    fun isOn(name: String) = tempKarigars.any { it.equals(name, ignoreCase = true) }
+
+    val addNew = {
+        val trimmed = newName.text.toString().trim()
+        if (trimmed.isNotBlank() && !isOn(trimmed)) {
+            tempKarigars = tempKarigars + trimmed
+            // Joins the Workshop list too, so the master list stays master.
+            onAddToHub(trimmed)
+            newName.clearText()
         }
     }
+    // Anyone on this design who is no longer in Workshop - removed since, or typed in before
+    // that list existed - stays in the rows so they can still be taken off.
+    val offList = tempKarigars.filterNot { name -> hubKarigars.any { it.name.equals(name, ignoreCase = true) } }
+    val rows = hubKarigars.map { it.name to false } + offList.map { it to true }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Assign karigars", style = MaterialTheme.typography.titleLargeStrong) },
-        text = {
-            val addNew = {
-                val trimmed = newKarigarInput.trim()
-                if (trimmed.isNotBlank() &&
-                    tempKarigars.none { it.equals(trimmed, ignoreCase = true) }
-                ) {
-                    tempKarigars = tempKarigars + trimmed
-                    // Joins the Hub too, so the master list stays master.
-                    onAddToHub(trimmed)
-                    newKarigarInput = ""
+    val changed = tempKarigars != karigarsListToUse || newName.text.isNotBlank()
+    AtelierSheet(onDismiss, scrollable = false, dirty = changed) {
+        Text(
+            "Assign karigars",
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            if (hubKarigars.isEmpty()) "No karigars in Workshop yet. Add someone below" else "Tap a name to put them on this design",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant
+        )
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            itemsIndexed(rows) { index, (name, notListed) ->
+                SegmentedListItem(
+                    checked = isOn(name),
+                    onCheckedChange = { on ->
+                        tempKarigars = if (on) {
+                            tempKarigars + name
+                        } else {
+                            tempKarigars.filterNot { it.equals(name, ignoreCase = true) }
+                        }
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(index, rows.size),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = scheme.surfaceContainerHighest,
+                        selectedContainerColor = scheme.secondaryContainer
+                    ),
+                    trailingContent = { Checkbox(checked = isOn(name), onCheckedChange = null) },
+                    supportingContent = if (notListed) {
+                        { Text("Not in Workshop") }
+                    } else {
+                        null
+                    }
+                ) { Text(name, style = MaterialTheme.typography.titleMediumEmphasized) }
+            }
+        }
+        AuthField(
+            state = newName,
+            label = "Add someone new",
+            modifier = Modifier.fillMaxWidth().padding(top = AtelierSpacing.Base),
+            inputTransformation = InputTransformation.maxLengthReject(50),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            onKeyboardAction = { addNew() },
+            container = scheme.surfaceContainerHighest,
+            trailingIcon = {
+                IconButton(onClick = addNew) {
+                    Icon(Icons.Default.Add, contentDescription = "Add karigar")
                 }
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                if (hubKarigars.isEmpty()) {
-                    Text(
-                        "Nobody on the Hub list yet. Add someone below, or open Business Hub " +
-                            "from the account menu.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                } else {
-                    Text(
-                        "Tap a name to put them on this design.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        hubKarigars.forEach { karigar ->
-                            val on = tempKarigars.any { it.equals(karigar.name, ignoreCase = true) }
-                            FilterChip(
-                                selected = on,
-                                onClick = { toggle(karigar.name) },
-                                label = { Text(karigar.name) },
-                                leadingIcon = if (on) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                } else {
-                                    null
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Anyone on this design who is no longer on the Hub - removed since, or
-                // typed in before the Hub existed. Shown so they can still be taken off,
-                // rather than being stuck on the design with no control for them.
-                val offHub = tempKarigars.filterNot { name ->
-                    hubKarigars.any { it.name.equals(name, ignoreCase = true) }
-                }
-                if (offHub.isNotEmpty()) {
-                    Text(
-                        "Not on the Hub list",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-                    ) {
-                        offHub.forEach { name ->
-                            FilterChip(
-                                selected = true,
-                                onClick = { toggle(name) },
-                                label = { Text(name) }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = newKarigarInput,
-                    onValueChange = { if (it.length <= 50) newKarigarInput = it },
-                    label = { Text("Add someone new") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { addNew() }),
-                    shape = AtelierShapes.CornerMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        IconButton(onClick = addNew) {
-                            Icon(Icons.Default.Add, contentDescription = "Add karigar")
-                        }
-                    }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
+        )
+        AuthPrimaryAction(
+            label = "Done",
+            loadingLabel = "Done",
+            isLoading = false,
+            enabled = true,
+            onClick = {
                 if (isEditing) {
                     onEditKarigarsChange(tempKarigars)
                 } else {
                     viewModel.updateKarigars(tempKarigars)
                 }
                 onDismiss()
-            }) { Text("Done") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            }
+        )
+    }
 }
 
 /**
- * Shows the karigars assigned to this design, with an edit affordance.
+ * Shows the karigars assigned to this design while editing, with the way to change them.
  */
 @Composable
 private fun AssignedKarigarsCard(
-    design: Design,
-    isEditing: Boolean,
     editKarigars: List<String>,
     hubKarigars: List<com.sc.biap.data.Karigar>,
     onManageKarigars: () -> Unit
 ) {
-// Assigned Karigars Card
-    Card(
-        shape = AtelierShapes.CornerLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AtelierSpacing.Base),
-            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Assigned karigars", style = MaterialTheme.typography.titleMediumStrong)
-                IconButton(onClick = onManageKarigars) {
-                    Icon(
-                        Icons.Default.Edit,
-                        contentDescription = "Edit Karigars",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            val karigarsListToUse = if (isEditing) editKarigars else design.karigars
-
-            if (karigarsListToUse.isEmpty()) {
-                Text(
-                    "No Karigars assigned to this design.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            SectionHeading("Karigars", modifier = Modifier.weight(1f))
+            IconButton(onClick = onManageKarigars) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "Edit karigars",
+                    tint = MaterialTheme.colorScheme.primary
                 )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = AtelierSpacing.Micro),
-                    horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    karigarsListToUse.forEach { karigar ->
-                        // On the Hub or not. After the one-time linking pass every name should
-                        // be, but somebody removed from the Hub later still shows on the designs
-                        // they actually worked on - and that wants saying rather than hiding.
-                        val onHub = hubKarigars.any {
-                            it.name.equals(karigar, ignoreCase = true)
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    if (onHub) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    }
-                                )
-                                .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
-                        ) {
-                            KarigarIcon(
-                                modifier = Modifier.size(17.dp),
-                                tint = if (onHub) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                karigar,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (onHub) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                            if (!onHub) {
-                                Spacer(Modifier.width(6.dp))
-                                Icon(
-                                    Icons.AutoMirrored.Filled.HelpOutline,
-                                    contentDescription = "Not on the Business Hub list",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
+            }
+        }
+
+        if (editKarigars.isEmpty()) {
+            Text(
+                "No karigars assigned to this design",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
+            ) {
+                // Somebody removed from Workshop later still shows on the designs they worked
+                // on - and that wants saying rather than hiding.
+                editKarigars.forEach { karigar ->
+                    KarigarChip(karigar, notInWorkshop = hubKarigars.none { it.name.equals(karigar, ignoreCase = true) })
                 }
             }
         }
@@ -1642,40 +1061,26 @@ private fun TitleCategoryCard(
     buyersLabel: String? = null,
     onBuyers: () -> Unit = {}
 ) {
-// Product Title & Category Card
     if (isEditing) {
-        // Wells, not outlined fields - the same ones the capture form uses, because this is
-        // the same job. A stroke here would also collide with the dashed edge that now means
-        // "empty" everywhere in the app.
-        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-            WellTextField(
-                label = "Design name / code",
-                state = editName,
-                inputTransformation = InputTransformation.maxLengthReject(80),
-                placeholder = "e.g. Green Panel - Style 2"
-            )
-            WellTextField(
-                label = "Category",
-                state = editCategory,
-                inputTransformation = InputTransformation.maxLengthReject(80),
-                placeholder = "e.g. Salwar Kameez"
-            )
-        }
+        BasicDetailsCard(name = editName, category = editCategory, container = MaterialTheme.colorScheme.surfaceContainerHigh)
     } else {
         // No card around the name. It is the title of the page, not an item on it - boxing it
         // made it read as one more row rather than the thing every row belongs to.
         val stats = design.stats()
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = AtelierSpacing.Micro),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
             Text(
                 text = design.name,
                 style = MaterialTheme.typography.headlineMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = (-0.8).sp
+                modifier = Modifier.semantics { heading() }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
+            ) {
                 if (design.category.isNotBlank()) OutlinePill(design.category)
                 // At most ONE state pill, and the unpriced one wins. A size nobody can quote is
                 // a worse problem than a size running low, and it is the one the catalogue row
@@ -1686,7 +1091,7 @@ private fun TitleCategoryCard(
                     )
 
                     stats.outSizes > 0 -> StatePill(
-                        "${stats.outSizes} size${if (stats.outSizes == 1) "" else "s"} out"
+                        "${stats.outSizes} size${if (stats.outSizes == 1) "" else "s"} out of stock"
                     )
                 }
             }
@@ -1694,27 +1099,22 @@ private fun TitleCategoryCard(
             // actions (edit, archive) so the two kinds never sit side by side.
             // Sharing is for Owner, Admin and Manager.
             if (com.sc.biap.ui.canShare()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onShare, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Share")
-                    }
-                    FilledTonalButton(onClick = onLabels, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("QR labels")
-                    }
-                    if (buyersLabel != null) {
-                        FilledTonalButton(onClick = onBuyers, shapes = ButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(buyersLabel)
-                        }
-                    }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                    SmallShare(Icons.Default.Share, "Share", onShare)
+                    SmallShare(Icons.Default.QrCode2, "QR labels", onLabels)
+                    if (buyersLabel != null) SmallShare(Icons.Default.Groups, buyersLabel, onBuyers)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SmallShare(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes()) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(label)
     }
 }
 
@@ -1789,24 +1189,12 @@ private fun SaveConflictDialog(
     onDismiss: () -> Unit,
     onOverwrite: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("This design changed while you were editing") },
-        text = { Text("This design was updated by a sync while you were editing. Save anyway and overwrite those changes?") },
-        confirmButton = {
-            TextButton(
-                shapes = ButtonDefaults.shapes(),
-                onClick = onOverwrite,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Overwrite")
-            }
-        },
-        dismissButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
+    DangerDialog(
+        title = "Overwrite newer changes?",
+        body = "A sync updated this design while you were editing. Saving now replaces those changes",
+        verb = "Overwrite",
+        onDismiss = onDismiss,
+        onConfirm = onOverwrite
     )
 }
 
@@ -1822,40 +1210,18 @@ private fun DeleteDesignDialog(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete permanently?") },
-        text = {
-            Text(
-                "This destroys the design and its whole size, price and karigar history on " +
-                    "every device. It cannot be undone. If you only want it out of the " +
-                    "catalogue, close this and leave it archived instead."
-            )
-        },
-        confirmButton = {
-            TextButton(
-                shapes = ButtonDefaults.shapes(),
-                onClick = onConfirmDelete,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Delete")
-            }
-        },
-        dismissButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
+    val history = if (com.sc.biap.ui.isShop()) "size and price" else "size, price and karigar"
+    DangerDialog(
+        title = "Delete this design forever?",
+        body = "This destroys the design and its whole $history history on every device. " +
+            "It cannot be undone. If you only want it out of Inventory, cancel and leave it archived",
+        verb = "Delete forever",
+        onDismiss = onDismiss,
+        onConfirm = onConfirmDelete
     )
 }
 
-/**
- * The chrome shared by the Loading and Not-Found states: a titled bar with a back action
- * and a centred body. Both states rendered identical scaffolds; this removes the duplicate.
- *
- * Carries its own @OptIn because TopAppBar is experimental and a top-level composable does
- * NOT inherit the file-level opt-in.
- */
+/** The chrome shared by the Loading and Not-Found states: the bar with Back and a centred body. */
 @Composable
 private fun DetailStatusScaffold(
     title: String,
@@ -1863,19 +1229,7 @@ private fun DetailStatusScaffold(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.titleLargeStrong) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        },
-        modifier = modifier
-    ) { paddingValues ->
+    ScreenScaffold(title = title, onBack = onBack, modifier = modifier) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues).fillMaxSize(), contentAlignment = Alignment.Center) {
             content()
         }
@@ -1883,6 +1237,9 @@ private fun DetailStatusScaffold(
 }
 
 // #region What the records say
+
+private val CutSizeWidth = 56.dp
+private val CutCountWidth = 40.dp
 
 /**
  * Advice drawn from the ledger, shown only when the ledger has something to say.
@@ -1894,18 +1251,17 @@ private fun DetailStatusScaffold(
 @Composable
 private fun LedgerSaysCard(insights: DesignInsights) {
     val scheme = MaterialTheme.colorScheme
-    val dateOf = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         SectionHeading("What the records say")
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(scheme.surfaceVariant.copy(alpha = 0.5f))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(AtelierShapes.CornerMedium)
+                .background(scheme.surfaceContainer)
+                .padding(AtelierSpacing.Base),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
             val h = insights.history
             if (h.runs > 0) {
@@ -1913,7 +1269,7 @@ private fun LedgerSaysCard(insights: DesignInsights) {
                     buildString {
                         append(if (h.runs == 1) "Made once" else "Made ${h.runs} times")
                         append(" · ${h.totalMade} pieces in all")
-                        h.lastMadeAt?.let { append("\nLast cut on ${dateOf.format(Date(it))}") }
+                        h.lastMadeAt?.let { append("\nLast cut on ${dateText(it)}") }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface
@@ -1923,8 +1279,8 @@ private fun LedgerSaysCard(insights: DesignInsights) {
             val p = insights.pace
             Text(
                 when {
-                    p.sold == 0 -> "Nothing sold yet."
-                    p.soldPerMonth <= 0.0 -> "${p.sold} sold."
+                    p.sold == 0 -> "Nothing sold yet"
+                    p.soldPerMonth <= 0.0 -> "${p.sold} sold"
                     else -> "${p.sold} sold · about ${formatPace(p.soldPerMonth)} a month"
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -1934,38 +1290,31 @@ private fun LedgerSaysCard(insights: DesignInsights) {
             // Only worth saying once enough time has passed that silence means something.
             p.daysSinceLastSale?.takeIf { it >= 90 }?.let {
                 Text(
-                    "Nothing sold in $it days.",
+                    "Nothing sold in $it days",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.error
                 )
             }
 
             if (insights.suggestedCut.isNotEmpty() && insights.suggestedTotal > 0) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "NEXT CUT OF ${insights.suggestedTotal}",
-                    style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 1.1.sp,
-                    color = scheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(2.dp))
+                SectionHeader("Next cut of ${insights.suggestedTotal}")
                 insights.suggestedCut.forEach { c ->
                     val was = insights.demand.firstOrNull { it.size == c.size }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = AtelierSpacing.Micro),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             SizeUtils.label(c.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
-                            modifier = Modifier.width(52.dp)
+                            modifier = Modifier.widthIn(min = CutSizeWidth)
                         )
                         Text(
                             "${c.pieces}",
                             style = MaterialTheme.typography.titleMedium,
                             color = scheme.onSurface,
-                            modifier = Modifier.width(40.dp)
+                            modifier = Modifier.widthIn(min = CutCountWidth)
                         )
                         Text(
                             buildString {
@@ -1991,15 +1340,6 @@ private fun formatPace(v: Double): String = if (v >= 10 || v == v.toInt().toDoub
 }
 // #endregion
 
-/** How a stored price shows in its field: blank when unpriced, rupees otherwise. */
-
-/** "1150" for whole rupees, "1150.50" otherwise - never "1150.0". */
-private fun priceFieldText(paise: Long): String = when {
-    paise == 0L -> ""
-    paise % 100 == 0L -> (paise / 100).toString()
-    else -> "${paise / 100}." + (paise % 100).toString().padStart(2, '0')
-}
-
 /**
  * What was changed on this design, and when. Three entries until asked for more, so a long
  * history never pushes the rest of the record out of reach.
@@ -2008,8 +1348,8 @@ private fun priceFieldText(paise: Long): String = when {
 private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val shown = if (showAll) history else history.take(3)
-    val format = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         SectionHeading("History")
         shown.forEach { change ->
             Column(
@@ -2017,11 +1357,11 @@ private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
                     .fillMaxWidth()
                     .clip(AtelierShapes.CornerLarge)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Cozy),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
             ) {
                 Text(
-                    format.format(Date(change.at)) + (change.by?.let { " · $it" } ?: ""),
+                    dateTimeText(context, change.at) + (change.by?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2031,7 +1371,7 @@ private fun HistorySection(history: List<com.sc.biap.data.DesignChange>) {
             }
         }
         if (history.size > 3) {
-            TextButton(onClick = { showAll = !showAll }) {
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = { showAll = !showAll }) {
                 Text(if (showAll) "Show less" else "Show all (${history.size})")
             }
         }

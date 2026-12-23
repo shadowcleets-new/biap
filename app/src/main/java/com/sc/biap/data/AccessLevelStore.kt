@@ -6,7 +6,9 @@
  * server would refuse. Every write here names exactly the fields the rules allow on that path.
  *
  * Owner changes move company/main.owners in the same batch, because the server refuses any
- * change that would leave the company without an Owner, or the list out of step.
+ * change that would leave the company without an Owner, or the list out of step. In a buyer
+ * shop, pausing, removing and restoring also set users/{uid}.blocked, which is what closes the
+ * supplier's photos to that person.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -85,20 +87,20 @@ object AccessLevelStore {
 
     /** Move [member] to [newLevel], keeping their status. Null on success, else a reason. */
     suspend fun assignRole(actorLevel: AccessLevel, member: OrgMember, newLevel: AccessLevel): String? {
-        if (member.isSelf) return "You cannot change your own access level."
-        if (!actorLevel.canAssign(member.level, newLevel)) return "Your access level does not allow that change."
+        if (member.isSelf) return "You cannot change your own access level"
+        if (!actorLevel.canAssign(member.level, newLevel)) return "Your access level does not allow that change"
         return change(member, newLevel, member.status)
     }
 
     /** Suspend, remove or reactivate [member]. Null on success, else a reason. */
     suspend fun setStatus(actorLevel: AccessLevel, member: OrgMember, status: String): String? {
-        if (member.isSelf) return "You cannot change your own access."
-        if (!actorLevel.canAssign(member.level, member.level)) return "Your access level does not allow that change."
+        if (member.isSelf) return "You cannot change your own access"
+        if (!actorLevel.canAssign(member.level, member.level)) return "Your access level does not allow that change"
         return change(member, member.level, status)
     }
 
     private suspend fun change(member: OrgMember, role: AccessLevel, status: String): String? = withContext(Dispatchers.IO) {
-        val actor = FirebaseAuth.getInstance().currentUser?.uid ?: return@withContext "You are not signed in."
+        val actor = FirebaseAuth.getInstance().currentUser?.uid ?: return@withContext "You are not signed in"
         try {
             val batch = db.batch()
             batch.update(
@@ -115,8 +117,11 @@ object AccessLevelStore {
                 .orEmpty().filterIsInstance<String>()
             val shouldBe = role == AccessLevel.OWNER && status == STATUS_ACTIVE
             val updated = if (shouldBe) (owners + member.uid).distinct() else owners - member.uid
-            if (updated.isEmpty()) return@withContext "The company must keep at least one Owner."
+            if (updated.isEmpty()) return@withContext "The company must keep at least one Owner"
             if (updated != owners) batch.update(db.document(CompanyRoot.companyDoc()), "owners", updated)
+            if (CompanyRoot.isShop.value && status != member.status) {
+                batch.update(db.document("users/${member.uid}"), "blocked", status != STATUS_ACTIVE)
+            }
             batch.commit().await()
             com.sc.biap.data.company.Audit.log(
                 when {
@@ -132,7 +137,7 @@ object AccessLevelStore {
             null
         } catch (e: Exception) {
             Log.w(TAG, "could not change ${member.uid}: ${e.message}")
-            "The server refused that change. ${e.localizedMessage.orEmpty()}".trim()
+            "The change was not saved. Check your connection and try again"
         }
     }
 }

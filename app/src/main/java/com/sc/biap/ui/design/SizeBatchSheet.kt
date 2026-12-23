@@ -8,6 +8,9 @@
  * 3. ADDING A BATCH
  * 4. RESETTING
  *
+ * The forms replace the sheet rather than stacking a dialog or a second sheet on it; closing
+ * one comes back to the size.
+ *
  * WHY A SHEET RATHER THAN MORE OF THE DETAIL SCREEN:
  *   Batch history is per size, and the detail screen already shows every size at once. Laying
  *   the history under each row would multiply the longest screen in the app by five. The
@@ -25,67 +28,78 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.data.Batch
 import com.sc.biap.data.JOB_OVERDUE_DAYS
 import com.sc.biap.data.JobWork
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.parseSpokenJob
 import com.sc.biap.security.AppLock
-import com.sc.biap.theme.horizontalFadingEdges
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.auth.AuthErrorLine
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.auth.AuthPrimaryAction
+import com.sc.biap.ui.components.AtelierSheet
+import com.sc.biap.ui.components.ChoiceList
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.InputFilters
+import com.sc.biap.ui.components.SaveFailedDialog
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.main.rupees
 import com.sc.biap.util.FileUtils
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.sc.biap.util.SizeUtils
+import com.sc.biap.util.dateText
+import kotlinx.coroutines.launch
 // #endregion
-
-private val DateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
 
 // #region 1. The sheet
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SizeBatchSheet(
     designName: String,
@@ -96,9 +110,10 @@ fun SizeBatchSheet(
     jobs: List<JobWork> = emptyList(),
     karigars: List<String> = emptyList(),
     activities: List<String> = emptyList(),
-    onAddBatch: (number: Int, quantity: Int, price: Long, note: String) -> Unit,
-    onSendOut: (karigar: String, activity: String, quantity: Int, note: String) -> Unit = { _, _, _, _ -> },
-    onMakeMore: (karigar: String, activity: String, quantity: Int, note: String) -> Unit = { _, _, _, _ -> },
+    // Each returns why it failed, or null, so its form stays open until the save is in.
+    onAddBatch: suspend (number: Int, quantity: Int, price: Long, note: String) -> String?,
+    onSendOut: suspend (karigar: String, activity: String, quantity: Int, note: String) -> String? = { _, _, _, _ -> null },
+    onMakeMore: suspend (karigar: String, activity: String, quantity: Int, note: String) -> String? = { _, _, _, _ -> null },
     onReceive: (jobId: String, quantity: Int) -> Unit = { _, _ -> },
     onCloseJob: (jobId: String) -> Unit = {},
     onResetSize: () -> Unit,
@@ -107,30 +122,66 @@ fun SizeBatchSheet(
     /** Open straight onto "Add batch" - used when a size label was scanned at the rack. */
     startAdding: Boolean = false
 ) {
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
-    val scheme = MaterialTheme.colorScheme
-    var adding by remember { mutableStateOf(startAdding) }
-    var sending by remember { mutableStateOf(false) }
-    var makingMore by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(startAdding) }
+    var sending by rememberSaveable { mutableStateOf(false) }
+    var makingMore by rememberSaveable { mutableStateOf(false) }
     var receiving by remember { mutableStateOf<JobWork?>(null) }
-    var confirmingReset by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf<JobWork?>(null) }
+    var confirmingReset by rememberSaveable { mutableStateOf(false) }
+    val shown = SizeUtils.label(inventory.size)
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                "Size ${com.sc.biap.util.SizeUtils.label(inventory.size)}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
+    fun save(close: () -> Unit, add: suspend () -> String?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val problem = add()
+            busy = false
+            if (problem == null) close() else failure = problem
+        }
+    }
+
+    when {
+        adding -> AddBatchSheet(
+            size = inventory.size,
+            suggestedNumber = suggestedNumber,
+            suggestedPrice = inventory.price,
+            busy = busy,
+            onConfirm = { number, quantity, price, note ->
+                save({ adding = false }) { onAddBatch(number, quantity, price, note) }
+            },
+            onDismiss = { adding = false }
+        )
+
+        makingMore -> MakeMoreSheet(
+            size = inventory.size,
+            inStock = inventory.stock,
+            karigars = karigars,
+            activities = activities,
+            busy = busy,
+            onConfirm = { karigar, activity, quantity, note ->
+                save({ makingMore = false }) { onMakeMore(karigar, activity, quantity, note) }
+            },
+            onDismiss = { makingMore = false }
+        )
+
+        sending -> SendOutSheet(
+            size = inventory.size,
+            inStock = inventory.stock,
+            karigars = karigars,
+            activities = activities,
+            busy = busy,
+            onConfirm = { karigar, activity, quantity, note ->
+                save({ sending = false }) { onSendOut(karigar, activity, quantity, note) }
+            },
+            onDismiss = { sending = false }
+        )
+
+        else -> AtelierSheet(onDismiss) {
+            val scheme = MaterialTheme.colorScheme
+            SheetTitle("Size $shown")
             Text(
                 designName,
                 style = MaterialTheme.typography.bodyMedium,
@@ -140,41 +191,16 @@ fun SizeBatchSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(scheme.surfaceContainerHigh)
-                    .padding(16.dp),
+                    .clip(AtelierShapes.CornerMedium)
+                    .background(scheme.surfaceContainerHighest)
+                    .padding(AtelierSpacing.Base),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Label("IN STOCK")
-                    Text(
-                        "${inventory.stock}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (inventory.stock == 0) scheme.error else scheme.onSurface
-                    )
-                }
+                Stat("In stock", "${inventory.stock}", color = if (inventory.stock == 0) scheme.error else scheme.onSurface)
                 val out = jobs.sumOf { it.outstanding }
-                if (out > 0) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Label("OUT")
-                        Text(
-                            "$out",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.tertiary
-                        )
-                    }
-                }
+                if (out > 0) Stat("Out for work", "$out", color = scheme.tertiary)
                 if (com.sc.biap.ui.seesPrices()) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Label("PRICE")
-                        Text(
-                            if (inventory.price > 0L) rupees(inventory.price) else "Not set",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Stat("Price", if (inventory.price > 0L) rupees(inventory.price) else "Not set")
                 }
             }
 
@@ -182,7 +208,7 @@ fun SizeBatchSheet(
                 OutWithKarigars(
                     jobs = jobs,
                     onReceive = { receiving = it },
-                    onClose = onCloseJob
+                    onClose = { closing = it }
                 )
             }
 
@@ -192,10 +218,10 @@ fun SizeBatchSheet(
             val edits = com.sc.biap.ui.editsCatalogue()
             val workshop = com.sc.biap.ui.seesWorkshop()
             if (edits) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { adding = true }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.width(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                    Button(onClick = { adding = true }, shapes = ButtonDefaults.shapes()) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         Text("Add batch")
                     }
                     // MAKE MORE IS NEVER DISABLED, least of all at zero.
@@ -205,10 +231,7 @@ fun SizeBatchSheet(
                     // should be orderable. The old single "Send out" button got this backwards
                     // and went grey precisely when it was most needed.
                     if (workshop) {
-                        OutlinedButton(
-                            onClick = { makingMore = true },
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        FilledTonalButton(onClick = { makingMore = true }, shapes = ButtonDefaults.shapes()) {
                             Text("Make more")
                         }
                     }
@@ -217,64 +240,26 @@ fun SizeBatchSheet(
 
             // Handing real pieces over, which does need them to exist.
             if (edits && workshop) {
-                TextButton(onClick = { sending = true }, enabled = inventory.stock > 0) {
+                TextButton(onClick = { sending = true }, shapes = ButtonDefaults.shapes(), enabled = inventory.stock > 0) {
                     Text("Send these pieces for work")
                 }
             }
 
-            if (edits) TextButton(onClick = onEditSizes) { Text("Edit sizes") }
-
             if (edits) {
+                TextButton(onClick = onEditSizes, shapes = ButtonDefaults.shapes()) { Text("Edit sizes") }
                 TextButton(
                     onClick = { confirmingReset = true },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
                     enabled = inventory.stock > 0 || batches.any { it.remaining > 0 }
                 ) {
-                    Text("Reset this size to 0", color = scheme.error)
+                    Text("Reset this size to 0")
                 }
             }
         }
     }
 
-    if (adding) {
-        AddBatchDialog(
-            size = inventory.size,
-            suggestedNumber = suggestedNumber,
-            suggestedPrice = inventory.price,
-            onConfirm = { number, quantity, price, note ->
-                onAddBatch(number, quantity, price, note)
-                adding = false
-            },
-            onDismiss = { adding = false }
-        )
-    }
-
-    if (makingMore) {
-        MakeMoreDialog(
-            size = inventory.size,
-            inStock = inventory.stock,
-            karigars = karigars,
-            activities = activities,
-            onConfirm = { karigar, activity, quantity, note ->
-                onMakeMore(karigar, activity, quantity, note)
-                makingMore = false
-            },
-            onDismiss = { makingMore = false }
-        )
-    }
-
-    if (sending) {
-        SendOutDialog(
-            size = inventory.size,
-            inStock = inventory.stock,
-            karigars = karigars,
-            activities = activities,
-            onConfirm = { karigar, activity, quantity, note ->
-                onSendOut(karigar, activity, quantity, note)
-                sending = false
-            },
-            onDismiss = { sending = false }
-        )
-    }
+    failure?.let { SaveFailedDialog(it) { failure = null } }
 
     receiving?.let { job ->
         ReceiveBackDialog(
@@ -287,12 +272,26 @@ fun SizeBatchSheet(
         )
     }
 
+    closing?.let { job ->
+        DangerDialog(
+            title = "Finish this job?",
+            body = "${job.outstanding} still out with ${job.karigar} are recorded as missing and do not go back into stock",
+            verb = "Finish job",
+            onDismiss = { closing = null },
+            onConfirm = {
+                onCloseJob(job.id)
+                closing = null
+            }
+        )
+    }
+
     if (confirmingReset) {
+        val kept = if (com.sc.biap.ui.isShop()) "The price" else "The price, the karigars"
         ResetConfirmation(
-            title = "Reset size ${com.sc.biap.util.SizeUtils.label(inventory.size)} to 0?",
-            body = "The ${inventory.stock} pieces in stock are cleared. The price, the " +
-                "karigars and every other detail stay exactly as they are, and the batch " +
-                "history is kept - each batch just shows nothing left.",
+            title = "Reset size $shown to 0?",
+            body = "The ${inventory.stock} pieces in stock are cleared. $kept " +
+                "and every other detail stay exactly as they are. The batch " +
+                "history is kept, with nothing left in each batch.",
             onConfirm = {
                 onResetSize()
                 confirmingReset = false
@@ -303,24 +302,44 @@ fun SizeBatchSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SheetTitle(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.headlineSmallEmphasized,
+        modifier = Modifier.semantics { heading() }
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Stat(label: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.headlineSmallEmphasized, color = color)
+    }
+}
+
 // #endregion
 
 // #region 2. Batch history
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BatchHistory(batches: List<Batch>, stock: Int) {
     val scheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("BATCHES")
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        SectionHeader("Batches")
         if (batches.isEmpty()) {
             // Said plainly rather than shown as an empty list, because "no batches" and "no
             // stock" are different facts and this size may well have plenty of stock.
             Text(
                 if (stock > 0) {
                     "No batches recorded yet. This size has $stock in stock from before " +
-                        "batches were tracked - the next one you add starts the history."
+                        "batches were tracked. The next one you add starts the history."
                 } else {
-                    "No batches recorded yet."
+                    "No batches recorded yet"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
@@ -332,27 +351,26 @@ private fun BatchHistory(batches: List<Batch>, stock: Int) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(AtelierShapes.CornerSmall)
                     .background(
-                        if (batch.isSpent) scheme.surfaceContainerLow else scheme.surfaceContainer
+                        if (batch.isSpent) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (batch.isSpent) scheme.surfaceContainerHighest else scheme.primaryContainer)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(AtelierShapes.CornerSmall)
+                        .background(if (batch.isSpent) scheme.surfaceContainerLow else scheme.primaryContainer)
+                        .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
                 ) {
                     Text(
                         "#${batch.number}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                         color = if (batch.isSpent) scheme.onSurfaceVariant else scheme.onPrimaryContainer
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(AtelierSpacing.Cozy))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         if (batch.isSpent) {
@@ -364,13 +382,13 @@ private fun BatchHistory(batches: List<Batch>, stock: Int) {
                         color = scheme.onSurface
                     )
                     Text(
-                        DateFormat.format(Date(batch.createdAt)) +
+                        dateText(batch.createdAt) +
                             (if (batch.note.isNotBlank()) " · ${batch.note}" else ""),
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.onSurfaceVariant
                     )
                 }
-                if (com.sc.biap.ui.seesPrices() && batch.price > 0L) {
+                if (com.sc.biap.ui.seesBatchCosts() && batch.price > 0L) {
                     Text(
                         rupees(batch.price),
                         style = MaterialTheme.typography.titleSmall,
@@ -382,102 +400,114 @@ private fun BatchHistory(batches: List<Batch>, stock: Int) {
     }
 }
 
-@Composable
-private fun Label(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.1.sp
-    )
-}
-
 // #endregion
 
 // #region 3. Adding a batch
 
+private const val MAX_NUMBER_DIGITS = 6
+private const val MAX_SEND_DIGITS = 5
+private const val MAX_ORDER_DIGITS = 4
+private const val MAX_BATCH_NOTE = 60
+private const val MAX_JOB_NOTE = 120
+
 @Composable
-private fun AddBatchDialog(
+private fun AddBatchSheet(
     size: String,
     suggestedNumber: Int,
     suggestedPrice: Long,
+    busy: Boolean,
     onConfirm: (number: Int, quantity: Int, price: Long, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     // Pre-filled, not fixed. The suggestion is one past the highest number this size has
     // used; typing over it is the manual override, which is why this is a text field
     // rather than a label.
-    var number by remember { mutableStateOf(suggestedNumber.toString()) }
-    var quantity by remember { mutableStateOf("") }
-    var price by remember {
-        mutableStateOf(if (suggestedPrice > 0L) FileUtils.formatPrice(suggestedPrice) else "")
-    }
-    var note by remember { mutableStateOf("") }
+    val number = rememberTextFieldState(suggestedNumber.toString())
+    val quantity = rememberTextFieldState()
+    val price = rememberTextFieldState(if (suggestedPrice > 0L) FileUtils.formatPrice(suggestedPrice) else "")
+    val note = rememberTextFieldState()
+    // A shop records no batch cost, so the pre-filled selling price must not be saved as one.
+    val costed = com.sc.biap.ui.seesBatchCosts()
+    val shown = SizeUtils.label(size)
 
-    val parsedNumber = number.trim().toIntOrNull()
-    val parsedQuantity = quantity.trim().toIntOrNull()
-    val parsedPrice = FileUtils.parsePriceToCents(price)
+    val parsedNumber = number.text.toString().toIntOrNull()
+    val parsedQuantity = quantity.text.toString().toIntOrNull()
     val valid = parsedNumber != null && parsedNumber > 0 &&
         parsedQuantity != null && parsedQuantity > 0
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add batch for size $size") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = number,
-                        onValueChange = { if (it.length <= 6) number = it.filter(Char::isDigit) },
-                        label = { Text("Batch no.") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = quantity,
-                        onValueChange = { if (it.length <= 6) quantity = it.filter(Char::isDigit) },
-                        label = { Text("Pieces") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                // Staff add batches without a cost; the Owner or Accountant fills it in.
-                if (com.sc.biap.ui.seesPrices()) {
-                    OutlinedTextField(
-                        value = price,
-                        onValueChange = { price = it },
-                        label = { Text("Price per piece") },
-                        prefix = { Text("₹") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 60) note = it },
-                    label = { Text("Note (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "These pieces are added to stock for size $size.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    val typed = quantity.text.isNotEmpty() || note.text.isNotEmpty()
+    AtelierSheet(onDismiss, busy = busy, dirty = typed) {
+        SheetTitle("Add batch for size $shown")
+        Text(
+            "These pieces are added to stock for size $shown",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                NumberField(number, "Batch number", MAX_NUMBER_DIGITS, Modifier.weight(1f), required = true)
+                NumberField(quantity, "Pieces", MAX_NUMBER_DIGITS, Modifier.weight(1f), required = true)
+            }
+            // Staff add batches without a cost; the Owner or Accountant fills it in.
+            if (costed) {
+                AuthField(
+                    state = price,
+                    label = "Price per piece",
+                    prefix = "₹",
+                    inputTransformation = filterInput(InputFilters::price),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    container = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = valid,
-                onClick = {
-                    onConfirm(parsedNumber ?: 0, parsedQuantity ?: 0, parsedPrice, note.trim())
-                }
-            ) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+            NoteField(note, MAX_BATCH_NOTE)
+        }
+        AuthPrimaryAction(
+            label = "Add batch",
+            loadingLabel = "Saving…",
+            isLoading = busy,
+            enabled = valid,
+            onClick = {
+                val paise = if (costed) FileUtils.parsePriceToCents(price.text.toString()) else 0L
+                onConfirm(parsedNumber ?: 0, parsedQuantity ?: 0, paise, note.text.toString().trim())
+            },
+            modifier = Modifier.padding(top = AtelierSpacing.Base)
+        )
+    }
+}
+
+@Composable
+private fun NumberField(
+    state: TextFieldState,
+    label: String,
+    maxDigits: Int,
+    // Full width unless it shares a row.
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    imeAction: ImeAction = ImeAction.Next,
+    required: Boolean = false
+) {
+    AuthField(
+        required = required,
+        state = state,
+        label = label,
+        modifier = modifier.fillMaxWidth(),
+        isError = isError,
+        supportingText = supportingText,
+        inputTransformation = filterInput { InputFilters.digitsUpTo(it, maxDigits) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        container = MaterialTheme.colorScheme.surfaceContainerHighest
+    )
+}
+
+@Composable
+private fun NoteField(state: TextFieldState, maxLength: Int) {
+    AuthField(
+        state = state,
+        label = "Note (optional)",
+        inputTransformation = InputTransformation.maxLengthReject(maxLength),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        container = MaterialTheme.colorScheme.surfaceContainerHighest
     )
 }
 
@@ -498,17 +528,7 @@ fun ResetConfirmation(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(body) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Reset", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    DangerDialog(title = title, body = body, verb = "Reset", onDismiss = onDismiss, onConfirm = onConfirm)
 }
 
 // #endregion
@@ -521,17 +541,18 @@ fun ResetConfirmation(
  * Days out is shown on every line, not only the late ones, because the number the owner
  * wants is not "is this late" but "how long has he had them".
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OutWithKarigars(
     jobs: List<JobWork>,
     onReceive: (JobWork) -> Unit,
-    onClose: (String) -> Unit
+    onClose: (JobWork) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val now = remember { System.currentTimeMillis() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label("OUT WITH KARIGARS")
+    Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        SectionHeader("Out with karigars")
         jobs.forEach { job ->
             val days = job.daysOut(now)
             val late = days >= JOB_OVERDUE_DAYS
@@ -540,32 +561,23 @@ private fun OutWithKarigars(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (late) scheme.errorContainer else scheme.surfaceContainerHigh)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .clip(AtelierShapes.CornerMedium)
+                    .background(if (late) scheme.errorContainer else scheme.surfaceContainerHighest)
+                    .padding(AtelierSpacing.Base),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        job.karigar,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ink
-                    )
-                    Text(
-                        "${job.outstanding} out",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ink
-                    )
+                    Text(job.karigar, style = MaterialTheme.typography.titleSmallEmphasized, color = ink)
+                    Text("${job.outstanding} out", style = MaterialTheme.typography.titleSmall, color = ink)
                 }
                 Text(
                     buildString {
                         append(job.activity)
-                        append(" - ")
+                        append(" · ")
                         append(
                             when (days) {
                                 0 -> "sent today"
@@ -573,8 +585,10 @@ private fun OutWithKarigars(
                                 else -> "$days days"
                             }
                         )
+                        // Said in words, not only by the colour.
+                        if (late) append(" · late")
                         if (job.receivedQuantity > 0) {
-                            append(" - ${job.receivedQuantity} of ${job.sentQuantity} back")
+                            append(" · ${job.receivedQuantity} of ${job.sentQuantity} back")
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -583,36 +597,37 @@ private fun OutWithKarigars(
                 if (job.note.isNotBlank()) {
                     Text(job.note, style = MaterialTheme.typography.bodySmall, color = quietInk)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { onReceive(job) }) { Text("Received") }
+                val buttonColors = ButtonDefaults.textButtonColors(contentColor = if (late) scheme.onErrorContainer else scheme.primary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                    TextButton(onClick = { onReceive(job) }, shapes = ButtonDefaults.shapes(), colors = buttonColors) { Text("Received") }
                     // Named for what it means rather than for what it does to a row: the
                     // pieces that never came back stay on the record as missing.
-                    TextButton(onClick = { onClose(job.id) }) {
-                        Text("Finish job", color = scheme.onSurfaceVariant)
-                    }
+                    TextButton(onClick = { onClose(job) }, shapes = ButtonDefaults.shapes(), colors = buttonColors) { Text("Finish job") }
                 }
             }
         }
     }
 }
 
-/** Sending pieces out. Names are picked from the Hub, never typed, so they stay one name. */
+/** Sending pieces out. Names are picked from the Workshop list, never typed, so they stay one name. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendOutDialog(
+private fun SendOutSheet(
     size: String,
     inStock: Int,
     karigars: List<String>,
     activities: List<String>,
+    busy: Boolean,
     onConfirm: (karigar: String, activity: String, quantity: Int, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var karigar by remember { mutableStateOf(karigars.firstOrNull().orEmpty()) }
-    var activity by remember { mutableStateOf(activities.firstOrNull().orEmpty()) }
+    var karigar by rememberSaveable { mutableStateOf(karigars.firstOrNull().orEmpty()) }
+    var activity by rememberSaveable { mutableStateOf(activities.firstOrNull().orEmpty()) }
     // Pre-filled with the whole stock, which is the usual case, and editable because it is
     // not the only one.
-    var quantity by remember { mutableStateOf(inStock.toString()) }
-    var note by remember { mutableStateOf("") }
-    var heard by remember { mutableStateOf<String?>(null) }
+    val quantity = rememberTextFieldState(inStock.toString())
+    val note = rememberTextFieldState()
+    var heard by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Only what the sentence actually said is filled in. A sentence that names no activity
     // leaves the activity alone rather than overwriting a correct choice with a guess.
@@ -621,134 +636,89 @@ private fun SendOutDialog(
         val parsed = parseSpokenJob(spoken, karigars, activities)
         parsed.karigar?.let { karigar = it }
         parsed.activity?.let { activity = it }
-        parsed.quantity?.let { quantity = it.toString() }
+        parsed.quantity?.let { quantity.setTextAndPlaceCursorAtEnd(it.toString()) }
     }
 
-    val count = quantity.toIntOrNull() ?: 0
+    val count = quantity.text.toString().toIntOrNull() ?: 0
     val tooMany = count > inStock
     val valid = count > 0 && !tooMany && karigar.isNotBlank() && activity.isNotBlank()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Send size $size out") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+    AtelierSheet(onDismiss, busy = busy, dirty = heard != null || note.text.isNotEmpty() || quantity.text.toString() != inStock.toString()) {
+        SheetTitle("Send size ${SizeUtils.label(size)} out")
+        Text(
+            "These come off the shelf and stay yours until they are back",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        dictate?.let { speak ->
+            FilledTonalButton(onClick = speak, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text("Bol kar bhariye")
+            }
+            // Shown back so a misheard sentence is obvious at a glance rather than
+            // being discovered in the fields one at a time.
+            heard?.let {
                 Text(
-                    "These come off the shelf and stay yours until they are back.",
+                    "Heard: $it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                dictate?.let { speak ->
-                    OutlinedButton(onClick = speak, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.width(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Bol kar bhariye")
-                    }
-                    // Shown back so a misheard sentence is obvious at a glance rather than
-                    // being discovered in the fields one at a time.
-                    heard?.let {
-                        Text(
-                            "Heard: " + it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Label("TO")
-                PickRow(options = karigars, selected = karigar, onSelect = { karigar = it })
-                Label("FOR")
-                PickRow(options = activities, selected = activity, onSelect = { activity = it })
-                OutlinedTextField(
-                    value = quantity,
-                    onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) quantity = it },
-                    label = { Text("How many") },
-                    supportingText = {
-                        Text(if (tooMany) "Only $inStock in stock." else "$inStock in stock")
-                    },
-                    isError = tooMany,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 120) note = it },
-                    label = { Text("Note (optional)") },
-                    singleLine = true
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(karigar, activity, count, note) }, enabled = valid) {
-                Text("Send out")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        }
+
+        SectionHeader("To")
+        ChoiceList(karigars, karigar, { karigar = it }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+        SectionHeader("For")
+        ChoiceList(activities, activity, { activity = it }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+            NumberField(quantity, "How many", MAX_SEND_DIGITS, required = true, isError = tooMany, supportingText = "$inStock in stock")
+            if (tooMany) AuthErrorLine("Only $inStock in stock. Enter $inStock or fewer")
+            NoteField(note, MAX_JOB_NOTE)
+        }
+        AuthPrimaryAction(
+            label = "Send out",
+            loadingLabel = "Saving…",
+            isLoading = busy,
+            enabled = valid,
+            onClick = { onConfirm(karigar, activity, count, note.text.toString()) },
+            modifier = Modifier.padding(top = AtelierSpacing.Base)
+        )
+    }
 }
 
 /** Recording a return. Defaults to everything still out, since that is the usual return. */
 @Composable
 private fun ReceiveBackDialog(job: JobWork, onConfirm: (Int) -> Unit, onDismiss: () -> Unit) {
-    var quantity by remember { mutableStateOf(job.outstanding.toString()) }
-    val count = quantity.toIntOrNull() ?: 0
+    val quantity = rememberTextFieldState(job.outstanding.toString())
+    val count = quantity.text.toString().toIntOrNull() ?: 0
     val tooMany = count > job.outstanding
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Back from ${job.karigar}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
                 Text(
                     "${job.outstanding} still out of the ${job.sentQuantity} sent. Put back only " +
-                        "what has actually arrived - the rest stays out until it does.",
-                    style = MaterialTheme.typography.bodySmall,
+                        "what has actually arrived. The rest stays out until it does.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
-                    value = quantity,
-                    onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) quantity = it },
-                    label = { Text("How many came back") },
-                    supportingText = { if (tooMany) Text("Only ${job.outstanding} are out.") },
-                    isError = tooMany,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
+                NumberField(quantity, "How many came back", MAX_SEND_DIGITS, isError = tooMany, imeAction = ImeAction.Done)
+                if (tooMany) AuthErrorLine("Only ${job.outstanding} are out. Enter ${job.outstanding} or fewer")
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(count) }, enabled = count > 0 && !tooMany) {
+            TextButton(onClick = { onConfirm(count) }, shapes = ButtonDefaults.shapes(), enabled = count > 0 && !tooMany) {
                 Text("Put back in stock")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } }
     )
 }
 
-/** A single-choice row of chips. Scrolls, because a workshop has more names than fit. */
-@Composable
-private fun PickRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    val scrollState = rememberScrollState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalFadingEdges(scrollState)
-            .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(option) }
-            )
-        }
-    }
-}
 // #endregion
 
 // #region 6. Speaking instead of typing
@@ -816,66 +786,53 @@ private fun rememberDictation(
  * they arrive. The quantity is NOT pre-filled from stock for the same reason: what is there
  * now says nothing about how many to make.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MakeMoreDialog(
+private fun MakeMoreSheet(
     size: String,
     inStock: Int,
     karigars: List<String>,
     activities: List<String>,
+    busy: Boolean,
     onConfirm: (karigar: String, activity: String, quantity: Int, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var karigar by remember { mutableStateOf(karigars.firstOrNull().orEmpty()) }
-    var activity by remember { mutableStateOf(activities.firstOrNull().orEmpty()) }
-    var quantity by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var karigar by rememberSaveable { mutableStateOf(karigars.firstOrNull().orEmpty()) }
+    var activity by rememberSaveable { mutableStateOf(activities.firstOrNull().orEmpty()) }
+    val quantity = rememberTextFieldState()
+    val note = rememberTextFieldState()
 
-    val count = quantity.toIntOrNull() ?: 0
+    val count = quantity.text.toString().toIntOrNull() ?: 0
     val valid = count > 0 && karigar.isNotBlank()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Make more of size $size") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    if (inStock == 0) {
-                        "This size is out of stock. Nothing comes off the shelf - these are " +
-                            "being made, and they go into stock when they arrive."
-                    } else {
-                        "$inStock in stock now. These are additional, and go into stock when " +
-                            "they arrive."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Label("WHO IS MAKING THEM")
-                PickRow(options = karigars, selected = karigar, onSelect = { karigar = it })
-                Label("WHAT WORK")
-                PickRow(options = activities, selected = activity, onSelect = { activity = it })
-                OutlinedTextField(
-                    value = quantity,
-                    onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) quantity = it },
-                    label = { Text("How many to make") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 120) note = it },
-                    label = { Text("Note (optional)") },
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(karigar, activity, count, note) }, enabled = valid) {
-                Text("Order them")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    AtelierSheet(onDismiss, busy = busy, dirty = quantity.text.isNotEmpty() || note.text.isNotEmpty()) {
+        SheetTitle("Make more of size ${SizeUtils.label(size)}")
+        Text(
+            if (inStock == 0) {
+                "This size is out of stock. Nothing comes off the shelf: these are " +
+                    "being made, and they go into stock when they arrive."
+            } else {
+                "$inStock in stock now. These are additional, and go into stock when " +
+                    "they arrive."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SectionHeader("Who is making them")
+        ChoiceList(karigars, karigar, { karigar = it }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+        SectionHeader("What work")
+        ChoiceList(activities, activity, { activity = it }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+        Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+            NumberField(quantity, "How many to make", MAX_ORDER_DIGITS, required = true)
+            NoteField(note, MAX_JOB_NOTE)
+        }
+        AuthPrimaryAction(
+            label = "Order them",
+            loadingLabel = "Saving…",
+            isLoading = busy,
+            enabled = valid,
+            onClick = { onConfirm(karigar, activity, count, note.text.toString()) },
+            modifier = Modifier.padding(top = AtelierSpacing.Base)
+        )
+    }
 }

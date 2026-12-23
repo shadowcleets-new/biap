@@ -1,0 +1,2 @@
+- Before any UI work (`ui/**`, `theme/**`, `res/**`), read and follow `.claude/rules/ui.md`, and report its checklist result afterwards.
+- Include that instruction, with the path `.claude/rules/ui.md`, in the prompt of every sub-agent that may touch UI.

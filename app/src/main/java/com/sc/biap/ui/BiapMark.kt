@@ -51,12 +51,14 @@ fun BiapMark(
     modifier: Modifier = Modifier,
     size: Dp = 64.dp,
     color: Color = MaterialTheme.colorScheme.primary,
-    showNodes: Boolean = size.value >= NODE_VISIBILITY_FLOOR_DP
+    showNodes: Boolean = size.value >= NODE_VISIBILITY_FLOOR_DP,
+    /** Null where the mark is decoration, or the name is written beside it. */
+    description: String? = "BIAP"
 ) {
     Canvas(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = "BIAP" }
+            .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
     ) {
         val u = this.size.minDimension / GRID // one spec unit in pixels
 

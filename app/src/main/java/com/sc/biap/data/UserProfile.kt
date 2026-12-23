@@ -70,6 +70,15 @@ enum class AccessLevel(val label: String, val description: String, val tier: Int
     // so an outage can never hand out edit rights.
     VIEWER("Viewer", "Looks at designs and stock. No prices, no workshop", tier = 99);
 
+    /** [description] for the place it is read in: a buyer shop has no workshop to mention. */
+    fun describe(shop: Boolean): String = when {
+        !shop -> description
+        this == MANAGER -> "Designs, stock, orders and prices"
+        this == STAFF -> "Designs, stock and orders. No prices"
+        this == VIEWER -> "Looks at designs and stock. No prices"
+        else -> description
+    }
+
     /** May manage people at all. Mirrors managesPeople() in firestore.rules. */
     val canManageAccess: Boolean get() = this == OWNER || this == ADMIN
 
@@ -91,6 +100,9 @@ enum class AccessLevel(val label: String, val description: String, val tier: Int
         ADMIN -> !target.canManageAccess && !newLevel.canManageAccess
         else -> false
     }
+
+    /** [canAssign], less what only a shop refuses: it has one Owner, its founder. */
+    fun canOffer(target: AccessLevel, newLevel: AccessLevel, shop: Boolean): Boolean = canAssign(target, newLevel) && !(shop && newLevel == OWNER && target != OWNER)
 
     companion object {
         /** Until a role is read: the least possible. */

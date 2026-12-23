@@ -30,6 +30,7 @@ import com.sc.biap.data.productionHistory
 import com.sc.biap.data.sizeDemand
 import com.sc.biap.data.suggestCut
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -144,32 +145,15 @@ class DesignDetailViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun sendOut(size: String, karigar: String, activity: String, quantity: Int, note: String) {
-        viewModelScope.launch {
-            _message.value = repository.sendOutForJobWork(
-                designId,
-                size,
-                karigar,
-                activity,
-                quantity,
-                note
-            )
-        }
-    }
+    // These three return why they failed, or null, so the form stays open until the save is in.
+    suspend fun sendOut(size: String, karigar: String, activity: String, quantity: Int, note: String): String? = viewModelScope.async {
+        repository.sendOutForJobWork(designId, size, karigar, activity, quantity, note)
+    }.await()
 
     /** Order more of a size. Nothing leaves the shelf, so it works at zero stock. */
-    fun makeMore(size: String, karigar: String, activity: String, quantity: Int, note: String) {
-        viewModelScope.launch {
-            _message.value = repository.startProduction(
-                designId,
-                karigar,
-                activity,
-                mapOf(size to quantity),
-                0,
-                note
-            )
-        }
-    }
+    suspend fun makeMore(size: String, karigar: String, activity: String, quantity: Int, note: String): String? = viewModelScope.async {
+        repository.startProduction(designId, karigar, activity, mapOf(size to quantity), 0, note)
+    }.await()
 
     fun receiveJob(jobId: String, quantity: Int) {
         viewModelScope.launch { _message.value = repository.receiveJobWork(jobId, quantity) }
@@ -187,11 +171,9 @@ class DesignDetailViewModel(
 
     suspend fun suggestBatchNumber(size: String): Int = repository.suggestBatchNumber(designId, size)
 
-    fun addBatch(size: String, number: Int, quantity: Int, price: Long, note: String) {
-        viewModelScope.launch {
-            _message.value = repository.addBatch(designId, size, number, quantity, price, note)
-        }
-    }
+    suspend fun addBatch(size: String, number: Int, quantity: Int, price: Long, note: String): String? = viewModelScope.async {
+        repository.addBatch(designId, size, number, quantity, price, note)
+    }.await()
 
     fun resetSize(size: String) {
         viewModelScope.launch { _message.value = repository.resetSizeStock(designId, size) }

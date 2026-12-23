@@ -21,8 +21,6 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.sc.biap.data.Design
 import java.io.File
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 // #endregion
@@ -88,7 +86,7 @@ object CataloguePdf {
                 typeface = Typeface.DEFAULT_BOLD
             }
         )
-        val date = DateFormat.getDateInstance(DateFormat.LONG).format(Date())
+        val date = dateText(System.currentTimeMillis())
         c.drawText("$count designs · $date", MARGIN, 410f, Paint(ink).apply { textSize = 14f })
         if (!withPrices) c.drawText("Prices on request", MARGIN, 432f, Paint(ink).apply { textSize = 14f })
     }

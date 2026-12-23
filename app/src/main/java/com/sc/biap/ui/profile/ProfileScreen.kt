@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,24 +37,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,10 +75,13 @@ import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.bodyMediumStrong
-import com.sc.biap.theme.labelLargeStrong
-import com.sc.biap.theme.titleLargeStrong
-import com.sc.biap.theme.titleMediumStrong
+import com.sc.biap.ui.auth.AuthField
+import com.sc.biap.ui.auth.rememberBoundFieldState
+import com.sc.biap.ui.components.InputFilters
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.filterInput
+import com.sc.biap.ui.design.DiscardChangesDialog
 import com.sc.biap.util.FileUtils
 import kotlinx.coroutines.launch
 // #endregion
@@ -89,6 +93,7 @@ private val AccessIconSize = 20.dp
 
 private const val MAX_NAME_LENGTH = 40
 private const val MAX_DESIGNATION_LENGTH = 40
+private const val MAX_AGE_DIGITS = 3
 // #endregion
 
 // #region 3. Main Screen (orchestrator)
@@ -145,33 +150,49 @@ fun ProfileScreen(
         return
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Profile", style = MaterialTheme.typography.titleLargeStrong) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    Button(
-                        onClick = viewModel::save,
-                        enabled = state.isDirty && !state.isSaving,
-                        shapes = ButtonDefaults.shapes(shape = AtelierShapes.CornerMedium)
-                    ) {
-                        Icon(
-                            Icons.Default.Done,
-                            contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.IconSize)
-                        )
-                        Spacer(Modifier.width(AtelierSpacing.Micro))
-                        Text("Save")
-                    }
-                }
-            )
-        },
-        modifier = modifier
+    var discarding by remember { mutableStateOf(false) }
+    val leave = { if (state.isDirty) discarding = true else onBack() }
+    androidx.activity.compose.BackHandler(enabled = state.isDirty) { discarding = true }
+    if (discarding) {
+        DiscardChangesDialog(
+            onDiscard = {
+                discarding = false
+                viewModel.discard()
+                onBack()
+            },
+            onKeepEditing = { discarding = false },
+            title = "Discard changes?"
+        )
+    }
+
+    val snackbars = remember { SnackbarHostState() }
+    LaunchedEffect(state.savedAt) {
+        if (state.savedAt != null) {
+            viewModel.savedShown()
+            scope.launch { snackbars.showSnackbar("Profile saved") }
+        }
+    }
+
+    ScreenScaffold(
+        title = "Profile",
+        onBack = leave,
+        snackbarHost = { SnackbarHost(snackbars) },
+        modifier = modifier,
+        actions = {
+            Button(
+                onClick = viewModel::save,
+                enabled = state.isDirty && !state.isSaving,
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Icon(
+                    Icons.Default.Done,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+                Spacer(Modifier.width(AtelierSpacing.Micro))
+                Text("Save")
+            }
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -179,7 +200,7 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(AtelierSpacing.Base),
-            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             ProfileHeader(
@@ -237,13 +258,13 @@ private fun ProfileHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
-        Box {
+        // One target for the photo and its camera badge.
+        Box(Modifier.clickable(onClickLabel = "Change profile photo", role = Role.Button, onClick = onChangePhoto)) {
             Box(
                 modifier = Modifier
                     .size(AvatarSize)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClick = onChangePhoto),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 // A Google photo arrives as an https URL and a chosen one as a local file.
@@ -278,8 +299,7 @@ private fun ProfileHeader(
                     .align(Alignment.BottomEnd)
                     .size(AvatarBadgeSize)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable(onClick = onChangePhoto),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -293,7 +313,7 @@ private fun ProfileHeader(
 
         Text(
             text = name.ifBlank { "Add your name" },
-            style = MaterialTheme.typography.titleMediumStrong,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = if (name.isBlank()) {
                 MaterialTheme.colorScheme.onSurfaceVariant
             } else {
@@ -324,59 +344,47 @@ private fun PersonalDetailsCard(
     onAgeChange: (String) -> Unit,
     onDesignationChange: (String) -> Unit
 ) {
-    SectionCard {
+    SectionCard("Your details") {
         Column(
             modifier = Modifier.padding(AtelierSpacing.Base),
-            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
         ) {
-            Text("Your details", style = MaterialTheme.typography.titleMediumStrong)
             Text(
                 "Filled in from your Google account where possible. Anything you change here wins.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-                OutlinedTextField(
-                    value = firstName,
-                    onValueChange = { if (it.length <= MAX_NAME_LENGTH) onFirstNameChange(it) },
-                    label = { Text("First name") },
-                    singleLine = true,
-                    shape = AtelierShapes.CornerMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = lastName,
-                    onValueChange = { if (it.length <= MAX_NAME_LENGTH) onLastNameChange(it) },
-                    label = { Text("Last name") },
-                    singleLine = true,
-                    shape = AtelierShapes.CornerMedium,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
-                OutlinedTextField(
-                    value = age,
-                    onValueChange = onAgeChange,
-                    label = { Text("Age") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = AtelierShapes.CornerMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = designation,
-                    onValueChange = {
-                        if (it.length <= MAX_DESIGNATION_LENGTH) onDesignationChange(it)
-                    },
-                    label = { Text("Designation") },
-                    placeholder = { Text("e.g. Master Tailor") },
-                    singleLine = true,
-                    shape = AtelierShapes.CornerMedium,
-                    modifier = Modifier.weight(2f)
-                )
-            }
+            val next = KeyboardOptions(imeAction = ImeAction.Next)
+            val field = MaterialTheme.colorScheme.surfaceContainerHighest
+            AuthField(
+                rememberBoundFieldState(firstName, onFirstNameChange),
+                "First name",
+                keyboardOptions = next,
+                inputTransformation = filterInput { it.takeIf { t -> t.length <= MAX_NAME_LENGTH } },
+                container = field
+            )
+            AuthField(
+                rememberBoundFieldState(lastName, onLastNameChange),
+                "Last name",
+                keyboardOptions = next,
+                inputTransformation = filterInput { it.takeIf { t -> t.length <= MAX_NAME_LENGTH } },
+                container = field
+            )
+            AuthField(
+                rememberBoundFieldState(age, onAgeChange),
+                "Age",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                inputTransformation = filterInput { InputFilters.digitsTruncated(it, MAX_AGE_DIGITS) },
+                container = field
+            )
+            AuthField(
+                rememberBoundFieldState(designation, onDesignationChange),
+                "Designation",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                inputTransformation = filterInput { it.takeIf { t -> t.length <= MAX_DESIGNATION_LENGTH } },
+                supportingText = "For example, Master Tailor",
+                container = field
+            )
         }
     }
 }
@@ -398,32 +406,30 @@ private fun SignInMethodsCard(
     onAddGoogle: () -> Unit = {},
     onAddPhone: () -> Unit = {}
 ) {
-    SectionCard {
+    SectionCard("Sign-in methods") {
         Column(
             modifier = Modifier.padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
-            Text("Sign-in Methods", style = MaterialTheme.typography.titleMediumStrong)
             Text(
                 "All of these open the same account. Add a second one so you can still get in if you lose one.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (methods.isEmpty()) {
                 Text(
-                    "No sign-in methods linked yet.",
+                    "No sign-in methods linked yet",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 methods.forEach { method ->
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(method.label, style = MaterialTheme.typography.bodyMediumStrong)
+                        Text(method.label, style = MaterialTheme.typography.bodyMediumEmphasized)
                         Text(
                             method.value,
                             style = MaterialTheme.typography.bodyMedium,
@@ -433,12 +439,12 @@ private fun SignInMethodsCard(
                 }
             }
             if (canAddGoogle) {
-                androidx.compose.material3.OutlinedButton(onClick = onAddGoogle, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onAddGoogle, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text("Add a Google account")
                 }
             }
             if (canAddPhone) {
-                androidx.compose.material3.OutlinedButton(onClick = onAddPhone, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onAddPhone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text("Add a phone number")
                 }
             }
@@ -458,24 +464,11 @@ private fun SignInMethodsCard(
  */
 @Composable
 private fun AccessLevelCard(level: AccessLevel, confirmed: Boolean) {
-    SectionCard {
+    SectionCard("Level of access") {
         Column(
             modifier = Modifier.padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
-            ) {
-                Icon(
-                    Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(AccessIconSize),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text("Level of Access", style = MaterialTheme.typography.titleMediumStrong)
-            }
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
@@ -486,18 +479,18 @@ private fun AccessLevelCard(level: AccessLevel, confirmed: Boolean) {
                     modifier = Modifier.size(AccessIconSize),
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text(level.label, style = MaterialTheme.typography.labelLargeStrong)
+                Text(level.label, style = MaterialTheme.typography.labelLargeEmphasized)
             }
 
             Text(
-                level.description,
+                level.describe(com.sc.biap.ui.isShop()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
                 if (confirmed) {
-                    "Only an admin can change this."
+                    "Only an Owner or Admin can change this"
                 } else {
                     // Never claim a level we could not actually read: showing "Viewer" as
                     // fact when the lookup failed would be a lie about someone's access.
@@ -518,15 +511,18 @@ private fun AccessLevelCard(level: AccessLevel, confirmed: Boolean) {
 
 // #region 8. Helper Utilities
 
-/** One silhouette for every card on this screen, defined once so they cannot drift apart. */
+/** A section title over its card, defined once so the cards cannot drift apart. */
 @Composable
-private fun SectionCard(content: @Composable () -> Unit) {
-    Card(
-        shape = AtelierShapes.CornerLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        content()
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(title)
+        Card(
+            shape = AtelierShapes.CornerLarge,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            content()
+        }
     }
 }
 // #endregion

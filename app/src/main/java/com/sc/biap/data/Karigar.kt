@@ -65,21 +65,6 @@ object Activities {
     val DEFAULTS: List<String> = listOf(MAKING, KATHA, EMBROIDERY, DYEING, PRINTING)
 }
 
-/** The karigars a fresh database starts with. Added once, then owned by the Hub. */
-val DEFAULT_KARIGARS: List<String> = listOf(
-    "Umesh Devaliya",
-    "Saleem Master",
-    "Bablu",
-    "Sandeep",
-    "Dinesh Soni",
-    "Babli",
-    "Atul",
-    "Israr",
-    "Mohd. Yusuf",
-    "Rakesh Vanra",
-    "Deen Mohd."
-)
-
 /**
  * The key two spellings of the same person share.
  *

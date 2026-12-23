@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,19 +35,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -68,23 +69,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.data.Design
 import com.sc.biap.data.Order
 import com.sc.biap.data.orderedSizeLabel
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.main.DesignThumbnail
 import com.sc.biap.ui.main.rupees
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.sc.biap.util.dateTimeText
 
 // #region 1. Local constants & config
 
-private val CardRadius = 28.dp
 private val BadgeSize = 52.dp
 
 /**
@@ -96,7 +99,10 @@ private val BadgeSize = 52.dp
  */
 private val CarouselHeight = 150.dp
 private val CarouselItemWidth = 112.dp
-private val CarouselItemRadius = 22.dp
+private val LineCountWidth = 36.dp
+
+/** Room for the navigation bar the list scrolls underneath. */
+private val TabBarClearance = 96.dp
 
 // #endregion
 
@@ -111,26 +117,30 @@ fun OrdersList(
     onCancel: (Order) -> Unit,
     modifier: Modifier = Modifier,
     /** Room at the end for the navigation bar the list now scrolls underneath. */
-    bottomClearance: Dp = 96.dp
+    bottomClearance: Dp = TabBarClearance,
+    listState: LazyListState = rememberLazyListState()
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = 4.dp,
+            start = AtelierSpacing.Base,
+            end = AtelierSpacing.Base,
+            top = AtelierSpacing.Micro,
             bottom = bottomClearance
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         items(orders, key = { it.id }) { order ->
-            OrderCard(
-                order = order,
-                designs = designs,
-                onEdit = { onEdit(order) },
-                onRepeat = { onRepeat(order) },
-                onCancel = { onCancel(order) }
-            )
+            Box(itemMotion()) {
+                OrderCard(
+                    order = order,
+                    designs = designs,
+                    onEdit = { onEdit(order) },
+                    onRepeat = { onRepeat(order) },
+                    onCancel = { onCancel(order) }
+                )
+            }
         }
     }
 }
@@ -159,23 +169,24 @@ private fun OrderCard(
     var expanded by rememberSaveable(order.id) { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val stamp = remember(order.createdAt) {
-        SimpleDateFormat("d MMM · HH:mm", Locale.getDefault()).format(Date(order.createdAt))
+        dateTimeText(context, order.createdAt)
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CardRadius))
+            .clip(AtelierShapes.CornerLarge)
             .background(scheme.surfaceContainerHigh)
-            .clickable { expanded = !expanded }
-            .padding(vertical = 20.dp)
+            .clickable(onClickLabel = if (expanded) "Hide pieces" else "Show pieces", role = Role.Button) { expanded = !expanded }
+            .padding(vertical = AtelierSpacing.Base)
     ) {
         OrderCarousel(order = order, designs = designs)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(AtelierSpacing.Base))
 
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = AtelierSpacing.Base),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -192,7 +203,7 @@ private fun OrderCard(
                 )
             }
 
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(AtelierSpacing.Base))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -231,7 +242,7 @@ private fun OrderCard(
                         // Said rather than hidden. A total that quietly omits unpriced pieces
                         // reads as the real figure, and it is not.
                         Text(
-                            "some unpriced",
+                            "Some unpriced",
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant
                         )
@@ -241,26 +252,26 @@ private fun OrderCard(
 
             Icon(
                 if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Hide pieces" else "Show pieces",
+                contentDescription = null,
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp)
+                modifier = Modifier.padding(start = AtelierSpacing.Compact)
             )
         }
 
         if (expanded) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(AtelierSpacing.Base))
             order.lines.forEach { line ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                        .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${line.quantity}×",
                         style = MaterialTheme.typography.titleSmall,
                         color = scheme.primary,
-                        modifier = Modifier.width(36.dp)
+                        modifier = Modifier.widthIn(min = LineCountWidth)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -287,29 +298,26 @@ private fun OrderCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(AtelierSpacing.Compact))
 
             // Edit and Cancel together: they are the two things that can happen to an order,
             // and both move stock. Edit leads, in the ordinary content colour, because it is
             // the recoverable one - Cancel keeps the error colour it has always had.
             // Orders move stock, so only those who change the catalogue act on them.
             if (com.sc.biap.ui.editsCatalogue()) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                FlowRow(modifier = Modifier.padding(horizontal = AtelierSpacing.Cozy)) {
                     TextButton(onClick = onEdit, shapes = ButtonDefaults.shapes()) {
                         Icon(
                             Icons.Default.Edit,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(ButtonDefaults.IconSize)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(AtelierSpacing.Compact))
                         Text("Edit order")
                     }
                     TextButton(onClick = onRepeat, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(AtelierSpacing.Compact))
                         Text("Order again")
                     }
                     TextButton(
@@ -320,9 +328,9 @@ private fun OrderCard(
                         Icon(
                             Icons.AutoMirrored.Filled.Undo,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(ButtonDefaults.IconSize)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(AtelierSpacing.Compact))
                         Text("Cancel order")
                     }
                 }
@@ -369,8 +377,8 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
     HorizontalMultiBrowseCarousel(
         state = state,
         preferredItemWidth = CarouselItemWidth,
-        itemSpacing = 8.dp,
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        itemSpacing = AtelierSpacing.Compact,
+        contentPadding = PaddingValues(horizontal = AtelierSpacing.Base),
         modifier = Modifier
             .fillMaxWidth()
             .height(CarouselHeight)
@@ -389,7 +397,7 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .maskClip(RoundedCornerShape(CarouselItemRadius))
+                .maskClip(AtelierShapes.CornerMedium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
@@ -426,7 +434,7 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
             )
         }
     }
@@ -438,29 +446,16 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
 
 @Composable
 internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Cancel this order?") },
-        text = {
-            Text(
-                "The $pieces ${if (pieces == 1) "piece" else "pieces"} on it go " +
-                    "back into stock, and the order is removed from this list. Nothing else " +
-                    "about the designs changes.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
-            ) { Text("Cancel order") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Keep it") }
-        }
+    DangerDialog(
+        title = "Cancel this order?",
+        body = "The $pieces ${if (pieces == 1) "piece" else "pieces"} on it go " +
+            "back into stock, and the order is removed from this list. Nothing else " +
+            "about the designs changes.",
+        verb = "Cancel order",
+        // "Cancel" would read as the action itself here.
+        dismissLabel = "Keep it",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm
     )
 }
 
@@ -468,74 +463,26 @@ internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: ()
 
 // #region 5. The empty state
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OrdersEmptyState(
     hasDesigns: Boolean,
     onNewOrder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scheme = MaterialTheme.colorScheme
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(132.dp)
-                .clip(MaterialShapes.Cookie12Sided.toShape())
-                .background(scheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "0",
-                style = MaterialTheme.typography.displayMedium,
-                color = scheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(28.dp))
-
-        Text(
-            text = "Nothing has gone out yet",
-            style = MaterialTheme.typography.headlineSmallEmphasized,
-            color = scheme.onSurface,
-            letterSpacing = (-0.8).sp
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = if (hasDesigns) {
-                "Make an order to pick pieces off your catalogue. Whatever you pick comes " +
-                    "straight out of the stock in Inventory."
-            } else {
-                "There is nothing to order yet. Add a design with its sizes and stock in the " +
-                    "Inventory tab first."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(280.dp)
-        )
-
-        if (hasDesigns) {
-            Spacer(Modifier.height(28.dp))
-            Button(
-                onClick = onNewOrder,
-                shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(percent = 50)),
-                modifier = Modifier.height(64.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(10.dp))
-                Text("Make first order", style = MaterialTheme.typography.titleMedium)
-            }
-        }
-    }
+    EmptyState(
+        icon = Icons.Default.LocalShipping,
+        title = "Nothing has gone out yet",
+        body = if (hasDesigns) {
+            "Make an order to pick pieces off your catalogue. Whatever you pick comes " +
+                "straight out of the stock in Inventory."
+        } else {
+            "There is nothing to order yet. Add a design with its sizes and stock in the " +
+                "Inventory tab first."
+        },
+        modifier = modifier.fillMaxSize(),
+        actionLabel = if (hasDesigns) "Make first order" else null,
+        onAction = onNewOrder
+    )
 }
 
 // #endregion

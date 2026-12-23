@@ -15,7 +15,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,14 +23,13 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.canhub.cropper.CropImageView
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.BiapTheme
-import com.sc.biap.theme.titleLargeStrong
+import com.sc.biap.ui.auth.AuthBackButton
 
 // #region 1. Launcher
 /**
@@ -94,16 +92,17 @@ class CropPhotoActivity : ComponentActivity() {
         var saving by mutableStateOf(false)
         // Cropping does nothing until the photo has loaded, so "Use photo" waits for it.
         var loaded by mutableStateOf(false)
+        var failed by mutableStateOf(false)
         val cropper = CropImageView(this).apply {
             guidelines = CropImageView.Guidelines.ON_TOUCH
-            setOnSetImageUriCompleteListener { _, _, error -> if (error != null) fail() else loaded = true }
+            setOnSetImageUriCompleteListener { _, _, error -> if (error != null) failed = true else loaded = true }
             setOnCropImageCompleteListener { _, result ->
                 val cropped = result.uriContent
                 if (result.isSuccessful && cropped != null) {
                     setResult(RESULT_OK, Intent().setData(cropped))
                     finish()
                 } else {
-                    fail()
+                    failed = true
                 }
             }
             setImageUriAsync(source)
@@ -113,10 +112,8 @@ class CropPhotoActivity : ComponentActivity() {
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text("Crop photo", style = MaterialTheme.typography.titleLargeStrong) },
-                            navigationIcon = {
-                                IconButton(onClick = ::finish) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                            },
+                            title = { Text("Crop photo") },
+                            navigationIcon = { AuthBackButton(::finish) },
                             actions = {
                                 IconButton(onClick = { cropper.rotateImage(90) }) {
                                     Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate")
@@ -135,13 +132,16 @@ class CropPhotoActivity : ComponentActivity() {
                         )
                     }
                 ) { padding -> AndroidView({ cropper }, Modifier.fillMaxSize().padding(padding)) }
+                if (failed) {
+                    AlertDialog(
+                        onDismissRequest = ::finish,
+                        title = { Text("Could not crop") },
+                        text = { Text("That photo could not be cropped") },
+                        confirmButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = ::finish) { Text("Close") } }
+                    )
+                }
             }
         }
-    }
-
-    private fun fail() {
-        Toast.makeText(this, "That photo could not be cropped.", Toast.LENGTH_LONG).show()
-        finish()
     }
 }
 // #endregion

@@ -68,6 +68,9 @@ class NewOrderViewModel(
 
     val isEditing: Boolean = orderId != null
 
+    /** False until the catalogue has been read, so "nothing in stock" never flashes first. */
+    val ready: StateFlow<Boolean> = dataRepository.isDatabaseReady
+
     /** The search field's own text. The field edits it; [query] follows it. */
     val queryField = TextFieldState()
     private val _query = MutableStateFlow("")
@@ -127,7 +130,7 @@ class NewOrderViewModel(
                 }.toMap()
                 _picks.value = picks
                 if (picks != wanted) {
-                    _error.value = "Some pieces have less stock now, so their quantities were reduced."
+                    _error.value = "Some pieces have less stock now, so their quantities were reduced"
                 }
             }
         }
@@ -140,7 +143,7 @@ class NewOrderViewModel(
                     _picks.value = _held.value
                     recordedPrices.value = byKey.mapValues { (_, lines) -> lines.first().unitPrice }
                 } else {
-                    _error.value = "That order no longer exists."
+                    _error.value = "That order no longer exists"
                 }
                 _loading.value = false
             }

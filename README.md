@@ -121,3 +121,9 @@ live encrypted in the signed-in user's Google Drive `appDataFolder`.
 ## License
 
 Proprietary - all rights reserved. See [LICENSE](LICENSE). Security reports: [SECURITY.md](SECURITY.md).
+
+## Sending an update to installed phones
+
+Phones that installed BIAP from the download link update themselves. Raise `versionCode` and
+`versionName` in `app/build.gradle.kts`, run `python tools/publish_release.py`, try the file on a
+test phone, then run `python tools/publish_release.py --go-live`.

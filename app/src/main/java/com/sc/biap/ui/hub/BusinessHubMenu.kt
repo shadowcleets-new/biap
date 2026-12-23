@@ -11,48 +11,41 @@
  *   never the thing being looked for.
  *
  * Each row says what is behind it rather than only naming it, because "Work management" on
- * its own does not distinguish itself from "Karigar and activities management" to anyone who
+ * its own does not distinguish itself from "Karigars & activities" to anyone who
  * has not already used both.
  */
 package com.sc.biap.ui.hub
 
 // #region Imports
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,11 +56,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.AttributeDrift
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.components.AtelierSheet
+import com.sc.biap.ui.components.DangerDialog
+import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SmallAction
 // #endregion
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BusinessHubScreen(
     /** Null when shown as the Workshop tab, which has the app's own header instead. */
@@ -83,6 +84,7 @@ fun BusinessHubScreen(
     val attributeDrifts by viewModel.attributeDrifts.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
+    val anyLate by viewModel.anyLate.collectAsStateWithLifecycle()
     var tidyingAttributes by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
@@ -100,38 +102,34 @@ fun BusinessHubScreen(
     val activities = state.activities.size
     val piecesOut = outWithKarigars.sumOf { it.pieces }
 
-    Scaffold(
+    ScreenScaffold(
         modifier = modifier,
         // As a tab, the app's own header and bottom bar already account for the system bars.
         contentWindowInsets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbars) },
-        topBar = {
-            if (onBack != null) {
-                TopAppBar(
-                    title = { Text("Business Hub") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                )
-            }
-        }
+        title = "Workshop",
+        onBack = onBack
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
+            val rows = if (attributeDrifts.isEmpty()) 3 else 4
             HubMenuRow(
+                index = 0,
+                count = rows,
                 icon = Icons.Default.Groups,
-                title = "Karigar and activities management",
-                body = "Who works here and what each of them does.",
+                title = "Karigars & activities",
+                body = "Who works here and what each of them does",
                 // The standing arrangement, stated as counts so the row says whether it has
                 // been set up without the owner having to open it to find out.
                 status = when {
+                    !state.loaded -> "Loading…"
+
                     people == 0 -> "No karigars yet"
 
                     else -> "$people ${if (people == 1) "karigar" else "karigars"} · " +
@@ -140,32 +138,40 @@ fun BusinessHubScreen(
                 onClick = onKarigarsAndActivities
             )
             HubMenuRow(
+                index = 1,
+                count = rows,
                 icon = Icons.Default.LocalShipping,
                 title = "Work management",
-                body = "Pieces out with karigars, and how long they have been gone.",
+                body = "Pieces out with karigars, and how long they have been gone",
                 status = when {
                     piecesOut == 0 -> "Nothing out"
 
                     else -> "$piecesOut ${if (piecesOut == 1) "piece" else "pieces"} out " +
-                        "with ${outWithKarigars.size} ${if (outWithKarigars.size == 1) "karigar" else "karigars"}"
+                        "with ${outWithKarigars.size} ${if (outWithKarigars.size == 1) "karigar" else "karigars"}" +
+                        // Said in words too, not by the colour alone.
+                        if (anyLate) " · Some need chasing" else ""
                 },
                 // Something overdue is the one fact worth carrying to the front door, since
                 // the whole point of the screen behind it is noticing before being told.
-                alert = outWithKarigars.any { it.oldestDaysOut >= com.sc.biap.data.JOB_OVERDUE_DAYS },
+                alert = anyLate,
                 onClick = onWorkManagement
             )
             HubMenuRow(
+                index = 2,
+                count = rows,
                 icon = Icons.Default.Tune,
-                title = "Settings",
-                body = "Choices made once for the whole business.",
-                status = "Sizes: " + com.sc.biap.data.HouseSizes.sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) },
+                title = "Sizes",
+                body = "The sizes New design offers",
+                status = com.sc.biap.data.HouseSizes.sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) },
                 onClick = onSettings
             )
             if (attributeDrifts.isNotEmpty()) {
                 HubMenuRow(
+                    index = 3,
+                    count = rows,
                     icon = Icons.Default.AutoFixHigh,
                     title = "Attribute spellings",
-                    body = "Same fabric, work or colour written more than one way.",
+                    body = "Same fabric, work or colour written more than one way",
                     status = "${attributeDrifts.size} ${if (attributeDrifts.size == 1) "group needs" else "groups need"} tidying",
                     onClick = { tidyingAttributes = true }
                 )
@@ -174,102 +180,105 @@ fun BusinessHubScreen(
     }
 
     if (tidyingAttributes && attributeDrifts.isNotEmpty()) {
-        AttributeTidyDialog(
+        var asking by remember { mutableStateOf<Respelling?>(null) }
+        AttributeTidySheet(
             drifts = attributeDrifts,
-            onUnify = viewModel::unifyAttribute,
+            onUnify = { field, from, to -> asking = Respelling(field, from, to, viewModel.designsToRespell(field, from, to)) },
             onDismiss = { tidyingAttributes = false }
         )
+        asking?.let { change ->
+            DangerDialog(
+                title = "Change spelling on ${change.count} ${if (change.count == 1) "design" else "designs"}?",
+                body = "Their ${change.field} will read \"${change.to}\". The other spellings are replaced",
+                verb = "Change spelling",
+                onDismiss = { asking = null },
+                onConfirm = {
+                    asking = null
+                    viewModel.unifyAttribute(change.field, change.from, change.to)
+                }
+            )
+        }
     }
 }
 
+private class Respelling(val field: String, val from: Set<String>, val to: String, val count: Int)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AttributeTidyDialog(
+private fun AttributeTidySheet(
     drifts: List<AttributeDrift>,
     onUnify: (field: String, fromValues: Set<String>, toValue: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Tidy attribute spellings") },
-        text = {
+    AtelierSheet(onDismiss) {
+        Text(
+            "Tidy attribute spellings",
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            "Pick the spelling to keep for each field. Every active design with one of " +
+                "the other spellings will update to match.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant
+        )
+        drifts.forEach { drift ->
+            var selected by remember(drift.field, drift.value.spellings) {
+                mutableStateOf(drift.value.canonical)
+            }
             Column(
                 modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .fillMaxWidth()
+                    .clip(AtelierShapes.CornerMedium)
+                    .background(scheme.surfaceContainerHighest)
+                    .padding(AtelierSpacing.Cozy),
+                verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
             ) {
-                Text(
-                    "Pick the spelling to keep for each field. Every active design with one of " +
-                        "the other spellings will update to match.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-                drifts.forEach { drift ->
-                    var selected by remember(drift.field, drift.value.spellings) {
-                        mutableStateOf(drift.value.canonical)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.surfaceContainerHigh)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = drift.field,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${drift.value.uses} uses",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            drift.orderedSpellings.forEach { spelling ->
-                                FilterChip(
-                                    selected = spelling == selected,
-                                    onClick = { selected = spelling },
-                                    label = { Text(spelling) }
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    onUnify(drift.field, drift.value.spellings, selected)
-                                }
-                            ) {
-                                Text("Use \"$selected\"")
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = drift.field,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${drift.value.uses} uses",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                    drift.orderedSpellings.forEach { spelling ->
+                        FilterChip(
+                            selected = spelling == selected,
+                            onClick = { selected = spelling },
+                            label = { Text(spelling) }
+                        )
                     }
                 }
+                SmallAction(
+                    label = "Use \"$selected\"",
+                    onClick = { onUnify(drift.field, drift.value.spellings, selected) },
+                    modifier = Modifier.align(Alignment.End)
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
         }
-    )
+        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.align(Alignment.End)) {
+            Text("Done")
+        }
+    }
 }
 
 // #region Pieces
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HubMenuRow(
+    index: Int,
+    count: Int,
     icon: ImageVector,
     title: String,
     body: String,
@@ -278,31 +287,22 @@ private fun HubMenuRow(
     alert: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (alert) scheme.errorContainer else scheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val ink = if (alert) scheme.onErrorContainer else scheme.onSurface
-        val quietInk = if (alert) scheme.onErrorContainer else scheme.onSurfaceVariant
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = ink)
-            Spacer(Modifier.size(2.dp))
-            Text(body, style = MaterialTheme.typography.bodySmall, color = quietInk)
-            Spacer(Modifier.size(6.dp))
-            Text(status, style = MaterialTheme.typography.labelLarge, color = ink)
+    val ink = if (alert) scheme.onErrorContainer else scheme.onSurface
+    val quietInk = if (alert) scheme.onErrorContainer else scheme.onSurfaceVariant
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = if (alert) scheme.errorContainer else scheme.surfaceContainerHigh
+        ),
+        leadingContent = { Icon(icon, contentDescription = null, tint = ink) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = quietInk) },
+        supportingContent = {
+            Column {
+                Text(body, color = quietInk)
+                Text(status, style = MaterialTheme.typography.labelLarge, color = ink)
+            }
         }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = quietInk
-        )
-    }
+    ) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized, color = ink) }
 }
 // #endregion

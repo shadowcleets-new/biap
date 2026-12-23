@@ -125,6 +125,21 @@ class AddDesignViewModel(private val repository: DataRepository) : ViewModel() {
         }
     }
 
+    /** Undo of [onImageRemoved]: back in its old place. */
+    fun restorePhoto(index: Int, path: String) {
+        _uiState.update { current ->
+            if (current.photoPaths.size >= Design.MAX_PHOTOS || path in current.photoPaths) {
+                current
+            } else {
+                current.copy(photoPaths = current.photoPaths.toMutableList().apply { add(index.coerceIn(0, size), path) })
+            }
+        }
+    }
+
+    fun restoreCustomField(key: String, value: String, index: Int) {
+        _uiState.update { it.copy(customFields = it.customFields.withFieldAt(key, value, index)) }
+    }
+
     fun updateSizeInventory(size: String, stock: Int, price: Long, enabled: Boolean, restoreFromCache: Boolean = false) {
         _uiState.update { current ->
             val updated = current.sizes.toMutableList()

@@ -4,25 +4,8 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * @file Color.kt
- * @description BIAP palette — instrumentation, not fashion.
- *
- * Values come from the BIAP identity spec designed in Lovable. The constant NAMES are
- * unchanged from the previous "Contemporary Heritage" palette on purpose: they are
- * referenced from a dozen files, and renaming them would be a large diff that changes
- * nothing a user can see. Only the values moved.
- *
- * THE IDEA:
- *   Deep blue-black ink rather than pure black, so surfaces stack in four legible layers
- *   under workshop lighting: background -> surface -> raised -> outline.
- *
- *   Brass (#E8B23A) is the single brand voice. It is deliberately reserved for identity,
- *   focus and primary action so it never competes with the data on screen. Cyan carries
- *   data emphasis instead. Status colours are tuned to similar perceptual weight so a
- *   stock table reads at a glance rather than one colour shouting over the others.
- *
- * CONTRAST:
- *   Text pairings hold WCAG AA. Brass and cyan both take INK as their "on" colour rather
- *   than white - white on brass fails, and that mistake is easy to make later.
+ * @description The only fixed colours: warning and success. Every other colour is a Material
+ *   role seeded from the wallpaper in Theme.kt.
  */
 
 // --- Status -----------------------------------------------------------------

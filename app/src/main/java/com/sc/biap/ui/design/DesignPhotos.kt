@@ -43,40 +43,54 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.DesignImageState
+import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.rememberDesignImage
 
 // #region 1. Local constants & config
 
 /** Tall enough to show a full-length garment without dominating the screen. */
 private val PagerHeight = 400.dp
-private val ThumbWidth = 68.dp
-private val ThumbRadius = 16.dp
+private val ThumbWidth = 88.dp
 private val ThumbAspect = 3f / 4f
-private val RemoveBadge = 22.dp
+private val ThumbIconSize = 24.dp
+private val SelectedStroke = 2.dp
+private val RemoveTarget = 48.dp
+private val RemoveBadge = 24.dp
+private val RemoveIcon = 16.dp
+private val FrameIconSize = 32.dp
+private val PagerIconSize = 40.dp
+private val DotActive = 8.dp
+private val DotIdle = 6.dp
 
 // #endregion
 
@@ -90,12 +104,13 @@ private val RemoveBadge = 22.dp
  * Drive, and saying "no photo" would send somebody off to re-shoot a design that never needed
  * it.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DesignPhotoFrame(
     photo: DesignPhoto,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    iconSize: Dp = 32.dp
+    iconSize: Dp = FrameIconSize
 ) {
     val image = rememberDesignImage(photo.localPath, photo.ref)
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -111,22 +126,22 @@ fun DesignPhotoFrame(
                 contentScale = ContentScale.Fit
             )
 
-            DesignImageState.Loading -> CircularProgressIndicator(
-                modifier = Modifier.size(iconSize),
-                strokeWidth = 2.dp
-            )
+            DesignImageState.Loading -> LoadingIndicator(modifier = Modifier.size(iconSize))
 
             DesignImageState.Unavailable -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { image.retry() }.padding(8.dp)
+                modifier = Modifier
+                    .clickable(role = Role.Button) { image.retry() }
+                    .minimumInteractiveComponentSize()
+                    .padding(AtelierSpacing.Compact)
             ) {
                 Icon(
                     Icons.Default.PhotoCamera,
-                    contentDescription = "Photo unavailable - tap to retry",
+                    contentDescription = "Photo unavailable",
                     modifier = Modifier.size(iconSize),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(AtelierSpacing.Micro))
                 Text(
                     "Tap to retry",
                     style = MaterialTheme.typography.labelSmall,
@@ -137,7 +152,7 @@ fun DesignPhotoFrame(
 
             DesignImageState.Lost -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(AtelierSpacing.Base)
             ) {
                 Icon(
                     Icons.Default.BrokenImage,
@@ -145,7 +160,7 @@ fun DesignPhotoFrame(
                     modifier = Modifier.size(iconSize),
                     tint = MaterialTheme.colorScheme.error
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(AtelierSpacing.Micro))
                 Text(
                     "This photo never reached your backup and is no longer on this phone. Please add it again.",
                     style = MaterialTheme.typography.labelMedium,
@@ -200,7 +215,7 @@ fun DesignPhotoPager(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(PagerHeight)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(AtelierShapes.CornerLarge)
                 .background(scheme.surfaceContainerHigh)
         ) {
             HorizontalPager(state = state, modifier = Modifier.fillMaxSize()) { index ->
@@ -208,25 +223,25 @@ fun DesignPhotoPager(
                     photo = photos[index],
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
-                    iconSize = 40.dp
+                    iconSize = PagerIconSize
                 )
             }
 
             // Which photo the catalogue row and the order carousel are using is a fact worth
             // stating on the record, not something to infer from position.
             if (state.currentPage == 0 && photos.size > 1) {
-                OverlayPill("COVER", Modifier.align(Alignment.TopStart).padding(16.dp))
+                OverlayPill("Cover", Modifier.align(Alignment.TopStart).padding(AtelierSpacing.Base))
             }
             if (photos.size > 1) {
                 OverlayPill(
                     "${state.currentPage + 1} / ${photos.size}",
-                    Modifier.align(Alignment.TopEnd).padding(16.dp)
+                    Modifier.align(Alignment.TopEnd).padding(AtelierSpacing.Base)
                 )
             }
         }
 
         if (photos.size > 1) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(AtelierSpacing.Compact))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
@@ -235,8 +250,8 @@ fun DesignPhotoPager(
                     val active = index == state.currentPage
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .size(if (active) 8.dp else 6.dp)
+                            .padding(horizontal = AtelierSpacing.Micro)
+                            .size(if (active) DotActive else DotIdle)
                             .clip(CircleShape)
                             .background(if (active) scheme.primary else scheme.outlineVariant)
                     )
@@ -253,7 +268,7 @@ private fun OverlayPill(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Micro)
     ) {
         Text(
             text,
@@ -289,65 +304,68 @@ fun DesignPhotoStrip(
 
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(vertical = 4.dp)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
+        contentPadding = PaddingValues(vertical = AtelierSpacing.Micro)
     ) {
         itemsIndexed(photos, key = { index, photo -> "${index}_${photo.localPath}_${photo.ref}" }) { index, photo ->
-            Box {
+            Box(itemMotion()) {
                 Box(
                     modifier = Modifier
                         .width(ThumbWidth)
                         .aspectRatio(ThumbAspect)
-                        .clip(RoundedCornerShape(ThumbRadius))
+                        .clip(AtelierShapes.CornerSmall)
                         .background(scheme.surfaceContainerHighest)
                         .then(
                             if (index == selected) {
-                                Modifier.border(2.dp, scheme.primary, RoundedCornerShape(ThumbRadius))
+                                Modifier.border(SelectedStroke, scheme.primary, AtelierShapes.CornerSmall)
                             } else {
                                 Modifier
                             }
                         )
-                        .clickable { onSelect(index) }
+                        .clickable(role = Role.Button) { onSelect(index) }
+                        .semantics {
+                            contentDescription = "Photo ${index + 1} of ${photos.size}"
+                            this.selected = index == selected
+                        }
                 ) {
                     DesignPhotoFrame(
                         photo = photo,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        iconSize = 20.dp
+                        iconSize = ThumbIconSize
                     )
                     if (index == 0 && photos.size > 1) {
                         // Which photo is the cover is not cosmetic - it is the one the
                         // catalogue, the order carousel and every thumbnail will use.
-                        Text(
-                            "COVER",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .padding(vertical = 2.dp),
-                            textAlign = TextAlign.Center
-                        )
+                        OverlayPill("Cover", Modifier.align(Alignment.BottomCenter).padding(AtelierSpacing.Micro))
                     }
                 }
 
                 if (editable) {
+                    // A 48dp target around a smaller badge.
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(RemoveBadge)
+                            .size(RemoveTarget)
                             .clip(CircleShape)
-                            .background(scheme.errorContainer)
-                            .clickable { onRemove(index) },
-                        contentAlignment = Alignment.Center
+                            .clickable(role = Role.Button) { onRemove(index) },
+                        contentAlignment = Alignment.TopEnd
                     ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Remove photo ${index + 1}",
-                            tint = scheme.onErrorContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(AtelierSpacing.Micro)
+                                .size(RemoveBadge)
+                                .clip(CircleShape)
+                                .background(scheme.errorContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Remove photo ${index + 1}",
+                                tint = scheme.onErrorContainer,
+                                modifier = Modifier.size(RemoveIcon)
+                            )
+                        }
                     }
                 }
             }
@@ -359,9 +377,9 @@ fun DesignPhotoStrip(
                     modifier = Modifier
                         .width(ThumbWidth)
                         .aspectRatio(ThumbAspect)
-                        .clip(RoundedCornerShape(ThumbRadius))
+                        .clip(AtelierShapes.CornerSmall)
                         .background(scheme.surfaceContainerHigh)
-                        .clickable(onClick = onAdd),
+                        .clickable(role = Role.Button, onClick = onAdd),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {

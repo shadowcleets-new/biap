@@ -27,14 +27,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,15 +51,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.StockState
 import com.sc.biap.data.state
 import com.sc.biap.data.stats
+import com.sc.biap.theme.AtelierCorners
+import com.sc.biap.theme.AtelierShapes
+import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.theme.atelierShape
 import com.sc.biap.util.SizeUtils
 
 /**
@@ -69,11 +77,11 @@ import com.sc.biap.util.SizeUtils
  */
 private val ThumbWidth = 104.dp
 private val ThumbHeight = 138.dp
-private val ThumbRadius = 26.dp
 private val CellSize = 52.dp
 private val CellWidth = 52.dp
-private val CellGap = 6.dp
-private val RowRadius = 28.dp
+private val DashWidth = 1.5.dp
+private val DashOn = 4.dp
+private val DashOff = 3.dp
 
 @Composable
 fun CatalogueRow(
@@ -94,7 +102,7 @@ fun CatalogueRow(
     // and springs back. fastSpatialSpec is the lowest-damped token in the scheme (0.6), which
     // is what makes it read as physical rather than as a fade.
     val radius by animateDpAsState(
-        targetValue = if (pressed) RowRadius - 10.dp else RowRadius,
+        targetValue = if (pressed) AtelierCorners.Medium else AtelierCorners.Large,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "rowRadius"
     )
@@ -111,16 +119,16 @@ fun CatalogueRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
+            .clip(atelierShape(radius))
             .background(container)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(16.dp)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(AtelierSpacing.Base)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)) {
             Box(
                 modifier = Modifier
                     .size(width = ThumbWidth, height = ThumbHeight)
-                    .clip(RoundedCornerShape(ThumbRadius))
+                    .clip(AtelierShapes.CornerSmall)
                     .background(scheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) { thumbnail(ThumbWidth) }
@@ -130,22 +138,20 @@ fun CatalogueRow(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = design.name,
-                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = scheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            letterSpacing = (-0.5).sp
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = design.category.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = design.category,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            letterSpacing = 1.2.sp
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(AtelierSpacing.Compact))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = stats.units.toString(),
@@ -153,29 +159,30 @@ fun CatalogueRow(
                             color = scheme.onSurface
                         )
                         Text(
-                            text = "UNITS",
+                            text = if (stats.units == 1) "piece" else "pieces",
                             style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                            letterSpacing = 1.2.sp
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(AtelierSpacing.Compact))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Wraps, so the tag drops under the price rather than squeezing it.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     if (com.sc.biap.ui.seesPrices()) {
                         PriceRange(
                             min = stats.minPrice,
                             max = stats.maxPrice,
-                            unpriced = stats.unpricedSizes,
-                            modifier = Modifier.weight(1f)
+                            unpriced = stats.unpricedSizes
                         )
                     } else {
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier)
                     }
                     if (design.isArchived) ArchivedTag() else AttentionTag(stats.outSizes, stats.lowSizes)
                 }
@@ -183,7 +190,7 @@ fun CatalogueRow(
         }
 
         if (design.sizeInventories.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(AtelierSpacing.Cozy))
             SizeMatrix(design.sizeInventories, onSizeClick, onSizeLongPress)
         }
     }
@@ -212,9 +219,11 @@ private fun SizeMatrix(
     // How many cells fit is MEASURED, not assumed. A hardcoded count plus a fixed cell width
     // overflows the moment the phone is narrower than the one it was designed on - and these
     // cells are deliberately fixed-width, so they cannot shrink to compensate.
+    // Cells widen with the phone's text size, so a long size name is not cut off.
+    val cellWidth = CellWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints {
-        val slot = CellWidth + CellGap
-        val capacity = ((maxWidth + CellGap) / slot).toInt().coerceAtLeast(1)
+        val slot = cellWidth + AtelierSpacing.Compact
+        val capacity = ((maxWidth + AtelierSpacing.Compact) / slot).toInt().coerceAtLeast(1)
 
         val visible: List<SizeInventory>
         val hidden: Int
@@ -231,15 +240,16 @@ private fun SizeMatrix(
         // design with three sizes draw three fat slabs and one with six draw six narrow ones,
         // so the cells stop being comparable between rows. A fixed cell means a glance down
         // the list compares like with like, which is the entire job of this strip.
-        Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
             visible.forEach { inventory ->
                 SizeCell(
                     inventory = inventory,
                     onClick = { onSizeClick(inventory) },
-                    onLongClick = { onSizeLongPress(inventory) }
+                    onLongClick = { onSizeLongPress(inventory) },
+                    modifier = Modifier.width(cellWidth)
                 )
             }
-            if (hidden > 0) OverflowCell(hidden)
+            if (hidden > 0) OverflowCell(hidden, Modifier.width(cellWidth))
         }
     }
 }
@@ -253,7 +263,7 @@ private fun SizeCell(
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = inventory.state()
-    val outlineVariant = scheme.outlineVariant
+    val outline = scheme.outline
 
     val container = when (state) {
         StockState.HEALTHY -> scheme.secondaryContainer
@@ -263,36 +273,43 @@ private fun SizeCell(
     val content = when (state) {
         StockState.HEALTHY -> scheme.onSecondaryContainer
         StockState.LOW -> scheme.onTertiaryContainer
-        StockState.OUT -> scheme.outline
+        StockState.OUT -> scheme.onSurfaceVariant
     }
     // Radius tightens as stock falls - a third signal underneath fill and numeral.
     val restingRadius = when (state) {
-        StockState.LOW -> 8.dp
-        else -> 14.dp
+        StockState.LOW -> AtelierCorners.Small
+        else -> AtelierCorners.Medium
     }
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val radius by animateDpAsState(
-        targetValue = if (pressed) restingRadius + 8.dp else restingRadius,
+        targetValue = if (pressed) restingRadius + AtelierSpacing.Compact else restingRadius,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "cellRadius"
     )
 
+    // Only those who change stock get the long press; TalkBack must not offer the others.
+    val edits = com.sc.biap.ui.editsCatalogue()
     val density = LocalDensity.current
     val dashedOutline = remember(density) {
         with(density) {
             Stroke(
-                width = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+                width = DashWidth.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()))
             )
         }
     }
 
     Column(
         modifier = modifier
-            .size(width = CellWidth, height = CellSize)
-            .clip(RoundedCornerShape(radius))
+            .heightIn(min = CellSize)
+            // Low and out are said in words too, not by fill and shape alone.
+            .semantics {
+                if (state == StockState.OUT) stateDescription = "Out of stock"
+                if (state == StockState.LOW) stateDescription = "Running low"
+            }
+            .clip(atelierShape(radius))
             .background(container)
             // Out of stock is drawn as an absence: no fill, a dashed edge, an em-dash. A
             // solid border would read as just another filled state.
@@ -300,7 +317,7 @@ private fun SizeCell(
                 if (state == StockState.OUT) {
                     Modifier.drawBehind {
                         drawRoundRect(
-                            color = outlineVariant,
+                            color = outline,
                             cornerRadius = CornerRadius(radius.toPx()),
                             // Hoisted: this used to build a PathEffect and a Stroke inside
                             // the draw call, so every out-of-stock cell allocated two objects
@@ -317,8 +334,9 @@ private fun SizeCell(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onLongClickLabel = "Change stock",
-                onLongClick = if (com.sc.biap.ui.editsCatalogue()) onLongClick else ({}),
+                role = Role.Button,
+                onLongClickLabel = if (edits) "Change stock" else null,
+                onLongClick = if (edits) onLongClick else null,
                 onClick = onClick
             ),
         verticalArrangement = Arrangement.Center,
@@ -327,9 +345,8 @@ private fun SizeCell(
         Text(
             text = SizeUtils.label(inventory.size.uppercase()),
             style = MaterialTheme.typography.labelSmall,
-            color = content.copy(alpha = 0.75f),
-            maxLines = 1,
-            letterSpacing = 0.6.sp
+            color = content,
+            maxLines = 1
         )
         Text(
             // An em-dash rather than a nought: zero is a number you have, and this is a gap.
@@ -342,12 +359,12 @@ private fun SizeCell(
 }
 
 @Composable
-private fun OverflowCell(hidden: Int) {
+private fun OverflowCell(hidden: Int, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Box(
-        modifier = Modifier
-            .size(width = CellWidth, height = CellSize)
-            .clip(RoundedCornerShape(14.dp))
+        modifier = modifier
+            .heightIn(min = CellSize)
+            .clip(AtelierShapes.CornerMedium)
             .background(scheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
@@ -397,9 +414,9 @@ private fun PriceRange(min: Long?, max: Long?, unpriced: Int, modifier: Modifier
 private fun AttentionTag(out: Int, low: Int) {
     val scheme = MaterialTheme.colorScheme
     val (label, container, content) = when {
-        out > 0 -> Triple("$out OUT", scheme.errorContainer, scheme.onErrorContainer)
-        low > 0 -> Triple("$low LOW", scheme.tertiaryContainer, scheme.onTertiaryContainer)
-        else -> Triple("HEALTHY", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+        out > 0 -> Triple("$out out of stock", scheme.errorContainer, scheme.onErrorContainer)
+        low > 0 -> Triple("$low low", scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        else -> Triple("Healthy", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
     }
     Tag(label, container, content)
 }
@@ -407,7 +424,7 @@ private fun AttentionTag(out: Int, low: Int) {
 @Composable
 private fun ArchivedTag() {
     val scheme = MaterialTheme.colorScheme
-    Tag("ARCHIVED", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+    Tag("Archived", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
 }
 
 @Composable
@@ -417,11 +434,10 @@ private fun Tag(label: String, container: Color, content: Color) {
         style = MaterialTheme.typography.labelSmall,
         color = content,
         maxLines = 1,
-        letterSpacing = 1.2.sp,
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(CircleShape)
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Micro)
     )
 }
 
