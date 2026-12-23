@@ -1,26 +1,26 @@
 [versions]
 credentials = "1.6.0"
 androidGradlePlugin = "9.5.3"
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 androidxLifecycle = "2.11.1"
-androidxActivity = "1.13.0"
-# 2026.11.01 carries material3 1.5.0 stable (Expressive APIs public) and foundation/ui
-# 1.13.0, which require compileSdk 37.1 (set in app/build.gradle.kts).
-androidxComposeBom = "2026.11.01"
+androidxActivity = "1.13.1"
+# 2026.12.00 carries material3 1.5.0 stable (Expressive APIs public) and foundation/ui
+# 1.13.1, which require compileSdk 37.1 (set in app/build.gradle.kts).
+androidxComposeBom = "2026.12.00"
 androidxTest = "1.7.0"
 androidxTestExt = "1.3.0"
 androidxTestRunner = "1.7.0"
 androidxTestEspresso = "3.7.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
-# No longer capped by KSP: KSP2 (2.3.13+) runs outside the Kotlin compiler, and the
-# Kotlin 2.4.21 + KSP 2.3.13 pair built Room codegen green in CI (Dependabot PR #9).
+# Held at 2.4.x on 2026-12-22: CodeQL (2.27.7) cannot analyse Kotlin 2.5.0 yet, and KGP 2.5.0 is
+# not yet certified with AGP 9.5 / Gradle 9.9. Move when a CodeQL release supports it.
 kotlin = "2.4.21"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
 room = "2.8.5"
 # KSP versions its own way now (plain semver, no Kotlin prefix).
-ksp = "2.3.14"
+ksp = "2.3.16"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 androidxWork = "2.12.0"
@@ -29,11 +29,13 @@ androidxWork = "2.12.0"
 # compiler-generated $1 inner classes) and both resolve the same Tink 1.8.0, so the
 # on-disk EncryptedSharedPreferences format is unchanged. Existing installs keep reading.
 androidxSecurity = "1.1.0"
-firebase = "35.2.0"
+firebase = "35.3.0"
 androidxDataStore = "1.3.0"
-androidxBiometric = "1.1.0"
-sqlcipher = "4.21.0"
-coil = "3.6.3"
+androidxBiometric = "1.4.0"
+# Declared because MainActivity and BiometricGate use FragmentActivity directly.
+androidxFragment = "1.9.2"
+sqlcipher = "4.22.0"
+coil = "3.7.0"
 androidxSqlite = "2.7.1"
 
 [libraries]
@@ -51,6 +53,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidxLifecycle" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "androidxLifecycle" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidxBiometric" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "androidxFragment" }
 sqlcipher = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTest" }
@@ -82,8 +85,9 @@ androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", versi
 androidx-glance-material3 = { module = "androidx.glance:glance-material3", version = "1.2.0" }
 # Crop / rotate a design photo when it is added (the maintained CanHub cropper).
 image-cropper = { module = "com.vanniktech:android-image-cropper", version = "4.7.0" }
-zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
+zxing-core = { module = "com.google.zxing:core", version = "3.6.0" }
 # Visual scan: on-device image fingerprints (MobileNet-V3 embedder, model in assets/scan).
+# Held at 1.2.3: 1.3.0 and later need minSdk 28; this app supports 24.
 mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version = "1.2.3" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version = "1.2.1" }

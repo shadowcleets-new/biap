@@ -156,7 +156,7 @@ object WidgetSnapshots {
     /** Widget-picker pictures (Android 15+). Rate-limited by the system, so once per app version. */
     suspend fun publishPreviews(context: Context) {
         if (android.os.Build.VERSION.SDK_INT < 35) return
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        val version = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)).longVersionCode
         if (prefs(context).getLong("previews_for", -1) == version) return
         val manager = androidx.glance.appwidget.GlanceAppWidgetManager(context)
         val ok = listOf(AttentionWidgetReceiver::class, QuickActionsWidgetReceiver::class).all {

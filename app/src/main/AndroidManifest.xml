@@ -101,13 +101,17 @@
                 android:resource="@xml/quick_actions_widget_info" />
         </receiver>
 
-        <!-- Photo crop screen (library). Not reachable from other apps - the library declares it
-             exported, which BIAP does not need - and given an AppCompat theme it can run in. -->
+        <!-- Photo crop screen. Not re-created on rotation or display setting changes, so a
+             half-drawn crop is not lost. -->
+        <activity
+            android:name=".ui.components.CropPhotoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density"
+            android:exported="false" />
+
+        <!-- The library's own crop screen, retired by the library and unused: left out. -->
         <activity
             android:name="com.canhub.cropper.CropImageActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Biap.Crop"
-            tools:replace="android:exported" />
+            tools:node="remove" />
 
         <!-- Pre-fetches Google's QR scanner module at install, so the first scan does not wait. -->
         <meta-data
