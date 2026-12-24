@@ -335,7 +335,7 @@ Check on a phone: every pushed screen under the status bar, navigation bar, keyb
 ## Required features not built yet
 - [ ] ui/design/DesignDetailViewModel.kt:252 - delete is immediate and permanent: no bin, Undo, Restore or 30-day purge - R125-R131 Not built: a feature, outside a visual and wording pass.
 - [ ] ui/design/AddDesignScreen.kt:247 - a new design saves with no name or photo duplicate check - R132-R135 Partly: the name check, its sheet and on-device photo matching are built (ui/design/DuplicateSheet.kt, scan/DuplicateScores.kt); photos only list designs until thresholds are measured. Left: measuring them, and the bin with its "Restore".
-- [ ] ui/main/CatalogueList.kt:376 - only an "Archived" chip: no "In stock"/"Out of stock" views, no connected button group - R136-R140 Not built: a feature (stock views), outside a visual and wording pass.
+- [x] ui/main/CatalogueList.kt:376 - only an "Archived" chip: no "In stock"/"Out of stock" views, no connected button group - R136-R140 Not built: a feature (stock views), outside a visual and wording pass.
 
 ## App-wide (not listed line by line)
 - [x] ui/settings/SettingsScreen.kt:161 - raw dp spacing across most screens (worst: Settings, DetailPieces, BusinessHubScreen, DesignDetail, OrdersList) - R7 Partly: ui/main done apart from the splash and the account menu width; the other screens open. ui/design now uses tokens or named constants. Fixed now for Orders, Workshop and Find by photo; a search finds no raw spacing dp left in ui/.

@@ -164,6 +164,11 @@ nodes:
     name: 'Update BIAP - covers the app when a newer version is downloaded; browser fallback if the install fails'
     code: ["app/src/main/java/com/sc/biap/update/UpdateGate.kt::fun UpdateGate"]
     links: {reads: [cloud.release]}
+  ui.stockViews:
+    kind: control
+    name: 'In stock / Out of stock / Archived - connected buttons with counts; a design with no pieces in any size is Out of stock; a move is announced'
+    code: ["app/src/main/java/com/sc/biap/ui/main/CatalogueList.kt::fun StockViewSwitcher", "app/src/main/java/com/sc/biap/ui/main/MainScreenViewModel.kt::fun com.sc.biap.data.Design.stockView"]
+    links: {reads: [val.size, val.archived]}
   cloud.members:
     kind: cloud
     name: 'members/{uid} - role, status (active/suspended/removed/replaced), name, contact'
