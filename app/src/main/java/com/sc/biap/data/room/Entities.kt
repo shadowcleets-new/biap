@@ -11,6 +11,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.sc.biap.data.Batch
+import com.sc.biap.data.BinEntry
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignChange
 import com.sc.biap.data.DesignPhoto
@@ -400,3 +401,25 @@ data class DesignChangeEntity(
 
 fun DesignChangeEntity.toDomain() = DesignChange(id, designId, at, byName, summary)
 fun DesignChange.toEntity() = DesignChangeEntity(id, designId, at, by, summary)
+
+/**
+ * The bin (v13). No foreign key: an entry outlives its design, so a purge is remembered and
+ * sync, which rewrites designs wholesale, cannot wipe it.
+ */
+@Entity(tableName = "bin_entries")
+data class BinEntryEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val itemId: String,
+    val parentId: String,
+    val payload: String,
+    val binnedAt: Long,
+    val lastBinnedAt: Long,
+    val restoredAt: Long,
+    val purgedAt: Long,
+    val serverAt: Long,
+    val updatedAt: Long
+)
+
+fun BinEntryEntity.toDomain() = BinEntry(id, type, itemId, parentId, payload, binnedAt, lastBinnedAt, restoredAt, purgedAt, serverAt, updatedAt)
+fun BinEntry.toEntity() = BinEntryEntity(id, type, itemId, parentId, payload, binnedAt, lastBinnedAt, restoredAt, purgedAt, serverAt, updatedAt)

@@ -19,7 +19,10 @@ object SyncMerger {
             maxOf(localDeleted[id] ?: 0L, remoteDeleted[id] ?: 0L)
         }
 
-        // 2. Merge active designs (LWW on updatedAt), drop those deleted later than their last edit
+        // The bin first: it decides what a tombstone still means.
+        val bin = Bin.merge(localData.bin, remoteData.bin).associateBy { it.id }.toMutableMap()
+
+        // 2. Merge designs, live and binned (LWW on updatedAt); where each ends up comes after
         //
         // The image pointer is resolved SEPARATELY from the rest of the record. Whole-record
         // LWW would mean an edit to any field (a price, a karigar) drags that writer's older
@@ -28,7 +31,7 @@ object SyncMerger {
         // The archive flag is resolved independently too, for exactly the same reason: a
         // device holding a stale archive state that edits a price would otherwise drag that
         // state along and silently un-archive - or worse, re-archive - the design.
-        val allDesigns = (localData.designs + remoteData.designs)
+        val allDesigns = (localData.designs + localData.binned + remoteData.designs + remoteData.binned)
             .groupBy { it.id }
             .mapValues { (_, designsList) ->
                 val winner = designsList.maxByOrNull { it.updatedAt }!!
@@ -64,14 +67,37 @@ object SyncMerger {
                 }
                 resolved
             }
-        val mergedDesigns = allDesigns.values.filter { design ->
-            val deletedAt = mergedDeleted[design.id] ?: -1L
-            design.updatedAt > deletedAt
-        }
+        val mergedDesigns = mutableListOf<Design>()
+        val binnedDesigns = mutableListOf<Design>()
         // Prune tombstones for designs that were recreated/updated after deletion
-        val finalDeleted = mergedDeleted.filter { (id, deletedAt) ->
-            val design = allDesigns[id]
-            design == null || deletedAt >= design.updatedAt
+        val finalDeleted = mergedDeleted.toMutableMap()
+        for (design in allDesigns.values) {
+            val entryId = Bin.itemEntryId(design.id)
+            val entry = bin[entryId]?.takeIf { it.type == BinType.DESIGN }
+            val deletedAt = mergedDeleted[design.id] ?: -1L
+            when {
+                entry?.isPurged == true -> finalDeleted[design.id] = maxOf(deletedAt, entry.purgedAt)
+
+                entry?.isBinned == true -> {
+                    binnedDesigns += design
+                    finalDeleted.remove(design.id)
+                }
+
+                // Deleted on one side and still held on the other: into the bin, not lost.
+                deletedAt >= design.updatedAt && deletedAt > (entry?.restoredAt ?: -1L) -> {
+                    // A tombstone without a time says nothing about when: it stays deleted.
+                    if (deletedAt > 0L) {
+                        binnedDesigns += design
+                        bin[entryId] = Bin.moveIn(entry, entryId, BinType.DESIGN, design.id, deletedAt)
+                        finalDeleted.remove(design.id)
+                    }
+                }
+
+                else -> {
+                    mergedDesigns += design
+                    finalDeleted.remove(design.id)
+                }
+            }
         }
 
         // 3. Merge global custom fields (LWW with tombstones)
@@ -105,26 +131,43 @@ object SyncMerger {
         val mergedProfile = listOfNotNull(localData.profile, remoteData.profile)
             .maxByOrNull { it.updatedAt }
 
+        // Tombstones of one kind, seen through the bin: a restore cancels the ones before it,
+        // and anything still binned stays out whatever its copies say.
+        fun throughBin(type: String, tombstones: Map<String, Long>): Map<String, Long> {
+            val entries = bin.values.filter { it.type == type }.associateBy { it.itemId }
+            val kept = tombstones.filterNot { (id, at) ->
+                val e = entries[id]
+                e != null && !e.isBinned && !e.isPurged && at <= e.restoredAt
+            }
+            return kept + entries.filterValues { it.isBinned || it.isPurged }
+                .mapValues { (id, e) -> maxOf(kept[id] ?: 0L, e.binnedAt, e.purgedAt) }
+        }
+
+        fun held(type: String, id: String) = bin.values.any { it.type == type && it.itemId == id && (it.isBinned || it.isPurged) }
+
         // 5. Merge orders (LWW with tombstones), exactly as designs are merged.
         //
         // Orders are written once and cancelled, never edited, so in practice this is a union
         // by id. The full LWW treatment is kept anyway because the cancellation case is real:
         // without the tombstone check, a device that still holds an order cancelled elsewhere
         // hands it back on its next sync, and the pieces it accounts for get counted twice.
-        val mergedDeletedOrders = (localData.deletedOrders.keys + remoteData.deletedOrders.keys)
-            .associateWith { id ->
-                maxOf(localData.deletedOrders[id] ?: 0L, remoteData.deletedOrders[id] ?: 0L)
-            }
+        val mergedDeletedOrders = throughBin(
+            BinType.ORDER,
+            (localData.deletedOrders.keys + remoteData.deletedOrders.keys)
+                .associateWith { id ->
+                    maxOf(localData.deletedOrders[id] ?: 0L, remoteData.deletedOrders[id] ?: 0L)
+                }
+        )
         val allOrders = (localData.orders + remoteData.orders)
             .groupBy { it.id }
             .mapValues { (_, orders) -> orders.maxByOrNull { it.updatedAt }!! }
         val mergedOrders = allOrders.values.filter { order ->
             val deletedAt = mergedDeletedOrders[order.id] ?: -1L
-            order.updatedAt > deletedAt
+            order.updatedAt > deletedAt && !held(BinType.ORDER, order.id)
         }
         val finalDeletedOrders = mergedDeletedOrders.filter { (id, deletedAt) ->
             val order = allOrders[id]
-            order == null || deletedAt >= order.updatedAt
+            order == null || deletedAt >= order.updatedAt || held(BinType.ORDER, id)
         }
 
         // 6. Merge batches (LWW on updatedAt), keyed by id and dropped with their design.
@@ -145,38 +188,44 @@ object SyncMerger {
             .mapValues { (_, rows) -> rows.maxByOrNull { it.updatedAt }!! }
             .values
             .filter { batch ->
+                if (bin[Bin.itemEntryId(batch.designId)]?.isPurged == true) return@filter false
                 val deletedAt = finalDeleted[batch.designId] ?: -1L
                 deletedAt < 0L || batch.updatedAt > deletedAt
             }
 
         // 7. Merge karigars (LWW with tombstones), exactly as designs are merged.
-        val mergedDeletedKarigars =
+        val mergedDeletedKarigars = throughBin(
+            BinType.KARIGAR,
             (localData.deletedKarigars.keys + remoteData.deletedKarigars.keys).associateWith { id ->
                 maxOf(localData.deletedKarigars[id] ?: 0L, remoteData.deletedKarigars[id] ?: 0L)
             }
+        )
         val allKarigars = (localData.karigars + remoteData.karigars)
             .groupBy { it.id }
             .mapValues { (_, rows) -> rows.maxByOrNull { it.updatedAt }!! }
         val mergedKarigars = allKarigars.values.filter { karigar ->
             val deletedAt = mergedDeletedKarigars[karigar.id] ?: -1L
-            karigar.updatedAt > deletedAt
+            karigar.updatedAt > deletedAt && !held(BinType.KARIGAR, karigar.id)
         }
         val finalDeletedKarigars = mergedDeletedKarigars.filter { (id, deletedAt) ->
             val karigar = allKarigars[id]
-            karigar == null || deletedAt >= karigar.updatedAt
+            karigar == null || deletedAt >= karigar.updatedAt || held(BinType.KARIGAR, id)
         }
 
         // 8. Merge activities, which are names with a timestamp - the same shape as the
         // global custom fields above, and merged the same way.
-        val mergedDeletedActivities =
+        val mergedDeletedActivities = throughBin(
+            BinType.ACTIVITY,
             (localData.deletedActivities.keys + remoteData.deletedActivities.keys).associateWith { name ->
                 maxOf(localData.deletedActivities[name] ?: 0L, remoteData.deletedActivities[name] ?: 0L)
             }
+        )
         val allActivities = (localData.activities.keys + remoteData.activities.keys).associateWith { name ->
             maxOf(localData.activities[name] ?: 0L, remoteData.activities[name] ?: 0L)
         }
         val mergedActivities = allActivities.filter { (name, updatedAt) ->
             val deletedAt = mergedDeletedActivities[name] ?: -1L
+            // No "held" test here: a name added again after its removal is a live activity.
             updatedAt > deletedAt
         }
         val finalDeletedActivities = mergedDeletedActivities.filter { (name, deletedAt) ->
@@ -217,6 +266,8 @@ object SyncMerger {
 
         return BusinessIntelligenceData(
             designs = mergedDesigns,
+            binned = binnedDesigns,
+            bin = bin.values.toList(),
             jobWork = mergedJobWork,
             deletedJobWork = finalDeletedJobWork,
             globalCustomFields = mergedFields.keys,

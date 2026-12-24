@@ -44,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -212,7 +214,10 @@ private fun VoiceNoteControl(
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf("") }
-    var confirmingDelete by remember { mutableStateOf(false) }
+    // Kept on disk until the form closes, so removing can be undone.
+    var removed by remember { mutableStateOf<String?>(null) }
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var explainingMic by remember { mutableStateOf(false) }
 
     val recording = recorder != null
@@ -277,24 +282,8 @@ private fun VoiceNoteControl(
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
             runCatching { player?.release() }
+            removed?.let { VoiceNotes.delete(context, it) }
         }
-    }
-
-    if (confirmingDelete && voicePath != null) {
-        DangerDialog(
-            title = "Delete voice note?",
-            body = "The recording is erased and cannot be brought back",
-            verb = "Delete",
-            onDismiss = { confirmingDelete = false },
-            onConfirm = {
-                confirmingDelete = false
-                runCatching { player?.release() }
-                player = null
-                playing = false
-                VoiceNotes.delete(context, voicePath)
-                onVoiceChange(null)
-            }
-        )
     }
 
     AuthErrorLine(failure)
@@ -366,7 +355,22 @@ private fun VoiceNoteControl(
                     },
                     icon = if (playing) Icons.Default.Stop else Icons.Default.PlayArrow
                 )
-                SmallAction(label = "Delete note", onClick = { confirmingDelete = true })
+                SmallAction(label = "Remove note", onClick = {
+                    runCatching { player?.release() }
+                    player = null
+                    playing = false
+                    // An earlier removal can no longer be undone once this one replaces it.
+                    removed?.let { VoiceNotes.delete(context, it) }
+                    removed = voicePath
+                    onVoiceChange(null)
+                    scope.launch {
+                        snackbars.showUndo("Voice note removed") {
+                            val note = removed ?: return@showUndo
+                            removed = null
+                            onVoiceChange(note)
+                        }
+                    }
+                })
             }
 
             else -> SmallAction(
@@ -380,6 +384,8 @@ private fun VoiceNoteControl(
             )
         }
     }
+    // Here, not on the screen's Scaffold: these forms are sheets, which would cover it.
+    SnackbarHost(snackbars)
 }
 // #endregion
 

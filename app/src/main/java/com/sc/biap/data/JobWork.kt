@@ -178,7 +178,7 @@ data class JobWork(
     fun isOverdue(now: Long): Boolean = isOpen && outstanding > 0 && daysOut(now) >= kind.overdueDays
 
     /** What to call it on screen: a real design's name, or a sample's working one. */
-    fun titleOr(designName: String?): String = designName?.takeIf { it.isNotBlank() } ?: this.designName.ifBlank { "Untitled" }
+    fun titleOr(designName: String?): String = designName?.takeIf { it.isNotBlank() } ?: this.designName.ifBlank { if (designId.isBlank()) "Untitled" else "Deleted design" }
 }
 
 /** One karigar's open work, for the board that answers "where are my goods". */

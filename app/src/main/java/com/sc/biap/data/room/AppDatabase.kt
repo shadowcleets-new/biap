@@ -27,9 +27,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeletedActivityEntity::class,
         JobWorkEntity::class,
         DeletedJobWorkEntity::class,
-        DesignChangeEntity::class
+        DesignChangeEntity::class,
+        BinEntryEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -324,13 +325,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v12 -> v13: the bin. One new table, no existing row touched, so nothing already
+         * deleted or kept can change on upgrade. SQL copied from the exported 13.json.
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bin_entries` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, " +
+                        "`itemId` TEXT NOT NULL, `parentId` TEXT NOT NULL, `payload` TEXT NOT NULL, " +
+                        "`binnedAt` INTEGER NOT NULL, `lastBinnedAt` INTEGER NOT NULL, `restoredAt` INTEGER NOT NULL, " +
+                        "`purgedAt` INTEGER NOT NULL, `serverAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         /** Every migration the app knows about. Pass to `addMigrations(*ALL_MIGRATIONS)`. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12,
+            MIGRATION_12_13
         )
     }
 }

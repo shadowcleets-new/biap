@@ -91,7 +91,7 @@ class DesignDetailViewModel(
      * name only. A failed photo check leaves the name matches.
      */
     suspend fun lookAlikes(name: String, photoPaths: List<String>, keptApart: List<String>): Lookalikes {
-        val designs = repository.biData.value.designs
+        val designs = repository.biData.value.withBinned
         val result = try {
             photoPaths.takeIf { it.isNotEmpty() }?.let { photos?.similar(it, designs) }
         } catch (e: CancellationException) {
@@ -277,10 +277,19 @@ class DesignDetailViewModel(
         repository.setDesignArchived(designId, archived)
     }
 
-    /** Destroy it for good. Offered only once a design is already archived. */
-    fun deleteDesign() {
+    /** Kept for 30 days, with its stock and history. */
+    fun moveToBin() {
         repository.deleteDesign(designId)
     }
+
+    fun restoreFromBin(id: String = designId, onRestored: () -> Unit = {}) {
+        viewModelScope.launch {
+            val failed = repository.restoreDesign(id)
+            if (failed == null) onRestored() else _message.value = failed
+        }
+    }
+
+    fun undoRestoreMatch(id: String) = repository.deleteDesign(id)
 
     fun updateKarigars(karigars: List<String>) {
         val current = _uiState.value

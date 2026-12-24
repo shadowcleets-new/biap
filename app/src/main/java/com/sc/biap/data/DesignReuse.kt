@@ -21,11 +21,12 @@ data class StockSum(val size: String, val have: Int, val typed: Int)
 /** A size priced on both sides, differently. */
 data class PriceClash(val size: String, val old: Long, val typed: Long)
 
-enum class DesignPlace { IN_STOCK, OUT_OF_STOCK, ARCHIVED }
+enum class DesignPlace { IN_STOCK, OUT_OF_STOCK, ARCHIVED, BIN }
 
 object DesignReuse {
 
-    fun place(design: Design): DesignPlace = when {
+    fun place(design: Design, inBin: Boolean = false): DesignPlace = when {
+        inBin -> DesignPlace.BIN
         design.isArchived -> DesignPlace.ARCHIVED
         design.sizeInventories.any { it.stock > 0 } -> DesignPlace.IN_STOCK
         else -> DesignPlace.OUT_OF_STOCK

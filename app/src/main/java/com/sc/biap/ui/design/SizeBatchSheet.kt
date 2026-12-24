@@ -262,7 +262,7 @@ fun SizeBatchSheet(
         }
     }
 
-    failure?.let { SaveFailedDialog(it) { failure = null } }
+    failure?.let { SaveFailedDialog(it, { failure = null }) }
 
     receiving?.let { job ->
         ReceiveBackDialog(

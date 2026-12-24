@@ -13,6 +13,7 @@ package com.sc.biap.ui.hub
 // #region Imports
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.Karigar
@@ -34,6 +35,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 // #endregion
 
+/** Work already out keeps its design's name and photo while that design is in the bin. */
+internal fun workDesigns(data: BusinessIntelligenceData): Map<String, Design> = (data.designs + data.binned.map { it.copy(name = "${it.name} · In bin") }).associateBy { it.id }
+
 class WorkManagementViewModel(private val repository: DataRepository) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -53,7 +57,8 @@ class WorkManagementViewModel(private val repository: DataRepository) : ViewMode
             countByKind = WorkKind.entries.associateWith { kind ->
                 lots.count { it.kind == kind }
             },
-            designsById = data.designs.associateBy { it.id },
+            designs = data.designs,
+            designsById = workDesigns(data),
             karigars = data.karigars,
             activities = data.activities.keys.sorted(),
             // Judged separately from the open list: an approved sample is closed, so it
@@ -177,6 +182,9 @@ data class WorkUiState(
     val lots: List<WorkLot> = emptyList(),
     val overdue: Int = 0,
     val countByKind: Map<WorkKind, Int> = emptyMap(),
+    /** Live designs, for the pickers. */
+    val designs: List<Design> = emptyList(),
+    /** For naming work already out, binned designs included. */
     val designsById: Map<String, Design> = emptyMap(),
     val karigars: List<Karigar> = emptyList(),
     val activities: List<String> = emptyList(),

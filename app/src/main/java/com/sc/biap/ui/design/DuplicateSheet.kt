@@ -30,8 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sc.biap.data.Design
@@ -68,11 +70,19 @@ internal fun DuplicateSheet(
     busy: Boolean = false,
     /** The person chose this design from the similar list, so it is not claimed to be a match. */
     picked: Boolean = false,
+    /** Matches in the bin: they can be restored or opened, never written to. */
+    binnedIds: Set<String> = emptySet(),
+    onRestore: (String) -> Unit = {},
+    onUndoRestore: (String) -> Unit = {},
     onReuse: (String, ReuseMode) -> Unit = { _, _ -> }
 ) {
     var chosenId by rememberSaveable { mutableStateOf(matches.first().id) }
+    // Restored from this sheet: a snackbar would sit behind it, so Undo is in the sheet.
+    var restored by rememberSaveable { mutableStateOf<String?>(null) }
     val chosen = matches.firstOrNull { it.id == chosenId } ?: matches.first()
-    val reuse = draft?.takeIf { com.sc.biap.ui.editsCatalogue() }
+    val inBin = chosen.id in binnedIds
+    val reuse = draft?.takeIf { com.sc.biap.ui.editsCatalogue() && !inBin }
+    val canRestore = inBin && com.sc.biap.ui.editsCatalogue()
     val canUpdate = reuse != null && DesignReuse.hasSomethingToAdd(chosen, reuse)
     val canUsePhoto = reuse != null && reuse.photos.isNotEmpty()
 
@@ -94,7 +104,7 @@ internal fun DuplicateSheet(
                     design,
                     index,
                     matches.size,
-                    supporting = placeText(design),
+                    supporting = placeText(design, design.id in binnedIds),
                     selected = if (matches.size > 1) design.id == chosen.id else null,
                     onClick = if (matches.size > 1) ({ chosenId = design.id }) else null,
                     container = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -102,10 +112,39 @@ internal fun DuplicateSheet(
             }
         }
 
+        if (restored == chosen.id && !inBin) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Restored from the bin",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
+                )
+                TextButton(
+                    onClick = {
+                        restored = null
+                        onUndoRestore(chosen.id)
+                    },
+                    enabled = !busy,
+                    shapes = ButtonDefaults.shapes()
+                ) { Text("Undo") }
+            }
+        }
+
         if (reuse != null && canUpdate) UpdateChoice(chosen, reuse, busy) { onReuse(chosen.id, it) }
         if (reuse != null && canUsePhoto) PhotoChoice(chosen, reuse, busy) { onReuse(chosen.id, it) }
 
-        if (canUpdate) {
+        if (canRestore) {
+            AuthPrimaryAction(label = "Restore", loadingLabel = "Restoring", isLoading = busy, enabled = true, onClick = {
+                restored = chosen.id
+                onRestore(chosen.id)
+            })
+            FilledTonalButton(onClick = onCreate, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                Text(createLabel)
+            }
+            TextButton(onClick = { onOpen(chosen.id) }, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                Text("Open existing")
+            }
+        } else if (canUpdate) {
             FilledTonalButton(onClick = onCreate, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                 Text(createLabel)
             }
@@ -231,7 +270,7 @@ private fun PhotoChoice(chosen: Design, draft: Design, busy: Boolean, onReuse: (
 /** The closest photos, to open or ignore. It interrupts nothing and claims nothing. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SimilarList(designs: List<Design>, notCompared: Int, onPick: (Design) -> Unit) {
+internal fun SimilarList(designs: List<Design>, notCompared: Int, onPick: (Design) -> Unit, binnedIds: Set<String> = emptySet()) {
     // With nothing to list, what was not compared still has to be said.
     if (designs.isEmpty() && notCompared == 0) return
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
@@ -249,7 +288,7 @@ internal fun SimilarList(designs: List<Design>, notCompared: Int, onPick: (Desig
                     design,
                     index,
                     designs.size,
-                    supporting = placeText(design),
+                    supporting = placeText(design, design.id in binnedIds),
                     onClick = { onPick(design) },
                     container = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
@@ -273,7 +312,8 @@ private fun choiceColors() = ListItemDefaults.segmentedColors(
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
 )
 
-internal fun placeText(design: Design): String = when (DesignReuse.place(design)) {
+internal fun placeText(design: Design, inBin: Boolean = false): String = when (DesignReuse.place(design, inBin)) {
+    DesignPlace.BIN -> "In the bin"
     DesignPlace.IN_STOCK -> "In stock"
     DesignPlace.OUT_OF_STOCK -> "Out of stock"
     DesignPlace.ARCHIVED -> "Archived"

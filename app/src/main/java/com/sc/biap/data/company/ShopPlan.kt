@@ -7,6 +7,8 @@
  */
 package com.sc.biap.data.company
 
+import com.sc.biap.data.BinEntry
+import com.sc.biap.data.BinType
 import com.sc.biap.data.Design
 
 /** Who may see a design. Nobody, every buyer (now and later), or the [chosen] shops. */
@@ -24,7 +26,9 @@ data class ShopEntry(
     val sizes: List<String>,
     val photos: List<String>,
     val allBuyers: Boolean,
-    val visibleTo: List<String>
+    val visibleTo: List<String>,
+    /** When the copy was last written. Not part of what it says. */
+    val updatedAt: Long = 0L
 ) {
     val visibility: Visibility get() = Visibility(allBuyers, if (allBuyers) emptySet() else visibleTo.toSet())
 
@@ -65,15 +69,32 @@ object ShopPlan {
         ShopChange.Put(d.id, entryFor(d, v, activeBuyers))
     }
 
-    /** What must change so every copy matches its design, and the buyers who are still active. */
-    fun reconcile(designs: List<Design>, current: Map<String, ShopEntry>, activeBuyers: Set<String>): List<ShopChange> {
+    /**
+     * What must change so every copy matches its design, and the buyers who are still active.
+     * [binnedAt] is when each design's last move to the bin reached the company: a copy written
+     * before that goes, even if the design has been restored since, so a restore never shares it
+     * again.
+     */
+    fun reconcile(
+        designs: List<Design>,
+        current: Map<String, ShopEntry>,
+        activeBuyers: Set<String>,
+        binnedAt: Map<String, Long> = emptyMap()
+    ): List<ShopChange> {
         val byId = designs.associateBy { it.id }
         return current.mapNotNull { (id, e) ->
             val d = byId[id] ?: return@mapNotNull ShopChange.Delete(id)
+            if (e.updatedAt < (binnedAt[id] ?: 0L)) return@mapNotNull ShopChange.Delete(id)
             val want = set(d, e.visibility.let { v -> if (v.allBuyers) v else Visibility(false, v.chosen intersect activeBuyers) }, activeBuyers)
-            if (want is ShopChange.Put && want.entry == e) null else want
+            if (want is ShopChange.Put && want.entry.toMap() == e.toMap()) null else want
         }
     }
+
+    /**
+     * Both this and a copy's updatedAt are the server's time, so a phone with a wrong clock
+     * cannot keep a binned design shared, or keep undoing a new share.
+     */
+    fun binnedAt(bin: List<BinEntry>): Map<String, Long> = bin.filter { it.type == BinType.DESIGN }.associate { it.itemId to it.serverAt }
 
     /** "Designs this buyer sees": shows [shown] to [buyer] and hides every other design from them. */
     fun forBuyer(

@@ -23,11 +23,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.workDataOf
 import com.google.firebase.auth.FirebaseAuth
+import com.sc.biap.data.company.BinRestoreOnline
 import com.sc.biap.data.room.ActivityEntity
 import com.sc.biap.data.room.AppDatabase
 import com.sc.biap.data.room.BatchEntity
 import com.sc.biap.data.room.DeletedCustomFieldEntity
-import com.sc.biap.data.room.DeletedDesignEntity
 import com.sc.biap.data.room.DesignChangeEntity
 import com.sc.biap.data.room.DesignDao
 import com.sc.biap.data.room.GlobalCustomFieldEntity
@@ -323,6 +323,12 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                             // (a passphrase reset, for one) carries it as well.
                             .combine(dao.designHistoryFlow()) { data, history ->
                                 data.copy(designHistory = history.map { it.toDomain() })
+                            }
+                            // Last, so binned designs leave the live list before anyone sees it.
+                            .combine(dao.binEntriesFlow()) { data, rows ->
+                                val bin = rows.map { it.toDomain() }
+                                val (live, binned) = Bin.split(data.designs, bin)
+                                data.copy(designs = live, binned = binned, bin = bin)
                             }
                             .collect { merged ->
                                 _biData.value = merged
@@ -714,7 +720,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         // The supplier's photos a shop phone downloaded, even when the shop holds nothing itself.
         File(context.cacheDir, "shop").deleteRecursively()
         val dao = awaitDao() ?: return
-        if (dao.getAllDesignsOnce().isEmpty() && dao.getAllOrdersOnce().isEmpty()) return
+        if (dao.getAllDesignsOnce().isEmpty() && dao.getAllOrdersOnce().isEmpty() && dao.binEntriesOnce().isEmpty()) return
         dao.importData(BusinessIntelligenceData())
         File(context.filesDir, "company").listFiles()?.filter { it.name.startsWith(uid) }?.forEach { it.delete() }
         listOf("cloud_images", "cloud_voice").forEach { File(context.filesDir, it).deleteRecursively() }
@@ -883,7 +889,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         return@withContext try {
             val dao = awaitDao() ?: return@withContext emptySet()
             val design = dao.getDesignById(designId)?.toDomain() ?: return@withContext emptySet()
-            design.photos.mapNotNull { it.ref?.takeIf { key -> key.isNotBlank() } }.toSet()
+            val inBin = Bin.photoRefs(dao.binEntriesOnce().map { it.toDomain() }.filter { it.parentId == designId })
+            (design.photos.mapNotNull { it.ref } + inBin).filter { it.isNotBlank() }.toSet()
         } catch (e: Exception) {
             e.printStackTrace()
             emptySet()
@@ -896,6 +903,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             val designWithTime = design.copy(updatedAt = System.currentTimeMillis())
             val before = dao.getDesignById(design.id)?.toDomain()
             recordChange(dao, design.id, DesignHistory.describe(before, designWithTime), designWithTime.updatedAt)
+            if (before != null) dao.binRemovedParts(before, designWithTime, designWithTime.updatedAt)
             dao.insertDesignWithInventories(
                 designWithTime.toEntity(),
                 designWithTime.sizeInventories.map { it.toEntity(design.id) }
@@ -1084,7 +1092,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (quantity <= 0) return@withContext "Enter how many pieces are going out"
         if (karigar.isBlank()) return@withContext "Choose who they are going to"
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
-        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone"
+        val row = dao.liveDesignById(designId) ?: return@withContext "That design is gone"
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
         if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}"
 
@@ -1130,7 +1138,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (wanted.isEmpty()) return@withContext "Enter how many of each size to make"
         if (karigar.isBlank()) return@withContext "Choose who is making them"
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
-        dao.getDesignById(designId) ?: return@withContext "That design is gone"
+        dao.liveDesignById(designId) ?: return@withContext "That design is gone"
 
         val now = System.currentTimeMillis()
         val lotId = java.util.UUID.randomUUID().toString()
@@ -1212,7 +1220,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (quantity <= 0) return@withContext "Enter how many pieces need altering"
         if (karigar.isBlank()) return@withContext "Choose who is altering them"
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
-        val row = dao.getDesignById(designId) ?: return@withContext "That design is gone"
+        val row = dao.liveDesignById(designId) ?: return@withContext "That design is gone"
         val inStock = row.inventories.firstOrNull { it.size == size }?.stock ?: 0
         if (quantity > inStock) return@withContext "Only $inStock in stock for ${com.sc.biap.util.SizeUtils.label(size)}"
 
@@ -1371,7 +1379,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (number <= 0) return@withContext "A batch number has to be 1 or more"
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         try {
-            val design = dao.getDesignById(designId)
+            val design = dao.liveDesignById(designId)
                 ?: return@withContext "That design no longer exists"
             if (design.inventories.none { it.size == size }) {
                 return@withContext "Size " + size + " is no longer on " + design.design.name + "."
@@ -1405,6 +1413,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override suspend fun nudgeStock(designId: String, size: String, delta: Int): String? = withContext(Dispatchers.IO) {
         val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
         val now = System.currentTimeMillis()
+        if (dao.isBinned(designId)) return@withContext "That design is in the bin"
         if (!dao.nudgeStock(designId, size, delta, now)) return@withContext "There are none left in ${com.sc.biap.util.SizeUtils.label(size)}"
         val after = dao.getDesignById(designId)?.toDomain()
         val stock = after?.sizeInventories?.firstOrNull { it.size == size }?.stock
@@ -1600,13 +1609,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
     override suspend fun deleteActivity(name: String): Unit = withContext(Dispatchers.IO) {
         val dao = awaitDao() ?: return@withContext
-        val now = System.currentTimeMillis()
-        dao.deleteActivity(name, now)
-        // Take it off everyone who was doing it. Left behind, they keep an assignment to
-        // something that no longer exists and the auto-assignment keeps firing on it.
-        dao.karigarsOnce()
-            .filter { name in it.activities }
-            .forEach { dao.upsertKarigar(it.copy(activities = it.activities - name, updatedAt = now)) }
+        dao.deleteActivity(name, System.currentTimeMillis())
     }
 
     // #endregion
@@ -1645,10 +1648,75 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override fun deleteDesign(designId: String) {
         repositoryScope.launch {
             val dao = awaitDao() ?: return@launch
-            dao.deleteDesignAndInventories(designId)
-            dao.insertDeletedDesign(DeletedDesignEntity(designId, System.currentTimeMillis()))
+            val now = System.currentTimeMillis()
+            if (!dao.moveDesignToBin(designId, now)) return@launch
+            recordChange(dao, designId, listOf("Moved to bin"), now)
             triggerLocalBackup()
         }
+    }
+
+    override suspend fun restoreDesign(designId: String): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val now = System.currentTimeMillis()
+        dao.binEntryById(Bin.itemEntryId(designId))?.toDomain()?.let { entry -> purgeCheck(entry)?.let { return@withContext it } }
+        if (!dao.restoreDesignFromBin(designId, now)) return@withContext "That design is no longer in the bin"
+        recordChange(dao, designId, listOf("Restored from bin"), now)
+        triggerLocalBackup()
+        null
+    }
+
+    override suspend fun restoreBinEntry(entryId: String, overwrite: Boolean): String? = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext "Still opening your catalogue - try again in a moment"
+        val entry = dao.binEntryById(entryId)?.toDomain()?.takeIf { it.isBinned } ?: return@withContext BinRestore.GONE
+        // These move stock: in a company the server does it, so two phones cannot both.
+        if ((entry.type == BinType.ORDER || entry.type == BinType.SIZE) && currentUserKey() != null) {
+            return@withContext BinRestoreOnline.restore(context, entry)
+        }
+        if (entry.type == BinType.PHOTO && photoIsMissing(entry)) {
+            return@withContext "This photo was never uploaded. Restore it on the phone that took it."
+        }
+        purgeCheck(entry)?.let { return@withContext it }
+        val refusal = try {
+            dao.restoreFromBin(entryId, signedInName(), System.currentTimeMillis(), overwrite)
+        } catch (e: IllegalArgumentException) {
+            e.message ?: "Could not restore it"
+        }
+        if (refusal == null) {
+            if (entry.type == BinType.HOUSE_SIZE && entry.itemId !in HouseSizes.sizes) {
+                withContext(Dispatchers.Main) { HouseSizes.set(context, HouseSizes.sizes + entry.itemId) }
+            }
+            if (entry.type == BinType.PHOTO) dao.getDesignById(entry.parentId)?.let { uploadNewPhotos(it.toDomain()) }
+            triggerLocalBackup()
+        }
+        refusal
+    }
+
+    private suspend fun purgeCheck(entry: BinEntry): String? = if (BinRestore.needsServer(entry)) BinRestoreOnline.stillThere(context, entry) else null
+
+    override suspend fun removeRestoredPart(entry: BinEntry, typed: String?): Unit = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext
+        val now = System.currentTimeMillis()
+        if (entry.type == BinType.HOUSE_SIZE) {
+            withContext(Dispatchers.Main) { HouseSizes.set(context, HouseSizes.sizes - entry.itemId) }
+            dao.binHouseSize(entry.itemId, now)
+        } else {
+            dao.removeRestoredPart(entry, typed, signedInName(), now)
+        }
+        triggerLocalBackup()
+    }
+
+    /** No key to fetch it by, and no file on this phone. */
+    private fun photoIsMissing(entry: BinEntry): Boolean {
+        val payload = Bin.payloadOf(entry)
+        if (!Bin.text(payload, "ref").isNullOrBlank()) return false
+        val path = Bin.text(payload, "localPath") ?: return true
+        return FileUtils.resolveExistingImageFile(context, path) == null
+    }
+
+    override suspend fun binHouseSize(size: String) = withContext(Dispatchers.IO) {
+        val dao = awaitDao() ?: return@withContext
+        dao.binHouseSize(size, System.currentTimeMillis())
+        triggerLocalBackup()
     }
 
     override fun addGlobalCustomField(field: String) {
@@ -1712,15 +1780,35 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    override suspend fun mergeGuestData(): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun mergeGuestData(): Boolean = mergeOfflineData(DiscardedData.GUEST)
+
+    override fun discardedData(): List<DiscardedData.Item> = if (currentUserKey() == null) emptyList() else DiscardedData.list(databaseDir())
+
+    override suspend fun restoreDiscardedData(file: String): Boolean = withContext(Dispatchers.IO) {
+        if (DiscardedData.parse(file) == null || !mergeOfflineData(file)) return@withContext false
+        // Kept, not deleted: it may hold orders and workshop records a merge does not copy.
+        DiscardedData.move(databaseDir(), file, DiscardedData.restoredName(file))
+    }
+
+    override suspend fun undoDiscard(file: String): Boolean = withContext(Dispatchers.IO) {
+        DiscardedData.parse(file) != null && DiscardedData.move(databaseDir(), file, DiscardedData.GUEST)
+    }
+
+    override suspend fun deleteDiscardedData(file: String): Boolean = withContext(Dispatchers.IO) {
+        DiscardedData.delete(databaseDir(), file)
+    }
+
+    private fun databaseDir(): File = context.getDatabasePath(DiscardedData.GUEST).parentFile!!
+
+    private suspend fun mergeOfflineData(name: String): Boolean = withContext(Dispatchers.IO) {
         if (currentUserKey() == null || com.sc.biap.data.company.CompanyRoot.isShop.value) return@withContext false
-        val dbFile = context.getDatabasePath("bi_database.db")
+        val dbFile = context.getDatabasePath(name)
         if (!dbFile.exists()) return@withContext false
         dbLock.withLock {
             val activeDao = awaitDao() ?: return@withContext false
             var guestDb: AppDatabase? = null
             try {
-                guestDb = Room.databaseBuilder(context, AppDatabase::class.java, "bi_database.db")
+                guestDb = Room.databaseBuilder(context, AppDatabase::class.java, name)
                     .addMigrations(*AppDatabase.ALL_MIGRATIONS)
                     // Encrypted like every other database. Missing this would leave the guest
                     // catalogue as the one plaintext file on the device - the exact hole the
@@ -1736,20 +1824,22 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
 
                 for (designWithInv in designs) {
                     val updatedDesign = designWithInv.design.copy(updatedAt = System.currentTimeMillis())
-                    activeDao.insertDesign(updatedDesign)
-                    activeDao.insertInventories(designWithInv.inventories.map { it.copy(id = 0) })
+                    activeDao.insertDesignWithInventories(updatedDesign, designWithInv.inventories.map { it.copy(id = 0) })
                 }
                 activeDao.insertGlobalCustomFields(globals.map { it.copy(updatedAt = System.currentTimeMillis()) })
                 // Preserve ORIGINAL tombstone timestamps (BUG-13): restamping to "now" would
                 // out-vote legitimately newer edits from other devices in the next LWW merge.
                 activeDao.insertDeletedDesigns(deletedDesigns)
                 activeDao.insertDeletedCustomFields(deletedCustomFields)
+                // What was binned as a guest stays binned, not quietly live again.
+                activeDao.upsertBinEntries(guestDao.binEntriesOnce())
 
                 guestDao.deleteAllDesigns()
                 guestDao.deleteAllInventories()
                 guestDao.deleteAllGlobalCustomFields()
                 guestDao.deleteAllDeletedDesigns()
                 guestDao.deleteAllDeletedCustomFields()
+                guestDao.deleteAllBinEntries()
                 triggerLocalBackup()
                 true
             } catch (e: Exception) {
@@ -1761,32 +1851,29 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    override suspend fun clearGuestData(): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun discardGuestData(): String? = withContext(Dispatchers.IO) {
         // Only valid while signed in: in guest mode "bi_database.db" IS the active database.
-        if (currentUserKey() == null) return@withContext false
-        val dbFile = context.getDatabasePath("bi_database.db")
-        if (!dbFile.exists()) return@withContext true
+        if (currentUserKey() == null) return@withContext null
+        if (!context.getDatabasePath(DiscardedData.GUEST).exists()) return@withContext null
         var guestDb: AppDatabase? = null
-        try {
-            guestDb = Room.databaseBuilder(context, AppDatabase::class.java, "bi_database.db")
-                .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                // Encrypted like every other database. Missing this would leave the guest
-                // catalogue as the one plaintext file on the device - the exact hole the
-                // rest of this change closes.
-                .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                .build()
-            val dao = guestDb.designDao()
-            dao.deleteAllDesigns()
-            dao.deleteAllInventories()
-            dao.deleteAllGlobalCustomFields()
-            dao.deleteAllDeletedDesigns()
-            dao.deleteAllDeletedCustomFields()
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        } finally {
-            guestDb?.close()
+        dbLock.withLock {
+            try {
+                guestDb = Room.databaseBuilder(context, AppDatabase::class.java, DiscardedData.GUEST)
+                    .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+                    .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
+                    .build()
+                val designs = guestDb!!.designDao().getAllDesignsOnce().size
+                guestDb?.close()
+                guestDb = null
+                // Nothing is emptied: the whole file is set aside for 30 days.
+                val file = DiscardedData.fileName(System.currentTimeMillis(), designs)
+                file.takeIf { DiscardedData.move(databaseDir(), DiscardedData.GUEST, file) }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            } finally {
+                guestDb?.close()
+            }
         }
     }
 }

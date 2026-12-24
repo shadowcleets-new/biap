@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sc.biap.data.Bin
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Karigar
 import com.sc.biap.data.LIKELY_MERGE_SCORE
@@ -173,8 +174,6 @@ fun KarigarActivitiesScreen(
     var addKarigarOpen by remember { mutableStateOf(false) }
     var addActivityOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Karigar?>(null) }
-    var removing by remember { mutableStateOf<Karigar?>(null) }
-    var removingActivity by remember { mutableStateOf<String?>(null) }
     var merging by remember { mutableStateOf<Karigar?>(null) }
     var mergingInto by remember { mutableStateOf<Pair<Karigar, Karigar>?>(null) }
     var opened by remember { mutableStateOf<String?>(null) }
@@ -301,7 +300,13 @@ fun KarigarActivitiesScreen(
                                         snackbars.showUndo("${karigar.name} unassigned from $activity") { viewModel.assign(karigar.id, activity) }
                                     }
                                 },
-                                onRemoveActivity = { removingActivity = activity }
+                                // Reversible from the bin, so Undo rather than a question.
+                                onRemoveActivity = {
+                                    viewModel.removeActivity(activity)
+                                    scope.launch {
+                                        snackbars.showUndo("$activity moved to bin") { viewModel.restoreRemoved(Bin.activityEntryId(activity)) }
+                                    }
+                                }
                             )
                         }
                     }
@@ -422,25 +427,12 @@ fun KarigarActivitiesScreen(
             },
             onRemove = {
                 opened = null
-                removing = karigar
+                viewModel.removeKarigar(karigar.id)
+                scope.launch {
+                    snackbars.showUndo("${karigar.name} moved to bin") { viewModel.restoreRemoved(Bin.itemEntryId(karigar.id)) }
+                }
             },
             onDismiss = { opened = null }
-        )
-    }
-
-    removing?.let { karigar ->
-        DangerDialog(
-            title = "Remove ${karigar.name}?",
-            // Says what it does NOT touch, because removing someone from the Workshop sounds
-            // like it might rewrite the designs they are named on. It does not.
-            body = "They come off the Workshop list and stop being assigned automatically. " +
-                "Designs they are already named on keep their name.",
-            verb = "Remove",
-            onDismiss = { removing = null },
-            onConfirm = {
-                viewModel.removeKarigar(karigar.id)
-                removing = null
-            }
         )
     }
 
@@ -476,18 +468,6 @@ fun KarigarActivitiesScreen(
         )
     }
 
-    removingActivity?.let { activity ->
-        DangerDialog(
-            title = "Remove $activity?",
-            body = "Anyone assigned to it is unassigned. Nobody is removed from the Workshop list.",
-            verb = "Remove",
-            onDismiss = { removingActivity = null },
-            onConfirm = {
-                viewModel.removeActivity(activity)
-                removingActivity = null
-            }
-        )
-    }
     // #endregion
 }
 

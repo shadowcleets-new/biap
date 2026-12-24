@@ -309,9 +309,10 @@ private fun DesignPicker(
     // A size THIS ORDER already holds stays, however empty the catalogue reads - its pieces
     // are not gone, only spoken for by this order, and dropping the row would make its own
     // quantity impossible to change or even to leave alone.
-    val orderable = remember(design.sizeInventories, held) {
+    // A size picked but since gone to 0 on the shelf stays too, so it can be taken off.
+    val orderable = remember(design.sizeInventories, held, picks) {
         design.sizeInventories
-            .filter { it.stock > 0 || held[PieceKey(design.id, it.size)] ?: 0 > 0 }
+            .filter { it.stock > 0 || (held[PieceKey(design.id, it.size)] ?: 0) > 0 || (picks[PieceKey(design.id, it.size)] ?: 0) > 0 }
             .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
     }
 

@@ -39,10 +39,10 @@ suspend fun SnackbarHostState.showUndo(message: String, onUndo: () -> Unit) {
 /** A save that failed. The form behind it stays open with what was typed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SaveFailedDialog(message: String, onDismiss: () -> Unit) {
+fun SaveFailedDialog(message: String, onDismiss: () -> Unit, title: String = "Not saved") {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Not saved") },
+        title = { Text(title) },
         text = { Text(message) },
         confirmButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text("OK") } }
     )

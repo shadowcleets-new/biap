@@ -9,6 +9,7 @@ import androidx.room.Room
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.sc.biap.data.room.AppDatabase
+import com.sc.biap.data.room.toDomain
 import com.sc.biap.security.DatabaseKey
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,9 @@ class OrphanImageCleanupWorker(
                             .flatMap { converters.toDesignPhotos(it) }
                             .mapNotNull { it.localPath } +
                         dao.getAllJobWorkImagePaths() +
+                        // Photos waiting in the bin. This sweep ages a file from when it was
+                        // taken, so an old photo just removed would go on the next run.
+                        com.sc.biap.data.Bin.photoPaths(dao.binEntriesOnce().map { it.toDomain() }) +
                         listOfNotNull(
                             dao.getProfileOnce()?.photoRef?.takeIf { !it.startsWith("http") }
                         )

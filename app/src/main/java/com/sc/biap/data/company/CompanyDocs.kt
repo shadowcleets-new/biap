@@ -16,11 +16,14 @@
  *   catalogue/fields     the custom detail names                            everyone
  *   settings/sizes, settings/stock                                          everyone reads
  *   history/{change}-{kind}  one entry per kind it reveals                  by kind
+ *   catalogue|workshop|designPrices/bin-{id}  what is in the bin, see BinDocs
  *
  * A buyer shop has no workshop: it reads and writes no workshop or batch-cost record at all.
  *
  * Deleting never removes a record: it stamps "deletedAt", exactly as the phone's own
  * tombstones do, so a deletion reaches every phone and nothing comes back from the dead.
+ * A design, order or karigar in the bin is its full record plus "deletedAt": an older app
+ * hides it, this one shows it in the bin.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -34,6 +37,9 @@ package com.sc.biap.data.company
 // #region 1. Imports
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.Batch
+import com.sc.biap.data.Bin
+import com.sc.biap.data.BinEntry
+import com.sc.biap.data.BinType
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignChange
@@ -111,18 +117,38 @@ object CompanyDocs {
     /**
      * Every record this phone's data describes, for the collections [caps] can read.
      * [remote] supplies the last known body of a record this phone has only a tombstone for.
+     * [now] dates the bin's start the first time; 0 leaves it unwritten.
      */
     fun toDocs(
         data: BusinessIntelligenceData,
         settings: CompanySettings,
         caps: Caps,
         me: String,
-        remote: Map<String, JsonObject>
+        remote: Map<String, JsonObject>,
+        now: Long = 0L
     ): Map<String, JsonObject> {
         val out = LinkedHashMap<String, JsonObject>()
+        val entries = data.bin.associateBy { it.id }
+        val designs = data.designs + data.binned
+        val binned = data.binned.map { it.id }.toSet()
 
-        for (d in data.designs) {
-            out["designs/${d.id}"] = designDoc(d)
+        // Sent in this order, so the bin's records go first: a phone that hears a design lost
+        // its "deletedAt" before it hears of the restore would stamp it deleted again.
+        out.putAll(BinDocs.toDocs(data.bin, caps))
+
+        // Deleted for good elsewhere, not yet heard here: writing it would bring details back.
+        fun purged(id: String, folder: String = "catalogue") = long(remote["$folder/${Bin.itemEntryId(id)}"]?.get("purgedAt")) > 0L
+
+        for (d in designs) {
+            if (purged(d.id)) continue
+            val company = remote["designs/${d.id}"]
+            var body = withRemovedSizes(designDoc(d), d, data.bin, company)
+            if (d.id in binned) {
+                // Past updatedAt, so an older app reads it as deleted.
+                val at = maxOf(entries[Bin.itemEntryId(d.id)]?.binnedAt ?: 0L, d.updatedAt + 1, long(company?.get("deletedAt")))
+                body = JsonObject(body + ("deletedAt" to JsonPrimitive(at)))
+            }
+            out["designs/${d.id}"] = body
             if (caps.seePrices) {
                 out["designPrices/${d.id}"] = obj(
                     "prices" to JsonObject(d.sizeInventories.associate { it.size to JsonPrimitive(it.price) }),
@@ -137,7 +163,7 @@ object CompanyDocs {
             }
         }
         for ((id, at) in tombstones(data.deletedDesigns, data.deletedDesignIds)) {
-            if (data.designs.any { it.id == id }) continue
+            if (designs.any { it.id == id }) continue
             out["designs/$id"] = withDeleted(remote["designs/$id"], at)
         }
 
@@ -151,15 +177,8 @@ object CompanyDocs {
             }
         }
 
-        for (o in data.orders) {
-            val body = encode(Order.serializer(), o)
-            out["orders/${o.id}"] = JsonObject(
-                body + (
-                    "lines" to JsonArray(
-                        body["lines"]!!.jsonArray.map { JsonObject(it.jsonObject - "unitPrice") }
-                    )
-                    )
-            )
+        fun putOrder(o: Order) {
+            out["orders/${o.id}"] = orderDoc(o)
             // An order nobody has priced yet (taken by Staff) has no amounts to send - zeros
             // here would overwrite the prices an Owner's phone fills in.
             if (caps.seePrices && o.lines.any { it.unitPrice > 0L }) {
@@ -169,15 +188,35 @@ object CompanyDocs {
                 )
             }
         }
+        data.orders.filterNot { purged(it.id) }.forEach(::putOrder)
+        for (e in data.bin.filter { it.type == BinType.ORDER && it.isBinned }) {
+            if (data.orders.any { it.id == e.itemId }) continue
+            val path = "orders/${e.itemId}"
+            val company = remote[path]
+            val kept = decode(Order.serializer(), e.payload)
+            // The whole record, so the details survive even if it never synced before.
+            val body = company?.takeIf { it.containsKey("lines") } ?: kept?.let {
+                putOrder(it)
+                out[path]
+            }
+            out[path] = withDeleted(body, maxOf(e.binnedAt, long(company?.get("deletedAt"))))
+        }
         for ((id, at) in data.deletedOrders) {
-            if (data.orders.any { it.id == id }) continue
+            if (data.orders.any { it.id == id } || "orders/$id" in out) continue
             out["orders/$id"] = withDeleted(remote["orders/$id"], at)
         }
 
         if (caps.seeWorkshop) {
-            for (k in data.karigars) out["karigars/${k.id}"] = encode(Karigar.serializer(), k)
+            for (k in data.karigars) if (!purged(k.id, "workshop")) out["karigars/${k.id}"] = encode(Karigar.serializer(), k)
+            for (e in data.bin.filter { it.type == BinType.KARIGAR && it.isBinned }) {
+                if (data.karigars.any { it.id == e.itemId }) continue
+                val path = "karigars/${e.itemId}"
+                val body = remote[path]?.takeIf { it.containsKey("name") }
+                    ?: decode(Karigar.serializer(), e.payload)?.let { encode(Karigar.serializer(), it) }
+                out[path] = withDeleted(body, maxOf(e.binnedAt, long(remote[path]?.get("deletedAt"))))
+            }
             for ((id, at) in data.deletedKarigars) {
-                if (data.karigars.none { it.id == id }) out["karigars/$id"] = withDeleted(remote["karigars/$id"], at)
+                if (data.karigars.none { it.id == id } && "karigars/$id" !in out) out["karigars/$id"] = withDeleted(remote["karigars/$id"], at)
             }
             for (j in data.jobWork) out["jobWork/${j.id}"] = encode(JobWork.serializer(), j)
             for ((id, at) in data.deletedJobWork) {
@@ -195,6 +234,8 @@ object CompanyDocs {
         )
         out["settings/sizes"] = obj("sizes" to JsonArray(settings.sizes.map(::JsonPrimitive)))
         out["settings/stock"] = obj("lowAt" to JsonPrimitive(settings.lowAt))
+        val since = remote[BinDocs.SINCE] ?: now.takeIf { it > 0L }?.let { obj("at" to JsonPrimitive(it)) }
+        since?.let { out[BinDocs.SINCE] = it }
 
         for (change in data.designHistory) {
             change.summary.lines().filter { it.isNotBlank() }.groupBy(HistoryKind::of).forEach { (kind, lines) ->
@@ -215,6 +256,32 @@ object CompanyDocs {
             }
         }
         return out
+    }
+
+    /**
+     * A removed size stays out of "sizes", but the company's count for it is carried through,
+     * so a sale of it made elsewhere still counts. The phone's own count is used only for a
+     * record the company does not have yet; putting it back otherwise would fight an older
+     * app, which deletes it.
+     *
+     * A restored entry counts too: a phone can hear of the restore before it hears of the
+     * size, and must not delete the count in between.
+     */
+    private fun withRemovedSizes(body: JsonObject, d: Design, bin: List<BinEntry>, company: JsonObject?): JsonObject {
+        val removed = bin.filter { e ->
+            e.type == BinType.SIZE && e.parentId == d.id && !e.isPurged && d.sizeInventories.none { it.size == e.itemId }
+        }.sortedBy { it.binnedAt }
+        val kept = removed.mapNotNull { e ->
+            val count = if (company == null) Bin.payloadOf(e)["stock"].takeIf { e.isBinned } else (company["stock"] as? JsonObject)?.get(e.itemId)
+            count?.let { e.itemId to it }
+        }
+        if (kept.isEmpty()) return body
+        return JsonObject(body + ("stock" to JsonObject(body["stock"]!!.jsonObject + kept)))
+    }
+
+    private fun orderDoc(o: Order): JsonObject {
+        val body = encode(Order.serializer(), o)
+        return JsonObject(body + ("lines" to JsonArray(body["lines"]!!.jsonArray.map { JsonObject(it.jsonObject - "unitPrice") })))
     }
 
     private fun designDoc(d: Design): JsonObject {
@@ -244,15 +311,26 @@ object CompanyDocs {
         fun inCollection(name: String) = docs.filterKeys { it.startsWith("$name/") }
             .mapKeys { it.key.removePrefix("$name/") }
 
-        val localDesigns = local.designs.associateBy { it.id }
+        val localDesigns = (local.designs + local.binned).associateBy { it.id }
+        val bin = BinDocs.fromDocs(docs, local.bin, caps)
+        val since = BinDocs.since(docs)
+        fun entryOf(id: String, type: String) = bin[Bin.itemEntryId(id)]?.takeIf { it.type == type }
         val prices = inCollection("designPrices")
+        // A size restored by somebody who does not see prices: the first phone that does puts
+        // the saved price back. A price of zero set since is a price, so only a missing one.
+        val restoredPrices = bin.values.filter { it.type == BinType.SIZE && !it.isBinned && !it.isPurged && it.restoredAt > 0L }
+            .sortedBy { it.restoredAt }
+            .associate { (it.parentId to it.itemId) to Bin.number(Bin.payloadOf(it), "price") }
         val workshop = inCollection("designWorkshop")
         val designs = mutableListOf<Design>()
+        val binned = mutableListOf<Design>()
         val deletedDesigns = mutableMapOf<String, Long>()
         for ((id, doc) in inCollection("designs")) {
             val deletedAt = long(doc["deletedAt"])
+            val entry = entryOf(id, BinType.DESIGN)
             if (!doc.containsKey("name")) {
-                if (deletedAt > 0) deletedDesigns[id] = deletedAt
+                val gone = maxOf(deletedAt, entry?.purgedAt ?: 0L)
+                if (gone > 0) deletedDesigns[id] = gone
                 continue
             }
             val stock = doc["stock"] as? JsonObject
@@ -267,7 +345,11 @@ object CompanyDocs {
                                 SizeInventory(
                                     size = size,
                                     stock = long(stock?.get(size)).toInt(),
-                                    price = if (caps.seePrices) long(priceMap?.get(size)) else 0L
+                                    price = when {
+                                        !caps.seePrices -> 0L
+                                        priceMap?.containsKey(size) == true -> long(priceMap[size])
+                                        else -> restoredPrices[id to size] ?: 0L
+                                    }
                                 )
                             )
                         }
@@ -295,8 +377,22 @@ object CompanyDocs {
                     }
                 )
             }
-            // Deleted after its last edit: gone. Edited after the deletion: it stays.
-            if (deletedAt > design.updatedAt) deletedDesigns[id] = deletedAt else designs += design
+            when {
+                entry?.isPurged == true -> deletedDesigns[id] = maxOf(deletedAt, entry.purgedAt)
+
+                // Stays binned whatever was edited since, until somebody restores it.
+                entry?.isBinned == true -> binned += design
+
+                // An older app's delete, or one from before the bin: it goes in the bin now.
+                // Edited after the deletion, or restored since, it stays.
+                deletedAt > design.updatedAt && deletedAt > (entry?.restoredAt ?: 0L) -> {
+                    binned += design
+                    val entryId = Bin.itemEntryId(id)
+                    bin[entryId] = Bin.moveIn(entry, entryId, BinType.DESIGN, id, deletedAt)
+                }
+
+                else -> designs += design
+            }
         }
 
         val costs = inCollection("batchCosts")
@@ -310,8 +406,10 @@ object CompanyDocs {
         val deletedOrders = mutableMapOf<String, Long>()
         for ((id, doc) in inCollection("orders")) {
             val deletedAt = long(doc["deletedAt"])
-            if (deletedAt > 0 || !doc.containsKey("lines")) {
-                if (deletedAt > 0) deletedOrders[id] = deletedAt
+            val entry = entryOf(id, BinType.ORDER)
+            if (!doc.containsKey("lines")) {
+                val gone = maxOf(deletedAt, entry?.binnedAt ?: 0L, entry?.purgedAt ?: 0L)
+                if (gone > 0) deletedOrders[id] = gone
                 continue
             }
             val amounts = (orderPrices[id]?.get("unitPrices") as? JsonArray)?.map { long(it) }
@@ -319,7 +417,9 @@ object CompanyDocs {
                 val price = if (caps.seePrices && amounts != null && amounts.size == doc["lines"]!!.jsonArray.size) amounts[i] else 0L
                 JsonObject(line.jsonObject + ("unitPrice" to JsonPrimitive(price)))
             }
-            orders += json.decodeFromJsonElement(Order.serializer(), JsonObject(doc - WRITER - "deletedAt" + ("lines" to JsonArray(lines))))
+            val order = json.decodeFromJsonElement(Order.serializer(), JsonObject(doc - WRITER - "deletedAt" + ("lines" to JsonArray(lines))))
+            if (removed(bin, Bin.itemEntryId(id), BinType.ORDER, id, deletedAt, since, json.encodeToString(Order.serializer(), order), deletedOrders)) continue
+            orders += order
         }
 
         val karigars = mutableListOf<Karigar>()
@@ -331,11 +431,15 @@ object CompanyDocs {
         if (caps.seeWorkshop) {
             for ((id, doc) in inCollection("karigars")) {
                 val deletedAt = long(doc["deletedAt"])
-                if (deletedAt > 0 || !doc.containsKey("name")) {
-                    deletedKarigars[id] = deletedAt
-                } else {
-                    karigars += json.decodeFromJsonElement(Karigar.serializer(), JsonObject(doc - WRITER))
+                if (!doc.containsKey("name")) {
+                    val entry = entryOf(id, BinType.KARIGAR)
+                    deletedKarigars[id] = maxOf(deletedAt, entry?.binnedAt ?: 0L, entry?.purgedAt ?: 0L)
+                    continue
                 }
+                val karigar = json.decodeFromJsonElement(Karigar.serializer(), JsonObject(doc - WRITER - "deletedAt"))
+                val payload = json.encodeToString(Karigar.serializer(), karigar)
+                if (removed(bin, Bin.itemEntryId(id), BinType.KARIGAR, id, deletedAt, since, payload, deletedKarigars)) continue
+                karigars += karigar
             }
             for ((id, doc) in inCollection("jobWork")) {
                 val deletedAt = long(doc["deletedAt"])
@@ -349,6 +453,20 @@ object CompanyDocs {
                 activities = longs(it["names"])
                 deletedActivities = longs(it["deleted"])
             }
+            for ((name, at) in deletedActivities) {
+                val id = Bin.activityEntryId(name)
+                val entry = bin[id]
+                if (entry == null || !entry.isBinned) {
+                    // Only a removal later than its restore or its purge is a new one.
+                    if (name !in activities && at > (entry?.let { maxOf(it.restoredAt, it.purgedAt) } ?: since)) {
+                        // An older app's removal; who was doing it is already lost.
+                        bin[id] = Bin.moveIn(entry, id, BinType.ACTIVITY, name, at, payload = Bin.activityPayload(name, emptyList()).toString())
+                    }
+                }
+            }
+            // A removal older than the restore no longer applies.
+            val restored = bin.values.filter { it.type == BinType.ACTIVITY && it.binnedAt == 0L }.associate { it.itemId to it.restoredAt }
+            deletedActivities = deletedActivities.filterNot { (name, at) -> name in activities && at <= (restored[name] ?: -1L) }
         }
 
         val fields = docs["catalogue/fields"]
@@ -375,6 +493,8 @@ object CompanyDocs {
 
         return local.copy(
             designs = designs,
+            binned = binned,
+            bin = bin.values.map { withCompanyStock(it, docs) },
             deletedDesigns = deletedDesigns,
             deletedDesignIds = emptySet(),
             batches = batches,
@@ -391,6 +511,44 @@ object CompanyDocs {
             deletedCustomFields = longs(fields?.get("deleted")),
             designHistory = DesignHistory.merge(history, emptyList(), deletedDesigns)
         )
+    }
+
+    /**
+     * Whether an order or karigar is out of the live list, filling in the bin and the
+     * tombstone. A removal from before the bin started keeps only its tombstone.
+     */
+    private fun removed(
+        bin: MutableMap<String, BinEntry>,
+        entryId: String,
+        type: String,
+        itemId: String,
+        deletedAt: Long,
+        since: Long,
+        payload: String,
+        tombstones: MutableMap<String, Long>
+    ): Boolean {
+        val entry = bin[entryId]?.takeIf { it.type == type }
+        if (entry?.isPurged == true) {
+            tombstones[itemId] = maxOf(deletedAt, entry.purgedAt)
+            return true
+        }
+        if (entry?.isBinned == true) {
+            bin[entryId] = entry.copy(payload = payload)
+            tombstones[itemId] = maxOf(deletedAt, entry.binnedAt)
+            return true
+        }
+        // At or before a restore, it is a delete that was still waiting to be sent.
+        if (deletedAt <= 0L || (entry != null && deletedAt <= entry.restoredAt)) return false
+        if (entry != null || deletedAt > since) bin[entryId] = Bin.moveIn(entry, entryId, type, itemId, deletedAt, payload = payload)
+        tombstones[itemId] = deletedAt
+        return true
+    }
+
+    /** A removed size shows, and will come back with, the count the company holds now. */
+    private fun withCompanyStock(e: BinEntry, docs: Map<String, JsonObject>): BinEntry {
+        if (e.type != BinType.SIZE || !e.isBinned) return e
+        val count = (docs["designs/${e.parentId}"]?.get("stock") as? JsonObject)?.get(e.itemId) ?: return e
+        return e.copy(payload = JsonObject(Bin.payloadOf(e) + ("stock" to count)).toString())
     }
 
     fun settingsFrom(docs: Map<String, JsonObject>, fallback: CompanySettings): CompanySettings = CompanySettings(
@@ -429,6 +587,8 @@ object CompanyDocs {
     }
 
     private fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = json.encodeToJsonElement(serializer, value).jsonObject
+
+    private fun <T> decode(serializer: KSerializer<T>, value: String): T? = runCatching { json.decodeFromString(serializer, value) }.getOrNull()
 
     private fun tombstones(map: Map<String, Long>, ids: Set<String>) = map + ids.filterNot(map::containsKey).associateWith { 0L }
 

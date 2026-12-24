@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sc.biap.data.Bin
 import com.sc.biap.data.Design
 import com.sc.biap.data.Order
 import com.sc.biap.data.orderedSizeLabel
@@ -448,9 +449,8 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
 internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DangerDialog(
         title = "Cancel this order?",
-        body = "The $pieces ${if (pieces == 1) "piece" else "pieces"} on it go " +
-            "back into stock, and the order is removed from this list. Nothing else " +
-            "about the designs changes.",
+        body = "The $pieces ${if (pieces == 1) "piece" else "pieces"} on it " +
+            "${if (pieces == 1) "goes" else "go"} back into stock. You can restore the order from the bin for ${Bin.KEEP_DAYS} days.",
         verb = "Cancel order",
         // "Cancel" would read as the action itself here.
         dismissLabel = "Keep it",

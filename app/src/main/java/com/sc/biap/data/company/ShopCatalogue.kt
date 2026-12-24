@@ -91,21 +91,27 @@ object ShopCatalogue {
             }
         )
         val repo = DefaultDataRepository.getInstance(context)
-        // Renames, archiving and buyer changes reach the copies on their own.
+        // Renames, archiving, the bin and buyer changes reach the copies on their own.
         //
         // NEVER BEFORE EVERYTHING HAS LOADED. reconcile() removes copies whose design or buyers
         // it cannot see, so running it against a catalogue still loading, or a buyer list not
         // yet arrived, would delete every copy. It waits for the database, both listeners, and
-        // a non-empty catalogue. ponytail: copies of a company whose last design was deleted
-        // linger until a design exists again - harmless, buyers see only what still exists there.
+        // a non-empty catalogue or bin. With the catalogue empty, only binned designs' copies
+        // are touched.
         job = scope.launch {
             combine(repo.isDatabaseReady, repo.biData, _entries, loaded) { ready, data, current, got ->
-                if (ready && got.size == 2 && data.designs.isNotEmpty()) data.designs to current else null
+                val binnedAt = ShopPlan.binnedAt(data.bin)
+                if (ready && got.size == 2 && (data.designs.isNotEmpty() || binnedAt.isNotEmpty())) {
+                    val seen = if (data.designs.isEmpty()) current.filterKeys { it in binnedAt } else current
+                    Triple(data.designs, seen, binnedAt)
+                } else {
+                    null
+                }
             }
                 .debounce(2_000)
-                .collect { pair ->
-                    val (designs, current) = pair ?: return@collect
-                    write(context, ShopPlan.reconcile(designs, current, activeBuyers()), current)
+                .collect { picture ->
+                    val (designs, current, binnedAt) = picture ?: return@collect
+                    write(context, ShopPlan.reconcile(designs, current, activeBuyers(), binnedAt), current)
                 }
         }
     }
@@ -142,8 +148,8 @@ object ShopCatalogue {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("not signed in")
         db.document("$root/buyers/${buyer.cid}")
             .update(mapOf("status" to "removed", "changedBy" to uid, "changedAt" to FieldValue.serverTimestamp())).await()
-        val designs = DefaultDataRepository.getInstance(context).biData.value.designs
-        write(context, ShopPlan.reconcile(designs, _entries.value, activeBuyers() - buyer.cid), _entries.value)
+        val data = DefaultDataRepository.getInstance(context).biData.value
+        write(context, ShopPlan.reconcile(data.designs, _entries.value, activeBuyers() - buyer.cid, ShopPlan.binnedAt(data.bin)), _entries.value)
         Audit.log("Stopped sharing the catalogue with ${buyer.name}")
     }
 
@@ -206,7 +212,9 @@ object ShopCatalogue {
         sizes = (d.get("sizes") as? List<String>).orEmpty(),
         photos = (d.get("photos") as? List<String>).orEmpty(),
         allBuyers = d.getBoolean("allBuyers") == true,
-        visibleTo = (d.get("visibleTo") as? List<String>).orEmpty()
+        visibleTo = (d.get("visibleTo") as? List<String>).orEmpty(),
+        // Estimated while this phone's own write is in flight, or it would read as very old.
+        updatedAt = d.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
     )
     // #endregion
 }

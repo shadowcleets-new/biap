@@ -199,6 +199,11 @@ nodes:
     name: 'designs/{id} - name, category, photos, sizes, STOCK (counter), details, archive, deletedAt'
     code: ["firestore.rules::match /designs/{id}", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::out[\"designs/${d.id}\"]"]
     links: {gated_by: [perm.editsCatalogue]}
+  cloud.bin:
+    kind: cloud
+    name: 'catalogue|workshop|designPrices/bin-{id} - one entry per removed thing; catalogue/bin-since; catalogue/clock (server time for the purge)'
+    code: ["app/src/main/java/com/sc/biap/data/company/BinDocs.kt::object BinDocs"]
+    links: {gated_by: [perm.editsCatalogue, perm.seesWorkshop, perm.seesPrices]}
   cloud.designPrices:
     kind: cloud
     name: 'designPrices/{id} - price per size'
@@ -277,8 +282,8 @@ nodes:
     name: 'CompanySync - live two-way sync; three-way merge; stock adds up; settles only on server confirm'
     code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::object CompanySync"]
     links:
-      reads: [perm.shopHasNoWorkshop, store.room, sync.base, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.batches, cloud.batchCosts, cloud.orders, cloud.orderPrices, cloud.karigars, cloud.jobWork, cloud.activities, cloud.fields, cloud.settings, cloud.history]
-      writes: [store.room, sync.base, setting.houseSizes, setting.lowAt]
+      reads: [perm.shopHasNoWorkshop, store.room, sync.base, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.batches, cloud.batchCosts, cloud.orders, cloud.orderPrices, cloud.karigars, cloud.jobWork, cloud.activities, cloud.fields, cloud.settings, cloud.history, cloud.bin, store.bin]
+      writes: [store.room, store.bin, cloud.bin, sync.base, setting.houseSizes, setting.lowAt]
       feeds: [sync.mapping, sync.merge]
   sync.mapping:
     kind: job
@@ -291,7 +296,7 @@ nodes:
     code: ["app/src/main/java/com/sc/biap/data/company/ThreeWay.kt::object ThreeWay", "app/src/main/java/com/sc/biap/data/company/CompanyDocs.kt::val COUNTERS"]
   sync.duplicateNames:
     kind: job
-    name: 'DuplicateCheck - typed name against every design, archived included; strong or weak match; only reports shown by ui.duplicateSheet'
+    name: 'DuplicateCheck - typed name against every design, archived and binned included; strong or weak match; only reports shown by ui.duplicateSheet'
     code: ["app/src/main/java/com/sc/biap/data/DuplicateCheck.kt::object DuplicateCheck"]
     links: {reads: [val.design.name, val.archived]}
   sync.duplicatePhotos:
@@ -319,7 +324,7 @@ nodes:
     code: ["app/src/main/java/com/sc/biap/data/company/CompanySync.kt::.base.json"]
   sync.membership:
     kind: job
-    name: 'Membership - live role/status of the signed-in person; claim company; accept a company, buyer or shop-employee invite'
+    name: 'Membership - live role/status of the signed-in person; claim company; accept a company, buyer or shop-employee invite; Try again re-attaches the listeners'
     code: ["app/src/main/java/com/sc/biap/data/company/Membership.kt::object Membership"]
     links: {reads: [cloud.members, cloud.invites, cloud.shopInvites, cloud.company], writes: [cloud.members, cloud.company, cloud.invites, cloud.shopInvites, cloud.buyers, cloud.audit], feeds: [screen.gate]}
   job.wipeOnRemoval:
@@ -329,6 +334,16 @@ nodes:
     links: {reads: [sync.membership], writes: [store.room, sync.base, store.photoCache, out.widgetStock]}
 
   # ---------------------------------------------------------------- phone storage
+  store.bin:
+    kind: store
+    name: 'bin_entries - designs, cancelled orders, removed karigars, activities, photos, sizes, attributes and house sizes; a binned design keeps its row, sizes and batches and leaves every live list'
+    code: ["app/src/main/java/com/sc/biap/data/Bin.kt::object Bin", "app/src/main/java/com/sc/biap/data/room/DesignDao.kt::suspend fun moveDesignToBin"]
+    links: {syncs_to: [cloud.bin], feeds: [sync.shopCatalogue, sync.merge]}
+  store.discarded:
+    kind: store
+    name: 'Discarded offline data - the guest database set aside on this phone for 30 days (bi_database_discarded_*.db), never synced'
+    code: ["app/src/main/java/com/sc/biap/data/DiscardedData.kt::object DiscardedData", "app/src/main/java/com/sc/biap/data/DefaultDataRepository.kt::override suspend fun discardGuestData"]
+    links: {feeds: [store.room]}
   store.room:
     kind: store
     name: 'Room database (SQLCipher) - offline mirror of the catalogue, per signed-in account'
@@ -485,7 +500,7 @@ nodes:
     links: {opens: [screen.gate]}
   screen.gate:
     kind: screen
-    name: 'Company gate - set up / join invite / ask for invite / access paused'
+    name: 'Company gate - set up / join invite / ask for invite / access paused / Couldn''t reach BIAP (also after 5s unread)'
     code: ["app/src/main/java/com/sc/biap/ui/auth/CompanyGate.kt::fun CompanyGate"]
     links: {reads: [sync.membership], writes: [cloud.company, cloud.members, cloud.invites], opens: [screen.catalogue]}
   screen.catalogue:
@@ -540,7 +555,7 @@ nodes:
     links: {sits_on: [screen.addDesign, screen.designDetail], writes: [val.design.karigars, val.karigar], reads: [val.karigar, val.customFields], gated_by: [perm.seesWorkshop]}
   ui.duplicateSheet:
     kind: screen
-    name: 'Looks like one you have - up to 3 same-name or close-photo designs, and the similar list under the photos; New design: update it, use the new photo on it, create anyway, open; Edit design (photo added): open or keep here'
+    name: 'Looks like one you have - up to 3 same-name or close-photo designs, and the similar list under the photos; New design: update it, use the new photo on it, create anyway, open; Edit design (photo added): open or keep here; a binned match offers Restore instead of update'
     code: ["app/src/main/java/com/sc/biap/ui/design/DuplicateSheet.kt::fun DuplicateSheet"]
     links: {sits_on: [screen.addDesign, screen.designDetail], reads: [val.design.name, val.design.photos, val.stock, val.price, val.archived], opens: [screen.designDetail], gated_by: [perm.editsCatalogue, perm.seesPrices]}
   ctl.reuseDesign:
@@ -550,7 +565,7 @@ nodes:
     links: {sits_on: [ui.duplicateSheet], writes: [val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.archived, val.history], gated_by: [perm.editsCatalogue]}
   screen.designDetail:
     kind: screen
-    name: 'Design page - matrix, edit (Accountant: prices only), archive, duplicate, delete, share, QR, history, insights'
+    name: 'Design page - matrix, edit (Accountant: prices only), archive, duplicate, move to bin with Undo, share, QR, history, insights'
     code: ["app/src/main/java/com/sc/biap/ui/design/DesignDetailScreen.kt::fun DesignDetailScreen", "app/src/main/java/com/sc/biap/ui/design/DetailPieces.kt::fun ReadingTopBar"]
     links:
       writes: [val.design.name, val.design.category, val.design.photos, val.size, val.stock, val.price, val.design.karigars, val.customFields, val.archived, val.history]
@@ -604,7 +619,7 @@ nodes:
     kind: screen
     name: 'Karigars & activities - add, rename, merge, remove, assign activities'
     code: ["app/src/main/java/com/sc/biap/ui/hub/BusinessHubScreen.kt::fun KarigarActivitiesScreen"]
-    links: {writes: [val.karigar, val.design.karigars], gated_by: [perm.seesWorkshop]}
+    links: {writes: [val.karigar, val.design.karigars, store.bin], gated_by: [perm.seesWorkshop]}
   screen.workManagement:
     kind: screen
     name: 'Work management - what is out, samples, alterations, receive/finish'
@@ -614,7 +629,7 @@ nodes:
     kind: screen
     name: 'Business Hub > Sizes - sizes you make'
     code: ["app/src/main/java/com/sc/biap/ui/hub/HubSettingsScreen.kt::fun HubSettingsScreen"]
-    links: {writes: [setting.houseSizes], gated_by: [perm.seesWorkshop]}
+    links: {writes: [setting.houseSizes, store.bin], gated_by: [perm.seesWorkshop]}
   screen.accountMenu:
     kind: screen
     name: 'Account menu - sync, profile, Workshop, PDF, Team access, settings, sign out'
@@ -622,9 +637,9 @@ nodes:
     links: {opens: [screen.profile, screen.workshop, screen.cataloguePdf, screen.teamAccess, screen.settings], gated_by: [perm.shopHasNoWorkshop, perm.seesWorkshop, perm.canShare, perm.managesPeople]}
   screen.settings:
     kind: screen
-    name: 'Settings - security, backup file, archived designs, running low, widget names, reminders, appearance'
+    name: 'Settings - security, backup file, archived designs, bin, running low, widget names, reminders, appearance'
     code: ["app/src/main/java/com/sc/biap/ui/settings/SettingsScreen.kt::fun SettingsScreen"]
-    links: {writes: [setting.appLock, setting.lowAt, setting.widgetNames, setting.weeklyReminder, setting.theme, store.backupFile], opens: [screen.archived, screen.shopSettings]}
+    links: {writes: [setting.appLock, setting.lowAt, setting.widgetNames, setting.weeklyReminder, setting.theme, store.backupFile], opens: [screen.archived, screen.bin, screen.shopSettings]}
   screen.shopSettings:
     kind: screen
     name: 'Settings > Your shop (shop only) - shop name (Owner), sizes made (Owner, Admin)'
@@ -642,6 +657,21 @@ nodes:
     name: 'Settings > Archived designs - list and Restore'
     code: ["app/src/main/java/com/sc/biap/ui/settings/ArchivedDesignsScreen.kt::fun ArchivedDesignsScreen"]
     links: {reads: [val.archived], writes: [val.archived], opens: [screen.designDetail], gated_by: [perm.editsCatalogue]}
+  screen.bin:
+    kind: screen
+    name: 'Settings > Bin - everything removed, with days left, filter chips and Restore; Owner/Admin Delete forever and Empty bin'
+    code: ["app/src/main/java/com/sc/biap/ui/settings/BinScreen.kt::fun BinScreen", "app/src/main/java/com/sc/biap/ui/settings/BinItems.kt::fun binItems"]
+    links: {reads: [store.bin, store.discarded, val.design.name, val.design.photos, val.stock, val.order, val.karigar], writes: [store.bin, store.discarded, val.order, val.stock, val.karigar, val.design.photos, setting.houseSizes], opens: [sync.binPurge, sync.binRestore], gated_by: [perm.editsCatalogue, perm.seesWorkshop, perm.managesPeople]}
+  sync.binRestore:
+    kind: job
+    name: 'Restores that need the server: a cancelled order or removed size is one online transaction; a design, photo, karigar or activity the company holds is checked there first, so a purge cannot beat it'
+    code: ["app/src/main/java/com/sc/biap/data/company/BinRestoreOnline.kt::object BinRestoreOnline", "app/src/main/java/com/sc/biap/data/BinRestore.kt::object BinRestore"]
+    links: {reads: [cloud.bin, cloud.orders, cloud.designs, cloud.batches], writes: [cloud.bin, cloud.orders, cloud.designs, cloud.batches, cloud.designPrices], gated_by: [perm.editsCatalogue]}
+  sync.binPurge:
+    kind: job
+    name: '30-day purge (server time) and Delete forever: one transaction marks the entry and strips the company records, then photo files; Owner/Admin, online'
+    code: ["app/src/main/java/com/sc/biap/data/company/BinPurge.kt::object BinPurge"]
+    links: {reads: [cloud.bin, store.bin], writes: [cloud.bin, store.discarded, cloud.designs, cloud.designPrices, cloud.designWorkshop, cloud.orders, cloud.orderPrices, cloud.karigars], gated_by: [perm.managesPeople]}
   screen.profile:
     kind: screen
     name: 'Profile - your details, ways to sign in (add Google / phone), your access level'

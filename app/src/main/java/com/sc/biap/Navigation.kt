@@ -222,6 +222,7 @@ fun MainNavigation() {
                     SettingsScreen(
                         onBack = { backStack.removeLastOrNull() },
                         onArchived = { backStack.add(ArchivedDesigns) },
+                        onBin = { backStack.add(RecycleBin) },
                         onSizes = { backStack.add(HubSettings) },
                         onDuplicates = { backStack.add(PossibleDuplicates) },
                         onScannerCheck = { backStack.add(ScannerCheck) }
@@ -238,6 +239,9 @@ fun MainNavigation() {
                         onBack = { backStack.removeLastOrNull() },
                         onOpenDesign = { backStack.add(DesignDetail(it)) }
                     )
+                }
+                entry<RecycleBin> {
+                    com.sc.biap.ui.settings.BinScreen(onBack = { backStack.removeLastOrNull() })
                 }
                 entry<PossibleDuplicates> {
                     com.sc.biap.ui.settings.DuplicatesScreen(

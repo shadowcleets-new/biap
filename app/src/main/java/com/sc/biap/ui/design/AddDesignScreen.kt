@@ -336,7 +336,7 @@ fun AddDesignScreen(
                         }
                     )
                 }
-                if (state.photoPaths.isNotEmpty()) SimilarList(state.similar, state.notCompared, viewModel::lookAt)
+                if (state.photoPaths.isNotEmpty()) SimilarList(state.similar, state.notCompared, viewModel::lookAt, state.binnedIds)
             }
 
             FormSection(
@@ -424,6 +424,9 @@ fun AddDesignScreen(
             createLabel = if (prompt.fromSave) "Create new anyway" else "Keep typing",
             busy = state.reusing,
             picked = prompt.picked,
+            binnedIds = state.binnedIds,
+            onRestore = viewModel::restoreMatch,
+            onUndoRestore = viewModel::undoRestoreMatch,
             onDismiss = viewModel::dismissDuplicates,
             onReuse = viewModel::reuse,
             onCreate = viewModel::createAnyway,

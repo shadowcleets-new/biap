@@ -182,5 +182,15 @@ data class BusinessIntelligenceData(
     val designHistory: List<DesignChange> = emptyList(),
     /** Activity names, with when each was last touched, so they merge like custom fields. */
     val activities: Map<String, Long> = emptyMap(),
-    val deletedActivities: Map<String, Long> = emptyMap()
-)
+    val deletedActivities: Map<String, Long> = emptyMap(),
+    /**
+     * Designs in the bin, kept out of [designs] so every screen that reads that list leaves
+     * them alone. Anything that carries the whole business must carry this and [bin] too.
+     */
+    val binned: List<Design> = emptyList(),
+    /** One entry for everything that is, or has been, in the bin. */
+    val bin: List<BinEntry> = emptyList()
+) {
+    /** Live and binned, for the duplicate check only. */
+    val withBinned: List<Design> get() = designs + binned
+}

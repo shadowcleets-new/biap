@@ -64,10 +64,20 @@ class ThreeWayTest {
         assertEquals("Local", (m["name"] as JsonPrimitive).content)
     }
 
+    @Test fun aMergeThenPushCountsTheOtherPhonesSaleOnce() {
+        val b = o("""{"stock":{"L":5},"remaining":5,"updatedAt":1}""")
+        val l = o("""{"stock":{"L":3},"remaining":3,"updatedAt":2}""") // sold 2 here
+        val r = o("""{"stock":{"L":4},"remaining":4,"updatedAt":3}""") // sold 1 elsewhere
+        val merged = (ThreeWay.decide(b, l, r, counters) as Decision.Merge).merged
+        val push = ThreeWay.push(merged, r, counters)
+        // 4 in the company, so -2 more leaves 2. Counting from the agreed 5 sent -3.
+        assertEquals(mapOf(listOf("stock", "L") to -2L, listOf("remaining") to -2L), push.add)
+    }
+
     @Test fun pushSendsStockAsAnAmountToAdd() {
         val b = o("""{"name":"A","stock":{"L":5,"XL":2}}""")
         val t = o("""{"name":"A","stock":{"L":3,"2XL":4}}""")
-        val p = ThreeWay.push(b, t, b, counters)
+        val p = ThreeWay.push(t, b, counters)
         assertNull(p.create)
         assertEquals(mapOf(listOf("stock", "L") to -2L, listOf("stock", "2XL") to 4L), p.add)
         assertEquals(mapOf(listOf("stock", "XL") to null), p.set)
@@ -75,13 +85,13 @@ class ThreeWayTest {
 
     @Test fun pushCreatesARecordTheCompanyLacks() {
         val t = o("""{"name":"A","stock":{"L":3}}""")
-        assertEquals(t, ThreeWay.push(null, t, null, counters).create)
+        assertEquals(t, ThreeWay.push(t, null, counters).create)
     }
 
     @Test fun pushSendsOnlyFieldsThatDifferFromTheCompany() {
         val r = o("""{"name":"A","category":"X","remaining":4}""")
         val t = o("""{"name":"B","category":"X","remaining":2}""")
-        val p = ThreeWay.push(r, t, r, counters)
+        val p = ThreeWay.push(t, r, counters)
         assertEquals(mapOf(listOf("name") to JsonPrimitive("B")), p.set)
         assertEquals(mapOf(listOf("remaining") to -2L), p.add)
     }

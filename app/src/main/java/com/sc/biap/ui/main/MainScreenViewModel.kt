@@ -250,7 +250,8 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
      * unbroken run of it.
      */
     val designsById: StateFlow<Map<String, com.sc.biap.data.Design>> = dataRepository.biData
-        .map { data -> data.designs.associateBy { it.id } }
+        // For naming the lines of orders, so a binned design still has its name there.
+        .map { data -> (data.designs + data.binned.map { it.copy(name = "${it.name} · In bin") }).associateBy { it.id } }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -294,7 +295,9 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
 
     suspend fun mergeGuestData(): Boolean = dataRepository.mergeGuestData()
 
-    suspend fun discardGuestData(): Boolean = dataRepository.clearGuestData()
+    suspend fun discardGuestData(): String? = dataRepository.discardGuestData()
+
+    suspend fun undoDiscard(file: String): Boolean = dataRepository.undoDiscard(file)
 }
 
 /** What the chip row is currently narrowing the catalogue to. */

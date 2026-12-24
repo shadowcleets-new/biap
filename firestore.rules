@@ -380,6 +380,25 @@ service cloud.firestore {
 
     // #endregion
 
+    // #region The bin - only Owner and Admin delete forever (purgedAt)
+
+    function isBin(doc) { return doc.matches('bin-.*'); }
+
+    function binCreate(doc) {
+      return !isBin(doc) || request.resource.data.get('purgedAt', 0) == 0;
+    }
+
+    // Anyone who edits may move in and restore. A part removed again after a purge starts a
+    // new stay, which clears the old purgedAt.
+    function binUpdate(doc) {
+      return !isBin(doc)
+        || request.resource.data.get('purgedAt', 0) == resource.data.get('purgedAt', 0)
+        || (request.resource.data.get('purgedAt', 0) == 0
+            && request.resource.data.get('binnedAt', 0) != resource.data.get('binnedAt', 0));
+    }
+
+    // #endregion
+
     // #region Catalogue - every member sees it; Accountant and Viewer only look
 
     match /designs/{id} {
@@ -401,10 +420,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // The names of the custom details (Fabric, Work ...) offered on every design.
+    // The names of the custom details (Fabric, Work ...) offered on every design, and what
+    // is in the bin (bin-*).
     match /catalogue/{doc} {
       allow read: if active();
-      allow write: if !frozen() && editsCatalogue();
+      allow create: if !frozen() && editsCatalogue() && (managesPeople() || binCreate(doc));
+      allow update: if !frozen() && editsCatalogue() && (managesPeople() || binUpdate(doc));
+      allow delete: if !frozen() && editsCatalogue() && !isBin(doc);
     }
 
     // Business settings: the sizes the business makes, the "running low" level.
@@ -459,7 +481,9 @@ service cloud.firestore {
 
     match /workshop/{doc} {   // the activity list (embroidery, dyeing ...)
       allow read: if seesWorkshop();
-      allow write: if !frozen() && seesWorkshop();
+      allow create: if !frozen() && seesWorkshop() && (managesPeople() || binCreate(doc));
+      allow update: if !frozen() && seesWorkshop() && (managesPeople() || binUpdate(doc));
+      allow delete: if !frozen() && seesWorkshop() && !isBin(doc);
     }
 
     // #endregion
@@ -801,7 +825,9 @@ service cloud.firestore {
 
       match /catalogue/{doc} {
         allow read: if activeIn(cid);
-        allow write: if editsCatalogueIn(cid);
+        allow create: if editsCatalogueIn(cid) && (managesPeopleIn(cid) || binCreate(doc));
+        allow update: if editsCatalogueIn(cid) && (managesPeopleIn(cid) || binUpdate(doc));
+        allow delete: if editsCatalogueIn(cid) && !isBin(doc);
       }
 
       match /settings/{doc} {
@@ -843,7 +869,10 @@ service cloud.firestore {
       }
 
       match /workshop/{doc} {
-        allow read, write: if hasWorkshop(cid) && seesWorkshopIn(cid);
+        allow read: if hasWorkshop(cid) && seesWorkshopIn(cid);
+        allow create: if hasWorkshop(cid) && seesWorkshopIn(cid) && (managesPeopleIn(cid) || binCreate(doc));
+        allow update: if hasWorkshop(cid) && seesWorkshopIn(cid) && (managesPeopleIn(cid) || binUpdate(doc));
+        allow delete: if hasWorkshop(cid) && seesWorkshopIn(cid) && !isBin(doc);
       }
 
       match /history/{id} {

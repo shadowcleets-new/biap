@@ -43,6 +43,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.sc.biap.data.Bin
+import com.sc.biap.data.BinType
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.HouseSizes
@@ -243,7 +245,7 @@ object CompanySync {
 
             if (known == null && !claimedFile(context, m.uid).exists()) {
                 // Joining an existing company: its copy wins outright.
-                if (local.designs.isNotEmpty() || local.orders.isNotEmpty()) {
+                if (local.designs.isNotEmpty() || local.orders.isNotEmpty() || local.binned.isNotEmpty() || local.bin.isNotEmpty()) {
                     backupFile(context, m.uid).writeText(json.encodeToString(BusinessIntelligenceData.serializer(), local))
                 }
                 applyLocally(repo, CompanyDocs.fromDocs(company, local, caps), CompanyDocs.settingsFrom(company, settings), context, at)
@@ -253,17 +255,24 @@ object CompanySync {
                 markSyncedIfLive(repo)
                 return@withLock
             }
-            val agreed = known ?: HashMap()
-            base = agreed
+            // A copy, kept only once this round's changes are on the phone: a round that stops
+            // early must not leave the other phone's change looking like one made here.
+            val agreed = HashMap(known.orEmpty())
             val unconfirmed = synchronized(remote) { pending.values.flatten().toSet() }
 
-            val mine = CompanyDocs.toDocs(local, settings, caps, m.uid, company)
+            // Photos and sizes an older app removed since the last agreed copy, listed before
+            // that copy moves on.
+            val seen = BinDocs.removalsSeen(agreed, company, local.bin, caps)
+            val withSeen = local.copy(bin = local.bin.filterNot { e -> seen.any { it.id == e.id } } + seen)
+            val mine = CompanyDocs.toDocs(withSeen, settings, caps, m.uid, company, System.currentTimeMillis())
             val result = HashMap(company)
             // A shop keeps no karigars or work: rows an older build left behind are cleared.
             var changedHere = CompanyRoot.isShop.value && (local.karigars.isNotEmpty() || local.jobWork.isNotEmpty())
             val sends = mutableListOf<Triple<String, JsonObject, ThreeWay.Push>>()
 
             for (path in mine.keys + company.keys) {
+                // The purge's time check, not part of the business.
+                if (path == BinPurge.CLOCK) continue
                 val l = mine[path]
                 val r = company[path]
                 // A send still on its way: decide nothing until the server has answered.
@@ -292,37 +301,48 @@ object CompanySync {
                     }
 
                     is ThreeWay.Decision.SendLocal -> {
-                        if (synchronized(inFlight) { refused[path] } == decision.local) continue
-                        sends += Triple(path, decision.local, ThreeWay.push(b, decision.local, r, CompanyDocs.COUNTERS))
+                        if (synchronized(inFlight) { refused[path] } == decision.local) {
+                            // Refused, and so kept: a rebuild below must not undo it.
+                            result[path] = decision.local
+                            continue
+                        }
+                        sends += Triple(path, decision.local, ThreeWay.push(decision.local, r, CompanyDocs.COUNTERS))
                         result[path] = decision.local
                     }
 
                     is ThreeWay.Decision.Merge -> {
-                        sends += Triple(path, decision.merged, ThreeWay.push(b, decision.merged, r, CompanyDocs.COUNTERS))
+                        sends += Triple(path, decision.merged, ThreeWay.push(decision.merged, r, CompanyDocs.COUNTERS))
                         result[path] = decision.merged
                         changedHere = true
                     }
                 }
             }
 
-            if (changedHere) {
+            // A delete made before the bin, or by an older app, can leave every record already
+            // agreed, so the bin is compared as well.
+            val rebuilt = CompanyDocs.fromDocs(result, withSeen, caps)
+            if (changedHere || binState(rebuilt) != binState(local)) {
                 // Something was saved on this phone while the round was working it out: start
                 // over, rather than overwrite that save with a picture taken before it.
                 if (repo.biData.value !== before) {
                     kick()
                     return@withLock
                 }
-                applyLocally(repo, CompanyDocs.fromDocs(result, local, caps), CompanyDocs.settingsFrom(result, settings), context, at)
+                applyLocally(repo, rebuilt, CompanyDocs.settingsFrom(result, settings), context, at)
+                changedHere = true
             }
+            base = agreed
             for ((path, target, push) in sends) {
                 if (stale()) return@withLock
                 send(context, m.uid, at, path, target, push)
             }
             if (stale()) return@withLock
             saveBase(context, m.uid, agreed)
+            if (m.role.canManageAccess && isLive()) BinPurge.sweepSoon(context)
             if (claimedFile(context, m.uid).exists()) {
                 // The phone that set the company up also brings every photo across, once.
-                val keys = local.designs.flatMap { d -> listOfNotNull(d.imageRef) + d.extraImages.mapNotNull { it.ref } } +
+                val keys = (local.designs + local.binned).flatMap { d -> listOfNotNull(d.imageRef) + d.extraImages.mapNotNull { it.ref } } +
+                    Bin.photoRefs(local.bin) +
                     local.jobWork.flatMap { listOfNotNull(it.photoRef, it.voiceRef) }
                 scope.launch {
                     val moved = com.sc.biap.util.DriveImageStore.copyToCompany(context, keys)
@@ -349,13 +369,24 @@ object CompanySync {
         }
     }
 
+    /**
+     * What is in the bin, as far as moving items in and out goes. A removed size's count too:
+     * another phone's sale of it must reach this phone, or a restore would undo the sale.
+     */
+    internal fun binState(data: BusinessIntelligenceData) = data.bin.map {
+        val count = if (it.type == BinType.SIZE && it.isBinned) Bin.number(Bin.payloadOf(it), "stock") else 0L
+        Triple(it.id, it.isBinned to it.isPurged, count)
+    }.toSet() to data.binned.map { it.id }.toSet()
+
     /** Whether the account and company a round started under are still the ones in use. */
     internal fun stillSame(uid: String, at: String, nowUid: String?, nowAt: String?): Boolean = uid == nowUid && at == nowAt
 
+    /** Everything came from the server and nothing is still on its way there. */
+    private fun isLive(): Boolean = synchronized(remote) { fromCache.values.none { it } && pending.values.all { it.isEmpty() } } &&
+        synchronized(inFlight) { inFlight.isEmpty() }
+
     private fun markSyncedIfLive(repo: DefaultDataRepository) {
-        val live = synchronized(remote) { fromCache.values.none { it } && pending.values.all { it.isEmpty() } } &&
-            synchronized(inFlight) { inFlight.isEmpty() }
-        if (live) repo.markCompanySynced()
+        if (isLive()) repo.markCompanySynced()
     }
     // #endregion
 
@@ -376,13 +407,18 @@ object CompanySync {
         val ref = db.document(CompanyRoot.path(path, at))
         val stamp = !path.startsWith("history/")
         val task = if (push.create != null) {
-            val body = fromJson(push.create) as Map<*, *>
+            var body = fromJson(push.create) as Map<*, *>
+            if (needsServerTime(path, target)) body = body + (BinDocs.SERVER_AT to FieldValue.serverTimestamp())
             ref.set(if (stamp) body + (CompanyDocs.WRITER to uid) else body)
         } else {
             val fields = ArrayList<Any?>()
             push.set.forEach { (field, value) ->
                 fields += FieldPath.of(*field.toTypedArray())
-                fields += if (value == null) FieldValue.delete() else fromJson(value)
+                fields += when {
+                    value == null -> FieldValue.delete()
+                    field == listOf(BinDocs.SERVER_AT) && needsServerTime(path, target) -> FieldValue.serverTimestamp()
+                    else -> fromJson(value)
+                }
             }
             push.add.forEach { (field, delta) ->
                 fields += FieldPath.of(*field.toTypedArray())
@@ -419,6 +455,9 @@ object CompanySync {
             }
         }
     }
+
+    /** A new bin entry starts its 30 days on the server's clock, not this phone's. */
+    private fun needsServerTime(path: String, target: JsonObject) = BinDocs.isEntryPath(path) && (target[BinDocs.SERVER_AT] as? JsonPrimitive)?.longOrNull == 0L
     // #endregion
 
     // #region 6. The agreed versions
