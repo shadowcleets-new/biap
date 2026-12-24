@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -71,6 +72,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -83,7 +85,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -261,18 +265,12 @@ fun CatalogueMatchCount(
     val searching = query.isNotBlank()
     if (!searching && !filters.isAny) return
 
+    val matches = "$count ${if (count == 1) "match" else "matches"}"
+    val where = if (filters.attentionOnly) "" else " in ${filters.view.label}"
     val label = when {
-        searching && filters.isAny ->
-            "$count ${if (count == 1) "match" else "matches"} found · filtered"
-
-        searching ->
-            "$count ${if (count == 1) "match" else "matches"} found"
-
-        filters.showArchived ->
-            "$count archived"
-
-        else ->
-            "Showing $count of $totalCount"
+        searching && filters.isAny -> "$matches$where · filtered"
+        searching -> "$matches$where"
+        else -> "Showing $count of $totalCount"
     }
 
     Text(
@@ -357,6 +355,36 @@ fun AttentionBand(
 }
 
 /**
+ * In stock, Out of stock or Archived: one connected button group, each with its count.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun StockViewSwitcher(
+    selected: StockView,
+    counts: Map<StockView, Int>,
+    onSelect: (StockView) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        StockView.entries.forEachIndexed { index, view ->
+            ToggleButton(
+                checked = view == selected,
+                onCheckedChange = { onSelect(view) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    StockView.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                contentPadding = PaddingValues(horizontal = AtelierSpacing.Micro, vertical = AtelierSpacing.Micro),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
+            ) {
+                Text("${view.label}\n${counts[view] ?: 0}", textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/**
  * Filter chips: stock state and category on one scrolling row.
  *
  * Deliberately one row rather than two. They are alternative ways of narrowing the same list,
@@ -367,9 +395,7 @@ fun AttentionBand(
 fun CatalogueFilterRow(
     filters: CatalogueFilters,
     categories: List<String>,
-    archivedCount: Int,
     onToggleAttention: () -> Unit,
-    onToggleArchived: () -> Unit,
     onSelectCategory: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -395,13 +421,6 @@ fun CatalogueFilterRow(
                 label = category,
                 selected = filters.category == category,
                 onClick = { onSelectCategory(category) }
-            )
-        }
-        if (archivedCount > 0) {
-            CatalogueChip(
-                label = "Archived · $archivedCount",
-                selected = filters.showArchived,
-                onClick = onToggleArchived
             )
         }
     }
@@ -554,7 +573,9 @@ fun CatalogueEmptyState(
     onAddDesign: () -> Unit,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
-    onClearSearch: () -> Unit = {}
+    onClearSearch: () -> Unit = {},
+    /** False only when there is not one design anywhere. */
+    hasDesigns: Boolean = false
 ) {
     val searching = query.isNotBlank()
     val filtered = filters.isAny
@@ -571,15 +592,20 @@ fun CatalogueEmptyState(
     EmptyState(
         icon = if (searching) Icons.Default.SearchOff else Icons.Default.Checkroom,
         title = when {
-            searching -> "No matches"
-            filters.showArchived -> "Nothing archived"
+            searching -> if (filters.attentionOnly) "No matches" else "No matches in ${filters.view.label}"
             filtered -> "Nothing to show"
-            else -> "No designs yet"
+            !hasDesigns -> "No designs yet"
+            filters.view == StockView.ARCHIVED -> "Nothing archived"
+            filters.view == StockView.OUT_OF_STOCK -> "Nothing is out of stock"
+            else -> "Nothing in stock"
         },
         body = when {
-            searching -> "Nothing matches \"$query\". Try a $searchBy."
-            filters.showArchived -> "Designs you archive are kept here"
+            searching && filtered -> "Nothing matches \"$query\" with these filters. Try a $searchBy."
+            searching -> "Nothing here matches \"$query\". Check the other views above, or try a $searchBy."
             filtered -> "No design fits the filters you have on"
+            hasDesigns && filters.view == StockView.ARCHIVED -> "Designs you archive are kept here"
+            hasDesigns && filters.view == StockView.OUT_OF_STOCK -> "A design with no pieces left in any size is listed here"
+            hasDesigns -> "Designs with no pieces left are under Out of stock"
             edits -> "Inventory is empty. Add a design with its $withWhat to start tracking stock."
             else -> "Designs appear here once someone adds them"
         },
@@ -587,7 +613,7 @@ fun CatalogueEmptyState(
         actionLabel = when {
             searching -> "Clear search"
             filtered -> "Clear filters"
-            edits -> "Add first design"
+            edits && !hasDesigns -> "Add first design"
             else -> null
         },
         onAction = when {

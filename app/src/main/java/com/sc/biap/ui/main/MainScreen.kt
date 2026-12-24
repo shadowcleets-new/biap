@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -341,8 +342,9 @@ fun MainScreen(
     // Long-pressed size: design id and size. The count shown is read live from the data,
     // so each -1 / +1 is visible the moment it is saved.
     var nudging by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(viewModel) { viewModel.moved.collect { snackbarHostState.showSnackbar(it) } }
     nudging?.let { (designId, size) ->
-        val design = (state as? MainScreenUiState.Success)?.data?.designs?.firstOrNull { it.id == designId }
+        val design = (state as? MainScreenUiState.Success)?.all?.firstOrNull { it.id == designId }
         val inventory = design?.sizeInventories?.firstOrNull { it.size == size }
         if (design == null || inventory == null) {
             nudging = null
@@ -363,7 +365,7 @@ fun MainScreen(
 
     var exportingCatalogue by remember { mutableStateOf(false) }
     if (exportingCatalogue) {
-        val all = (state as? MainScreenUiState.Success)?.data?.designs.orEmpty()
+        val all = (state as? MainScreenUiState.Success)?.matching.orEmpty()
         val inStock = remember(all) { CataloguePdf.designsFor(all) }
         if (inStock.isEmpty()) {
             LaunchedEffect(Unit) {
@@ -527,7 +529,7 @@ fun MainScreen(
         when (link.host) {
             "design" ->
                 link.lastPathSegment
-                    ?.takeIf { id -> loaded.data.designs.any { it.id == id } }
+                    ?.takeIf { id -> loaded.all.any { it.id == id } }
                     ?.let { onItemClick(DesignDetail(it)) }
 
             else -> when (link.lastPathSegment) {
@@ -815,9 +817,29 @@ fun MainScreen(
                                     onScan = { scanLabel() }
                                 )
 
+                                val hasDesigns = success.totalCount + success.archivedCount > 0
+                                // Needs attention is its own list across the views, so no switcher then.
+                                if (hasDesigns && !success.filters.attentionOnly) {
+                                    StockViewSwitcher(
+                                        selected = success.filters.view,
+                                        counts = success.viewCounts,
+                                        onSelect = { viewModel.showView(it) },
+                                        modifier = Modifier.padding(horizontal = AtelierSpacing.Base)
+                                    )
+                                } else if (success.filters.attentionOnly) {
+                                    TextButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.toggleAttentionFilter() }) {
+                                        Text("Back to ${success.filters.view.label}")
+                                    }
+                                }
+
                                 CatalogueMatchCount(
                                     count = data.designs.size,
-                                    totalCount = success.totalCount,
+                                    // "Showing X of Y" is within the open view.
+                                    totalCount = if (success.filters.attentionOnly) {
+                                        success.totalCount
+                                    } else {
+                                        success.viewCounts[success.filters.view] ?: 0
+                                    },
                                     query = searchQuery,
                                     filters = success.filters
                                 )
@@ -829,6 +851,7 @@ fun MainScreen(
                                         onAddDesign = { onItemClick(AddDesign) },
                                         onClearFilters = { viewModel.clearFilters() },
                                         onClearSearch = { viewModel.updateSearchQuery("") },
+                                        hasDesigns = hasDesigns,
                                         modifier = Modifier
                                             .weight(1f)
                                             .padding(bottom = paddingValues.calculateBottomPadding())
@@ -859,9 +882,7 @@ fun MainScreen(
                                             CatalogueFilterRow(
                                                 filters = success.filters,
                                                 categories = success.categories,
-                                                archivedCount = success.archivedCount,
                                                 onToggleAttention = { viewModel.toggleAttentionFilter() },
-                                                onToggleArchived = { viewModel.toggleArchivedFilter() },
                                                 onSelectCategory = { viewModel.selectCategory(it) }
                                             )
                                         }

@@ -18,6 +18,7 @@ import com.sc.biap.data.stats
 import com.sc.biap.data.summarise
 import com.sc.biap.ui.main.MainScreenUiState.Success
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -108,13 +110,16 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         // every comparison it was consulted for.
         val sortKeyById = data.designs.associate { it.id to it.name.lowercase() }
 
-        val visible = (searched as? Success)?.data?.designs.orEmpty()
+        val found = (searched as? Success)?.data?.designs.orEmpty()
+        val visible = found
             .filter { design ->
-                val archiveOk = if (filters.showArchived) design.isArchived else !design.isArchived
+                // "Needs attention" cuts across In stock and Out of stock: a sold-out design is
+                // exactly what it is for.
+                val viewOk = if (filters.attentionOnly) !design.isArchived else design.stockView() == filters.view
                 val attentionOk = !filters.attentionOnly ||
                     statsById[design.id]?.needsAttention == true
                 val categoryOk = filters.category == null || design.category == filters.category
-                archiveOk && attentionOk && categoryOk
+                viewOk && attentionOk && categoryOk
             }
             // Attention first: sizes fully out outrank sizes merely low. WITHIN a group the most
             // recently touched design comes first, so something just added or edited appears at
@@ -130,9 +135,18 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         val out: MainScreenUiState = Success(
             data = data.copy(designs = visible),
             summary = summary,
-            categories = active.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(),
+            // Only the categories the open view (or the attention list) actually holds.
+            categories = data.designs
+                .filter { if (filters.attentionOnly) !it.isArchived else it.stockView() == filters.view }
+                .map { it.category }.filter { it.isNotBlank() }.distinct().sorted(),
+            // Whatever view is open: the quick stock change, the widget's links and the
+            // catalogue PDF must still find a design that sits in another one.
+            all = data.designs,
+            matching = found.filter { filters.category == null || it.category == filters.category },
             filters = filters,
             archivedCount = data.designs.count { it.isArchived },
+            // Counted after the search, so a match sitting in another view is never invisible.
+            viewCounts = found.groupingBy { it.stockView() }.eachCount(),
             // The size of the whole active catalogue, NOT of the filtered view. The header reads
             // this, and a count that shrinks when you tap a filter looks exactly like designs
             // going missing.
@@ -161,6 +175,25 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainScreenUiState.Loading)
 
+    private val _moved = Channel<String>(Channel.CONFLATED)
+
+    /** Says where a design went when its stock took it between In stock and Out of stock. */
+    val moved = _moved.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            var before: Map<String, StockView>? = null
+            combine(dataRepository.biData, dataRepository.isDatabaseReady) { data, ready -> data.designs.takeIf { ready } }
+                .collect { designs ->
+                    val now = designs?.associate { it.id to it.stockView() }
+                    val was = before
+                    if (designs != null && now != null && was != null) movedMessage(designs, was, now)?.let { _moved.trySend(it) }
+                    // Closed database (another account or company): start again.
+                    before = now
+                }
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         searchField.setTextAndPlaceCursorAtEnd(query)
     }
@@ -168,23 +201,15 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     /** From a widget: the catalogue narrowed to what needs attention, search cleared. */
     fun showAttention() {
         searchField.clearText()
-        _filters.update { it.copy(attentionOnly = true, category = null, showArchived = false) }
+        _filters.update { it.copy(attentionOnly = true, category = null) }
     }
 
     fun toggleAttentionFilter() {
         _filters.update { it.copy(attentionOnly = !it.attentionOnly) }
     }
 
-    fun toggleArchivedFilter() {
-        // Archived and "needs attention" together would be a view of retired stock nobody is
-        // going to restock, so entering the archive clears the attention filter.
-        _filters.update {
-            if (it.showArchived) {
-                it.copy(showArchived = false)
-            } else {
-                CatalogueFilters(showArchived = true)
-            }
-        }
+    fun showView(view: StockView) {
+        _filters.value = CatalogueFilters(view = view)
     }
 
     fun selectCategory(category: String?) {
@@ -192,7 +217,7 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     }
 
     fun clearFilters() {
-        _filters.value = CatalogueFilters()
+        _filters.update { CatalogueFilters(view = it.view) }
     }
 
     /**
@@ -300,14 +325,50 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     suspend fun undoDiscard(file: String): Boolean = dataRepository.undoDiscard(file)
 }
 
+/**
+ * What to say when designs change between In stock and Out of stock, or a new one starts out
+ * of stock (so it is not in the view the person returns to). Archiving says its own piece.
+ */
+fun movedMessage(designs: List<com.sc.biap.data.Design>, was: Map<String, StockView>, now: Map<String, StockView>): String? {
+    val moved = designs.filter { d ->
+        val old = was[d.id]
+        val new = now[d.id]
+        if (old == null) new == StockView.OUT_OF_STOCK else old != new && old != StockView.ARCHIVED && new != StockView.ARCHIVED
+    }
+    val to = moved.map { now.getValue(it.id) }.distinct().singleOrNull() ?: return null
+    val who = moved.singleOrNull()?.name ?: "${moved.size} designs"
+    val verb = if (was.containsKey(moved.first().id)) {
+        "moved to"
+    } else if (moved.size == 1) {
+        "is under"
+    } else {
+        "are under"
+    }
+    return "$who $verb ${to.label}"
+}
+
+/** Where a design is listed. Every design that is not in the bin is in exactly one. */
+enum class StockView(val label: String) {
+    IN_STOCK("In stock"),
+    OUT_OF_STOCK("Out of stock"),
+    ARCHIVED("Archived")
+}
+
+fun com.sc.biap.data.Design.stockView(): StockView = when {
+    isArchived -> StockView.ARCHIVED
+    sizeInventories.none { it.stock > 0 } -> StockView.OUT_OF_STOCK
+    else -> StockView.IN_STOCK
+}
+
 /** What the chip row is currently narrowing the catalogue to. */
 data class CatalogueFilters(
     val attentionOnly: Boolean = false,
     val category: String? = null,
     /** Archived designs are hidden from the working catalogue until asked for by name. */
-    val showArchived: Boolean = false
+    val view: StockView = StockView.IN_STOCK
 ) {
-    val isAny: Boolean get() = attentionOnly || category != null || showArchived
+    /** Narrowing within a view; which view is chosen is not a filter. */
+    val isAny: Boolean get() = attentionOnly || category != null
 }
 
 sealed interface MainScreenUiState {
@@ -321,6 +382,9 @@ sealed interface MainScreenUiState {
         val categories: List<String> = emptyList(),
         val filters: CatalogueFilters = CatalogueFilters(),
         val archivedCount: Int = 0,
+        val viewCounts: Map<StockView, Int> = emptyMap(),
+        val all: List<com.sc.biap.data.Design> = emptyList(),
+        val matching: List<com.sc.biap.data.Design> = emptyList(),
         /** Every active design, regardless of the filters currently applied. */
         val totalCount: Int = 0
     ) : MainScreenUiState
