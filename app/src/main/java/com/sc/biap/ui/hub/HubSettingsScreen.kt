@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.sc.biap.data.Bin
+import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.HouseSizes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthErrorLine
@@ -70,6 +72,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val canAdd = typed.isNotEmpty() && typed !in sizes
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val repository = remember { DefaultDataRepository.getInstance(context) }
 
     fun add(size: String) {
         HouseSizes.set(context, sizes + size)
@@ -85,7 +88,12 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             return
         }
         HouseSizes.set(context, sizes - size)
-        scope.launch { snackbars.showUndo("Size $label removed") { HouseSizes.set(context, HouseSizes.sizes + size) } }
+        scope.launch {
+            repository.binHouseSize(size)
+            snackbars.showUndo("Size $label moved to bin") {
+                scope.launch { repository.restoreBinEntry(Bin.houseSizeEntryId(size)) }
+            }
+        }
     }
 
     ScreenScaffold(

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
@@ -90,7 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val InfoIconSize = 20.dp
-private const val STOCK_ROWS = 4
+private const val STOCK_ROWS = 5
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -98,6 +99,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onArchived: () -> Unit = {},
+    onBin: () -> Unit = {},
     onSizes: () -> Unit = {},
     onDuplicates: () -> Unit = {},
     onScannerCheck: () -> Unit = {}
@@ -344,9 +346,19 @@ fun SettingsScreen(
                     supportingContent = { Text(if (archivedCount == 0) "None" else "$archivedCount archived · see and restore them") }
                 ) { Text("Archived designs", style = MaterialTheme.typography.titleMediumEmphasized) }
 
+                val binnedCount = binItems(repository.biData.collectAsStateWithLifecycle().value).size
+                SegmentedListItem(
+                    onClick = onBin,
+                    shapes = ListItemDefaults.segmentedShapes(1, STOCK_ROWS),
+                    colors = settingColors(),
+                    leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    supportingContent = { Text(if (binnedCount == 0) "Empty" else "$binnedCount in the bin · see and restore them") }
+                ) { Text("Bin", style = MaterialTheme.typography.titleMediumEmphasized) }
+
                 SegmentedListItem(
                     onClick = onDuplicates,
-                    shapes = ListItemDefaults.segmentedShapes(1, STOCK_ROWS),
+                    shapes = ListItemDefaults.segmentedShapes(2, STOCK_ROWS),
                     colors = settingColors(),
                     leadingContent = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
@@ -357,7 +369,7 @@ fun SettingsScreen(
                 // widget and the Monday reminder.
                 val lowAt = StockLevel.low
                 SegmentedListItem(
-                    shapes = ListItemDefaults.segmentedShapes(2, STOCK_ROWS),
+                    shapes = ListItemDefaults.segmentedShapes(3, STOCK_ROWS),
                     colors = settingColors(),
                     leadingContent = { Icon(Icons.Default.Inventory2, contentDescription = null) },
                     supportingContent = { Text("$lowAt or fewer pieces in a size") },
@@ -379,7 +391,7 @@ fun SettingsScreen(
                 // In release builds too: photos never ask until this has set the thresholds on this phone.
                 SegmentedListItem(
                     onClick = onScannerCheck,
-                    shapes = ListItemDefaults.segmentedShapes(3, STOCK_ROWS),
+                    shapes = ListItemDefaults.segmentedShapes(4, STOCK_ROWS),
                     colors = settingColors(),
                     leadingContent = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },

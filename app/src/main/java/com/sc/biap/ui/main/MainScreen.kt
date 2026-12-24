@@ -105,6 +105,7 @@ import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.ErrorState
 import com.sc.biap.ui.components.FabClearance
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.showUndo
 import com.sc.biap.ui.components.showsNavigationRail
 import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.orders.OrdersEmptyState
@@ -555,7 +556,6 @@ fun MainScreen(
     }
     var showMenu by remember { mutableStateOf(false) }
     var showMergePrompt by remember { mutableStateOf(false) }
-    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     // BUG-14: surface Google's interactive re-approval instead of silently retrying forever.
     val pendingAuthIntent by authManager.pendingAuthIntent.collectAsStateWithLifecycle()
@@ -615,27 +615,19 @@ fun MainScreen(
                     shapes = ButtonDefaults.shapes(),
                     onClick = {
                         showMergePrompt = false
-                        showDiscardConfirm = true
+                        // Reversible for 30 days, so no confirm (rules 39 and 125).
+                        scope.launch {
+                            val file = viewModel.discardGuestData()
+                            if (file == null) {
+                                snackbarHostState.showSnackbar("Could not move the offline designs to the bin")
+                            } else {
+                                snackbarHostState.showUndo("Offline designs moved to the bin") {
+                                    scope.launch { viewModel.undoDiscard(file) }
+                                }
+                            }
+                        }
                     }
                 ) { Text("Discard") }
-            }
-        )
-    }
-
-    if (showDiscardConfirm) {
-        DangerDialog(
-            title = "Delete offline designs?",
-            body = "This deletes the designs added in the offline guest workspace. It cannot be undone.",
-            verb = "Delete",
-            onDismiss = { showDiscardConfirm = false },
-            onConfirm = {
-                showDiscardConfirm = false
-                scope.launch {
-                    val cleared = viewModel.discardGuestData()
-                    snackbarHostState.showSnackbar(
-                        if (cleared) "Offline guest data deleted" else "Could not delete offline guest data"
-                    )
-                }
             }
         )
     }
@@ -896,7 +888,7 @@ fun MainScreen(
                                     // Reads the whole catalogue, not the filtered view: whether
                                     // there is anything to order has nothing to do with what the
                                     // Inventory tab is currently narrowed to.
-                                    hasDesigns = designsById.isNotEmpty(),
+                                    hasDesigns = success.totalCount + success.archivedCount > 0,
                                     onNewOrder = { onItemClick(NewOrder()) },
                                     modifier = Modifier
                                         .padding(bottom = paddingValues.calculateBottomPadding())

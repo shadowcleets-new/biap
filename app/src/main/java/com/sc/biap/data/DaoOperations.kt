@@ -6,10 +6,13 @@ package com.sc.biap.data
 import com.sc.biap.data.room.DesignDao
 import com.sc.biap.data.room.DesignEntity
 import com.sc.biap.data.room.toDomain
+import com.sc.biap.data.room.toEntity
 import com.sc.biap.util.FileUtils
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-/** Reads the complete v12 dataset snapshot directly from Room for Drive sync. */
+/** Reads the complete dataset snapshot directly from Room for Drive sync. */
 internal suspend fun buildSnapshotFromDao(dao: DesignDao): BusinessIntelligenceData {
     val designs = dao.getAllDesignsOnce()
     val globals = dao.getAllGlobalCustomFields()
@@ -26,9 +29,13 @@ internal suspend fun buildSnapshotFromDao(dao: DesignDao): BusinessIntelligenceD
     val jobWork = dao.allJobWorkOnce()
     val deletedJobWork = dao.deletedJobWorkOnce()
     val history = dao.designHistoryOnce()
+    val bin = dao.binEntriesOnce().map { it.toDomain() }
+    val (live, binned) = Bin.split(designs.map { it.toDomain() }, bin)
     return BusinessIntelligenceData(
+        binned = binned,
+        bin = bin,
         designHistory = history.map { it.toDomain() },
-        designs = designs.map { it.toDomain() },
+        designs = live,
         jobWork = jobWork.map { it.toDomain() },
         deletedJobWork = deletedJobWork.associate { it.id to it.deletedAt },
         globalCustomFields = globals.map { it.field }.toSet(),
@@ -72,7 +79,20 @@ internal suspend fun applyUploadedImageToDao(
             dao.updateExtraImages(designId, moved, now)
         }
 
-        else -> return true
+        // Removed while it was still uploading: the bin's copy takes the key.
+        else -> {
+            val moved = dao.binEntriesOnce().map { it.toDomain() }.filter {
+                it.type == BinType.PHOTO && it.parentId == designId &&
+                    FileUtils.sameStoredPath(Bin.text(Bin.payloadOf(it), "localPath"), localPath)
+            }.map { entry ->
+                val added = buildMap {
+                    put("ref", JsonPrimitive(key))
+                    uploadedBy?.let { put("uploadedBy", JsonPrimitive(it)) }
+                }
+                entry.copy(payload = JsonObject(Bin.payloadOf(entry) + added).toString(), updatedAt = now)
+            }
+            dao.upsertBinEntries(moved.map { it.toEntity() })
+        }
     }
     return true
 }

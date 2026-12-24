@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +48,14 @@ import com.sc.biap.ui.FirstContent
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.LeaveShopDialog
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 // #endregion
+
+private const val SPINNER_DELAY_MS = 200L
+
+/** How long the membership may stay unread before the person is offered a way out. */
+private const val CHECK_LIMIT_MS = 5_000L
 
 // #region 2. Main export
 @Composable
@@ -76,7 +83,7 @@ fun CompanyGate(content: @Composable () -> Unit) {
             s.companyExists == false -> SetUpCompany()
             s.invite != null -> JoinInvite(s.invite)
             s.companyExists == true -> AskForInvite()
-            else -> CannotCheck()
+            else -> CannotCheck(onRetry = Membership::retry)
         }
 
         MemberState.Unknown -> Checking()
@@ -88,7 +95,24 @@ fun CompanyGate(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Checking() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+    var spinning by remember { mutableStateOf(false) }
+    var slow by remember { mutableStateOf(false) }
+    if (slow) {
+        // The listeners stay attached, so a late answer still opens the app.
+        CannotCheck(onRetry = {
+            slow = false
+            spinning = false
+            Membership.retry()
+        })
+    } else {
+        LaunchedEffect(Unit) {
+            delay(SPINNER_DELAY_MS)
+            spinning = true
+            delay(CHECK_LIMIT_MS - SPINNER_DELAY_MS)
+            slow = true
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (spinning) LoadingIndicator() }
+    }
 }
 
 @Composable
@@ -272,15 +296,14 @@ private fun AccessPaused(status: String) {
 }
 
 @Composable
-private fun CannotCheck() {
-    val (checking, check) = rememberCheck { Membership.refreshOutsider() }
+private fun CannotCheck(onRetry: () -> Unit) {
     AuthScaffold(actions = {
         AuthPrimaryAction(
             label = "Try again",
             loadingLabel = "Checking…",
-            isLoading = checking,
+            isLoading = false,
             enabled = true,
-            onClick = check
+            onClick = onRetry
         )
         SignOutLink()
     }) {

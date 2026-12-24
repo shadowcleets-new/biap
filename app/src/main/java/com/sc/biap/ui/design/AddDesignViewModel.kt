@@ -73,6 +73,8 @@ data class AddDesignUiState(
     val reusing: Boolean = false,
     val reuseError: String? = null,
     /** Set once the typed details went to an existing design instead. */
+    /** Which matches are in the bin, to say so and offer Restore. */
+    val binnedIds: Set<String> = emptySet(),
     val reused: Reused? = null
 )
 
@@ -132,11 +134,12 @@ class AddDesignViewModel(
                         }
                     }
                     // What is being shown follows the catalogue, so a sync is never hidden.
-                    val asked = current.duplicates?.let { it.copy(matches = DuplicateCheck.current(it.matches, biData.designs)) }
+                    val asked = current.duplicates?.let { it.copy(matches = DuplicateCheck.current(it.matches, biData.withBinned)) }
                     current.copy(
                         globalCustomFields = biData.globalCustomFields,
                         customFields = updatedFields,
-                        similar = DuplicateCheck.current(current.similar, biData.designs),
+                        similar = DuplicateCheck.current(current.similar, biData.withBinned),
+                        binnedIds = biData.binned.map { it.id }.toSet(),
                         duplicates = asked?.takeIf { it.matches.isNotEmpty() }
                     )
                 }
@@ -293,7 +296,7 @@ class AddDesignViewModel(
         val job = viewModelScope.launch {
             repository.isDatabaseReady.first { it }
             val result = try {
-                search.similar(paths, repository.biData.value.designs)
+                search.similar(paths, repository.biData.value.withBinned)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -389,6 +392,18 @@ class AddDesignViewModel(
         }
     }
 
+    /** Brings a binned match back; the sheet stays, now offering what a live design does. */
+    fun restoreMatch(designId: String) {
+        if (_uiState.value.reusing) return
+        _uiState.update { it.copy(reusing = true) }
+        viewModelScope.launch {
+            val failed = repository.restoreDesign(designId)
+            _uiState.update { it.copy(reusing = false, reuseError = failed) }
+        }
+    }
+
+    fun undoRestoreMatch(designId: String) = repository.deleteDesign(designId)
+
     fun clearReuseError() {
         _uiState.update { it.copy(reuseError = null) }
     }
@@ -413,7 +428,7 @@ class AddDesignViewModel(
 
     /** The designs to ask about; also brings the similar list up to date. */
     private fun namesakes(): List<Design> {
-        val found = DuplicateCheck.lookalikes(nameField.text.toString(), repository.biData.value.designs, photoScores, thresholds(), keptApart)
+        val found = DuplicateCheck.lookalikes(nameField.text.toString(), repository.biData.value.withBinned, photoScores, thresholds(), keptApart)
         _uiState.update { it.copy(similar = found.similar) }
         return found.prompt
     }

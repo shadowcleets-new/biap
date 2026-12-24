@@ -137,8 +137,10 @@ class CompanyDocsTest {
         assertEquals(1, CompanyDocs.fromDocs(docs, data, owner).designs.size)
         docs["designs/d1"] = kotlinx.serialization.json.JsonObject(d + ("deletedAt" to kotlinx.serialization.json.JsonPrimitive(50L)))
         val back = CompanyDocs.fromDocs(docs, data, owner)
+        // Gone from the live list, into the bin rather than lost.
         assertTrue(back.designs.isEmpty())
-        assertEquals(50L, back.deletedDesigns["d1"])
+        assertEquals("d1", back.binned.single().id)
+        assertEquals(50L, back.bin.single().binnedAt)
     }
 
     /** What a round does with one design record: this phone has [mine], the company has [theirs]. */

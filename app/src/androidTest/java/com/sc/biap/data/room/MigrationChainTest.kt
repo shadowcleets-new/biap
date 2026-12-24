@@ -1,6 +1,6 @@
 /**
  * @file MigrationChainTest.kt
- * @description The oldest database still in the field (v3) upgraded through every migration to v12, on a real SQLCipher database,...
+ * @description The oldest database still in the field (v3) upgraded through every migration to v13, on a real SQLCipher database,...
  */
 package com.sc.biap.data.room
 
@@ -16,8 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The oldest database still in the field (v3) upgraded through every migration to v12, on a
- * real SQLCipher database, and validated by Room against the exported 12.json.
+ * The oldest database still in the field (v3) upgraded through every migration to v13, on a
+ * real SQLCipher database, and validated by Room against the exported 13.json.
  *
  * v3 was never exported, so its layout is rebuilt from the migrations themselves: every step
  * since v3 is additive (new columns, new tables), so v3 is today's layout minus exactly those.
@@ -54,7 +54,7 @@ class MigrationChainTest {
         "CREATE TABLE IF NOT EXISTS `deleted_custom_fields` (`field` TEXT NOT NULL, `deletedAt` INTEGER NOT NULL, PRIMARY KEY(`field`))"
     )
 
-    @Test fun v3UpgradesToV12AndKeepsEverything() {
+    @Test fun v3UpgradesToV13AndKeepsEverything() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.deleteDatabase(dbName)
         val config = SupportSQLiteOpenHelper.Configuration.builder(context)
@@ -73,7 +73,7 @@ class MigrationChainTest {
             db.execSQL("INSERT INTO global_custom_fields VALUES ('Occasion', 5)")
         }
 
-        helper.runMigrationsAndValidate(dbName, 12, true, *AppDatabase.ALL_MIGRATIONS).use { db ->
+        helper.runMigrationsAndValidate(dbName, 13, true, *AppDatabase.ALL_MIGRATIONS).use { db ->
             db.query(
                 "SELECT name, imagePath, customFields, imageUpdatedAt, archivedAt, extraImages FROM designs WHERE id = 'd1'"
             ).use { c ->
@@ -95,7 +95,7 @@ class MigrationChainTest {
                 assertEquals(1, c.getInt(0))
             }
             // Tables added along the way exist and are empty.
-            listOf("user_profile", "orders", "batches", "karigars", "job_work", "design_history").forEach { table ->
+            listOf("user_profile", "orders", "batches", "karigars", "job_work", "design_history", "bin_entries").forEach { table ->
                 db.query("SELECT COUNT(*) FROM $table").use { c ->
                     c.moveToFirst()
                     assertEquals(table, 0, c.getInt(0))

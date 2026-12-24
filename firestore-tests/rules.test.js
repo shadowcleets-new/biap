@@ -8,7 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, query, where, getDocs,
-  serverTimestamp, Timestamp,
+  serverTimestamp, Timestamp, runTransaction, increment, arrayUnion, deleteField,
 } from 'firebase/firestore';
 
 let env;
@@ -367,6 +367,121 @@ describe('catalogue, prices and workshop', () => {
 // #endregion
 
 // #region History and the activity log
+
+// The writes BinPurge.kt makes.
+describe('the bin purge', () => {
+  test('the clock, then one transaction that marks the entry and strips the records', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), R + 'catalogue/bin-d1'), { type: 'design', binnedAt: 5, serverAt: past() });
+    });
+    for (const uid of ['owner', 'admin']) {
+      const db = as(uid);
+      await assertSucceeds(setDoc(doc(db, R + 'catalogue/clock'), { at: serverTimestamp(), updatedBy: uid }));
+      await assertSucceeds(getDoc(doc(db, R + 'catalogue/clock')));
+      await assertSucceeds(runTransaction(db, async (tx) => {
+        await tx.get(doc(db, R + 'catalogue/bin-d1'));
+        await tx.get(doc(db, R + 'designs/d1'));
+        tx.update(doc(db, R + 'catalogue/bin-d1'), { purgedAt: 9, updatedAt: 9, updatedBy: uid });
+        tx.set(doc(db, R + 'designs/d1'), { deletedAt: 9, updatedBy: uid });
+        tx.set(doc(db, R + 'designPrices/d1'), { prices: {}, updatedAt: 9, updatedBy: uid });
+        tx.set(doc(db, R + 'designWorkshop/d1'), { karigars: [], updatedAt: 9, updatedBy: uid });
+      }));
+    }
+  });
+});
+
+// The writes BinRestoreOnline.kt makes, and BinPurge.kt for the other kinds.
+describe('the bin, other kinds', () => {
+  const seedBin = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, R + 'catalogue/bin-o1'), { type: 'order', itemId: 'o1', binnedAt: 5 });
+    await setDoc(doc(db, R + 'catalogue/bin-d1-size-L'), { type: 'size', itemId: 'L', parentId: 'd1', binnedAt: 5, payload: { stock: 2 } });
+    await setDoc(doc(db, R + 'workshop/bin-k1'), { type: 'karigar', itemId: 'k1', binnedAt: 5 });
+    await setDoc(doc(db, R + 'orders/o1'), { lines: [{ designId: 'd1', size: 'M', quantity: 1 }], deletedAt: 5, updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'batches/b1'), { designId: 'd1', size: 'M', remaining: 3, updatedBy: 'owner' });
+    await setDoc(doc(db, R + 'designs/d1'), { name: 'Green Patti', sizes: ['M'], stock: { M: 3, L: 2 }, updatedBy: 'owner' });
+  });
+
+  test('Staff restores a cancelled order and a removed size in transactions', async () => {
+    await seedBin();
+    const db = as('staff');
+    await assertSucceeds(getDocs(query(collection(db, R + 'batches'), where('designId', '==', 'd1'))));
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      await tx.get(doc(db, R + 'catalogue/bin-o1'));
+      await tx.get(doc(db, R + 'catalogue/bin-d1'));
+      await tx.get(doc(db, R + 'orders/o1'));
+      tx.update(doc(db, R + 'designs/d1'), { 'stock.M': increment(-1), updatedAt: 9, updatedBy: 'staff' });
+      tx.update(doc(db, R + 'batches/b1'), { remaining: increment(-1), updatedAt: 9, updatedBy: 'staff' });
+      tx.update(doc(db, R + 'orders/o1'), { deletedAt: deleteField(), updatedAt: 9, updatedBy: 'staff' });
+      tx.update(doc(db, R + 'catalogue/bin-o1'), { binnedAt: 0, restoredAt: 9, updatedAt: 9, updatedBy: 'staff' });
+    }));
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      await tx.get(doc(db, R + 'catalogue/bin-d1-size-L'));
+      tx.update(doc(db, R + 'designs/d1'), { sizes: arrayUnion('L'), 'stock.L': 2, updatedAt: 9, updatedBy: 'staff' });
+      tx.update(doc(db, R + 'catalogue/bin-d1-size-L'), { binnedAt: 0, restoredAt: 9, updatedAt: 9, updatedBy: 'staff' });
+    }));
+  });
+
+  test('a Viewer cannot restore one', async () => {
+    await seedBin();
+    await assertFails(updateDoc(doc(as('viewer'), R + 'catalogue/bin-o1'), { binnedAt: 0, updatedBy: 'viewer' }));
+    await assertFails(getDoc(doc(as('staff'), R + 'workshop/bin-k1')));
+  });
+
+  test('Owner and Admin delete an order, a karigar and a size forever', async () => {
+    for (const uid of ['owner', 'admin']) {
+      await seedBin();
+      const db = as(uid);
+      const mark = { purgedAt: 9, updatedAt: 9, updatedBy: uid, payload: deleteField() };
+      await assertSucceeds(runTransaction(db, async (tx) => {
+        await tx.get(doc(db, R + 'catalogue/bin-o1'));
+        tx.set(doc(db, R + 'orders/o1'), { deletedAt: 9, updatedBy: uid });
+        tx.set(doc(db, R + 'orderPrices/o1'), { unitPrices: [], updatedAt: 9, updatedBy: uid });
+        tx.update(doc(db, R + 'catalogue/bin-o1'), mark);
+      }));
+      await assertSucceeds(runTransaction(db, async (tx) => {
+        await tx.get(doc(db, R + 'workshop/bin-k1'));
+        tx.set(doc(db, R + 'karigars/k1'), { deletedAt: 9, updatedBy: uid });
+        tx.update(doc(db, R + 'workshop/bin-k1'), mark);
+      }));
+      await assertSucceeds(runTransaction(db, async (tx) => {
+        await tx.get(doc(db, R + 'catalogue/bin-d1-size-L'));
+        await tx.get(doc(db, R + 'designPrices/d1'));
+        tx.update(doc(db, R + 'designs/d1'), { 'stock.L': deleteField(), updatedBy: uid });
+        tx.update(doc(db, R + 'designPrices/d1'), { 'prices.L': deleteField(), updatedBy: uid });
+        tx.update(doc(db, R + 'catalogue/bin-d1-size-L'), mark);
+      }));
+    }
+  });
+});
+
+describe('only Owner and Admin delete forever', () => {
+  const seedEntries = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const path of ['catalogue/bin-d1', 'workshop/bin-k1']) {
+      await setDoc(doc(db, R + path), { binnedAt: 5, purgedAt: 0 });
+    }
+    await setDoc(doc(db, R + 'catalogue/bin-gone'), { binnedAt: 5, purgedAt: 7 });
+  });
+
+  test('Staff and Manager move in and restore, but never mark or remove', async () => {
+    await seedEntries();
+    for (const [uid, path] of [['staff', 'catalogue/bin-d1'], ['manager', 'catalogue/bin-d1'], ['manager', 'workshop/bin-k1']]) {
+      const db = as(uid);
+      await assertSucceeds(updateDoc(doc(db, R + path), { binnedAt: 0, restoredAt: 9, updatedBy: uid }));
+      await assertSucceeds(updateDoc(doc(db, R + path), { binnedAt: 11, updatedBy: uid }));
+      await assertFails(updateDoc(doc(db, R + path), { purgedAt: 9, updatedBy: uid }));
+      await assertFails(deleteDoc(doc(db, R + path)));
+    }
+    await assertSucceeds(setDoc(doc(as('staff'), R + 'catalogue/bin-new'), { binnedAt: 5, purgedAt: 0 }));
+    await assertFails(setDoc(doc(as('staff'), R + 'catalogue/bin-newer'), { binnedAt: 5, purgedAt: 9 }));
+    await assertFails(setDoc(doc(as('manager'), R + 'workshop/bin-newer'), { binnedAt: 5, purgedAt: 9 }));
+    // A purge is not undone in place; a later removal of the same part starts again.
+    await assertFails(updateDoc(doc(as('staff'), R + 'catalogue/bin-gone'), { purgedAt: 0, updatedBy: 'staff' }));
+    await assertSucceeds(updateDoc(doc(as('staff'), R + 'catalogue/bin-gone'), { purgedAt: 0, binnedAt: 20, updatedBy: 'staff' }));
+    await assertSucceeds(setDoc(doc(as('staff'), R + 'catalogue/fields'), { fields: {}, deleted: {} }));
+  });
+});
 
 describe('history and activity log', () => {
   test('Staff see stock history but not price history', async () => {

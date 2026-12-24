@@ -3,6 +3,7 @@
  * @description Every database read and transactional write: designs, stock, batches, orders, karigars, work, history.
  *
  * [TABLE OF CONTENTS]
+ * The bin
  * Batches - the ledger beside the stock column
  * Design history
  * Business Hub - karigars and the activities they do
@@ -16,16 +17,26 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.sc.biap.data.Bin
+import com.sc.biap.data.BinEntry
+import com.sc.biap.data.BinRestore
+import com.sc.biap.data.BinType
 import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignHistory
 import com.sc.biap.data.DesignPhoto
+import com.sc.biap.data.Karigar
+import com.sc.biap.data.Order
 import com.sc.biap.data.OrderLine
+import com.sc.biap.data.SizeInventory
+import com.sc.biap.data.StockedDesign
 import com.sc.biap.data.allocateOldestFirst
 import com.sc.biap.data.nextBatchNumber
 import com.sc.biap.data.returnNewestFirst
 import com.sc.biap.data.stockDeltas
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 @Dao
 interface DesignDao {
@@ -61,8 +72,9 @@ interface DesignDao {
      */
     @Transaction
     suspend fun changeDesign(id: String, byName: String?, change: (Design) -> Design?): Pair<Design, Design>? {
-        val before = getDesignById(id)?.toDomain() ?: return null
+        val before = liveDesignById(id)?.toDomain() ?: return null
         val after = change(before) ?: return null
+        binRemovedParts(before, after, after.updatedAt)
         insertDesignWithInventories(after.toEntity(), after.sizeInventories.map { it.toEntity(id) })
         val lines = DesignHistory.describe(before, after)
         if (lines.isNotEmpty()) {
@@ -123,6 +135,211 @@ interface DesignDao {
         deleteInventoriesForDesign(id)
         deleteDesign(id)
     }
+
+    // #region The bin
+
+    @Query("SELECT * FROM bin_entries")
+    fun binEntriesFlow(): Flow<List<BinEntryEntity>>
+
+    @Query("SELECT * FROM bin_entries")
+    suspend fun binEntriesOnce(): List<BinEntryEntity>
+
+    @Query("SELECT * FROM bin_entries WHERE id = :id")
+    suspend fun binEntryById(id: String): BinEntryEntity?
+
+    @Upsert
+    suspend fun upsertBinEntries(entries: List<BinEntryEntity>)
+
+    @Query("DELETE FROM bin_entries")
+    suspend fun deleteAllBinEntries()
+
+    @Query("SELECT COUNT(*) FROM bin_entries WHERE type = 'design' AND itemId = :designId AND binnedAt > 0 AND purgedAt = 0")
+    suspend fun binnedCount(designId: String): Int
+
+    suspend fun isBinned(designId: String): Boolean = binnedCount(designId) > 0
+
+    /** The design, unless it is gone or in the bin. */
+    suspend fun liveDesignById(id: String): DesignWithInventories? = if (isBinned(id)) null else getDesignById(id)
+
+    private suspend fun binEntry(id: String, type: String, itemId: String, payload: String, now: Long, parentId: String = "") {
+        upsertBinEntries(listOf(Bin.moveIn(binEntryById(id)?.toDomain(), id, type, itemId, now, parentId, payload).toEntity()))
+    }
+
+    /** The row, its stock, batches and history all stay; only the entry says it is binned. */
+    @Transaction
+    suspend fun moveDesignToBin(designId: String, now: Long): Boolean {
+        if (liveDesignById(designId) == null) return false
+        binEntry(Bin.itemEntryId(designId), BinType.DESIGN, designId, "", now)
+        return true
+    }
+
+    @Transaction
+    suspend fun restoreDesignFromBin(designId: String, now: Long): Boolean {
+        val entry = binEntryById(Bin.itemEntryId(designId))?.toDomain() ?: return false
+        if (!entry.isBinned || getDesignById(designId) == null) return false
+        upsertBinEntries(listOf(Bin.restore(entry, now).toEntity()))
+        deleteDeletedDesignTombstone(designId)
+        // Later than any delete still waiting to be sent, so older apps bring it back too.
+        touchDesign(designId, now)
+        return true
+    }
+
+    /**
+     * Bring a removed item back, on this phone. Null on success, else why not, with nothing
+     * changed. Designs have [restoreDesignFromBin]; in a company, orders and sizes move stock
+     * and go through the server instead.
+     *
+     * [overwrite] lets a removed attribute value replace one typed since.
+     */
+    @Transaction
+    suspend fun restoreFromBin(entryId: String, byName: String?, now: Long, overwrite: Boolean = false): String? {
+        val entry = binEntryById(entryId)?.toDomain()?.takeIf { it.isBinned } ?: return BinRestore.GONE
+        val refusal = when (entry.type) {
+            BinType.ORDER -> restoreOrder(entry, now)
+
+            BinType.KARIGAR -> restoreKarigar(entry, now)
+
+            BinType.ACTIVITY -> restoreActivity(entry, now)
+
+            BinType.PHOTO, BinType.SIZE, BinType.ATTRIBUTE -> restorePart(entry, byName, now, overwrite)
+
+            // Its place is the settings list; only the entry is here.
+            BinType.HOUSE_SIZE -> null
+
+            else -> "Update the app to restore this"
+        }
+        // Read again: restoring an activity notes on its entry who is still waiting for it.
+        if (refusal == null) upsertBinEntries(listOf(Bin.restore(binEntryById(entryId)?.toDomain() ?: entry, now).toEntity()))
+        return refusal
+    }
+
+    private suspend fun restoreOrder(entry: BinEntry, now: Long): String? {
+        val order = runCatching { Json.decodeFromString(Order.serializer(), entry.payload) }.getOrNull()
+            ?: return "The details of this order are not on this phone"
+        val designs = order.lines.map { it.designId }.distinct().associateWith { id ->
+            getDesignById(id)?.let { row -> StockedDesign(row.design.name, isBinned(id), row.inventories.associate { it.size to it.stock }) }
+        }
+        BinRestore.orderRefusal(order.lines, designs)?.let { return it }
+        placeOrder(order.copy(updatedAt = now).toEntity())
+        return null
+    }
+
+    private suspend fun restoreKarigar(entry: BinEntry, now: Long): String? {
+        val karigar = runCatching { Json.decodeFromString(Karigar.serializer(), entry.payload) }.getOrNull()
+            ?: return "The details of this karigar are not on this phone"
+        if (karigarsOnce().any { it.id != karigar.id && it.toDomain().key == karigar.key }) return "${karigar.name} is already on the list"
+        val listed = activitiesOnce().map { it.name }.toSet()
+        val activities = karigar.activities.filter { it in listed }.toMutableList()
+        // Removed while they were on it: the activity's own entry has to remember them.
+        for (name in karigar.activities.filterNot { it in listed }) {
+            val removed = binEntryById(Bin.activityEntryId(name))?.toDomain()?.takeIf { it.isBinned } ?: continue
+            val payload = Bin.payloadOf(removed)
+            val ids = (Bin.ids(payload, "karigarIds") + karigar.id).distinct()
+            upsertActivityEntry(removed, Bin.activityPayload(removed.itemId, ids, Bin.ids(payload, "waiting")), now)
+        }
+        // And what was restored while they were still in the bin.
+        for (restored in binEntriesOnce().map { it.toDomain() }) {
+            if (restored.type != BinType.ACTIVITY || restored.isBinned || restored.itemId !in listed) continue
+            val payload = Bin.payloadOf(restored)
+            val waiting = Bin.ids(payload, "waiting")
+            if (karigar.id !in waiting) continue
+            if (restored.itemId !in activities) activities += restored.itemId
+            upsertActivityEntry(restored, Bin.activityPayload(restored.itemId, Bin.ids(payload, "karigarIds"), waiting - karigar.id), now)
+        }
+        upsertKarigar(karigar.copy(activities = activities, updatedAt = now).toEntity())
+        clearDeletedKarigar(karigar.id)
+        return null
+    }
+
+    private suspend fun upsertActivityEntry(entry: BinEntry, payload: JsonObject, now: Long) {
+        upsertBinEntries(listOf(entry.copy(payload = payload.toString(), updatedAt = now).toEntity()))
+    }
+
+    /** If the same name was added again since, its old karigars go on that one. */
+    private suspend fun restoreActivity(entry: BinEntry, now: Long): String? {
+        val again = activitiesOnce().firstOrNull { it.name.equals(entry.itemId, ignoreCase = true) }
+        val name = again?.name ?: entry.itemId
+        if (again == null) {
+            upsertActivity(ActivityEntity(name, now))
+            clearDeletedActivity(name)
+        }
+        val payload = Bin.payloadOf(entry)
+        val did = Bin.ids(payload, "karigarIds")
+        val listed = karigarsOnce()
+        listed.filter { it.id in did && name !in it.activities }
+            .forEach { upsertKarigar(it.copy(activities = it.activities + name, updatedAt = now)) }
+        val waiting = (Bin.ids(payload, "waiting") + did).distinct() - listed.map { it.id }.toSet()
+        upsertActivityEntry(entry, Bin.activityPayload(entry.itemId, did, waiting), now)
+        return null
+    }
+
+    /**
+     * Undo of a restored photo, attribute value or house size entry: it goes back in the bin.
+     * [typed] is the value the restore replaced, which goes back on the design.
+     */
+    @Transaction
+    suspend fun removeRestoredPart(entry: BinEntry, typed: String?, byName: String?, now: Long) {
+        val payload = Bin.payloadOf(entry)
+        when (entry.type) {
+            BinType.PHOTO -> changeDesign(entry.parentId, byName) { design ->
+                val kept = design.photos.filterNot {
+                    Bin.photoKey(it) == entry.itemId || (it.localPath != null && it.localPath == Bin.text(payload, "localPath"))
+                }
+                design.withPhotos(kept, now).copy(updatedAt = now)
+            }
+
+            BinType.ATTRIBUTE -> {
+                changeDesign(entry.parentId, byName) {
+                    val fields = if (typed == null) it.customFields - entry.itemId else it.customFields + (entry.itemId to typed)
+                    it.copy(customFields = fields, updatedAt = now)
+                } ?: return
+                // Putting the typed value back removes nothing, so the entry is reopened here.
+                if (typed != null) binEntry(entry.id, entry.type, entry.itemId, entry.payload, now, entry.parentId)
+            }
+        }
+    }
+
+    private suspend fun restorePart(entry: BinEntry, byName: String?, now: Long, overwrite: Boolean): String? {
+        val id = entry.parentId
+        if (isBinned(id)) return BinRestore.DESIGN_FIRST
+        val design = getDesignById(id)?.toDomain() ?: return BinRestore.DESIGN_GONE
+        val payload = Bin.payloadOf(entry)
+        when (entry.type) {
+            BinType.PHOTO -> {
+                BinRestore.photoRefusal(design, entry)?.let { return it }
+                changeDesign(id, byName) { BinRestore.withPhoto(it, entry, now) }
+            }
+
+            BinType.SIZE -> {
+                if (design.sizeInventories.any { it.size == entry.itemId }) return BinRestore.sizeAddedAgain(entry.itemId)
+                val size = SizeInventory(entry.itemId, Bin.number(payload, "stock").toInt(), Bin.number(payload, "price"))
+                changeDesign(id, byName) { it.copy(sizeInventories = it.sizeInventories + size, updatedAt = now) }
+            }
+
+            else -> {
+                val field = entry.itemId
+                val value = Bin.text(payload, "value") ?: return BinRestore.GONE
+                val current = design.customFields[field].orEmpty()
+                if (current.isNotBlank() && current != value && !overwrite) return "$field already has a value"
+                changeDesign(id, byName) { it.copy(customFields = it.customFields + (field to value), updatedAt = now) }
+            }
+        }
+        return null
+    }
+
+    /** A size taken off the Sizes list. The list itself is a setting, changed by the caller. */
+    @Transaction
+    suspend fun binHouseSize(size: String, now: Long) {
+        binEntry(Bin.houseSizeEntryId(size), BinType.HOUSE_SIZE, size, "", now)
+    }
+
+    /** Photos, sizes and attribute values that a save takes off a design. */
+    suspend fun binRemovedParts(before: Design, after: Design, now: Long) {
+        val existing = binEntriesOnce().map { it.toDomain() }.associateBy { it.id }
+        upsertBinEntries(Bin.removedParts(before, after, now, existing).map(BinEntry::toEntity))
+    }
+
+    // #endregion
 
     // --- Orders ---
     //
@@ -233,7 +450,7 @@ interface DesignDao {
         if (candidates.isEmpty()) return 0
         var updated = 0
         for (row in getAllDesignsOnce()) {
-            if (row.design.archivedAt > 0L) continue
+            if (row.design.archivedAt > 0L || isBinned(row.design.id)) continue
             val raw = row.design.customFields[field] ?: continue
             if (raw.trim() in candidates && raw != target) {
                 val nextFields = row.design.customFields.toMutableMap().apply {
@@ -323,6 +540,7 @@ interface DesignDao {
      */
     @Transaction
     suspend fun nudgeStock(designId: String, size: String, delta: Int, now: Long): Boolean {
+        if (isBinned(designId)) return false
         if (delta < 0) {
             if (decrementStock(designId, size, -delta) == 0) return false
             takeFromLedger(designId, size, -delta, now)
@@ -393,6 +611,7 @@ interface DesignDao {
     @Transaction
     suspend fun placeOrder(order: OrderEntity) {
         for (line in order.lines) {
+            require(!isBinned(line.designId)) { "A design in this order is in the bin" }
             val changed = decrementStock(line.designId, line.size, line.quantity)
             require(changed == 1) {
                 "Not enough stock left for size ${com.sc.biap.util.SizeUtils.label(line.size)}"
@@ -427,6 +646,7 @@ interface DesignDao {
         for ((key, delta) in stockDeltas(existing.lines, newLines)) {
             val (designId, size) = key
             if (delta > 0) {
+                require(!isBinned(designId)) { "A design in this order is in the bin. Its quantity can only go down" }
                 val changed = decrementStock(designId, size, delta)
                 require(changed == 1) { "Not enough stock left for size ${com.sc.biap.util.SizeUtils.label(size)}" }
                 takeFromLedger(designId, size, delta, now)
@@ -452,6 +672,7 @@ interface DesignDao {
         }
         deleteOrder(id)
         insertDeletedOrder(DeletedOrderEntity(id, deletedAt))
+        binEntry(Bin.itemEntryId(id), BinType.ORDER, id, Json.encodeToString(Order.serializer(), order.toDomain()), deletedAt)
     }
 
     // #region Business Hub - karigars and the activities they do
@@ -483,6 +704,9 @@ interface DesignDao {
     /** Removing a karigar leaves a tombstone, or the next sync brings them straight back. */
     @Transaction
     suspend fun deleteKarigar(id: String, now: Long) {
+        karigarsOnce().firstOrNull { it.id == id }?.let {
+            binEntry(Bin.itemEntryId(id), BinType.KARIGAR, id, Json.encodeToString(Karigar.serializer(), it.toDomain()), now)
+        }
         deleteKarigarRow(id)
         insertDeletedKarigar(DeletedKarigarEntity(id, now))
     }
@@ -508,8 +732,18 @@ interface DesignDao {
     @Query("SELECT * FROM deleted_activities")
     suspend fun deletedActivitiesOnce(): List<DeletedActivityEntity>
 
+    @Query("DELETE FROM deleted_activities WHERE name = :name")
+    suspend fun clearDeletedActivity(name: String)
+
     @Transaction
     suspend fun deleteActivity(name: String, now: Long) {
+        // Taken off everyone who was doing it. Left behind, they keep an assignment to
+        // something that no longer exists and the auto-assignment keeps firing on it.
+        val doing = karigarsOnce().filter { name in it.activities }
+        doing.forEach { upsertKarigar(it.copy(activities = it.activities - name, updatedAt = now)) }
+        val id = Bin.activityEntryId(name)
+        val owed = Bin.activityOwed(binEntryById(id)?.toDomain())
+        binEntry(id, BinType.ACTIVITY, name, Bin.activityPayload(name, (doing.map { it.id } + owed).distinct()).toString(), now)
         deleteActivityRow(name)
         insertDeletedActivity(DeletedActivityEntity(name, now))
     }
@@ -622,6 +856,8 @@ interface DesignDao {
         deleteAllJobWork()
         deleteAllDeletedJobWork()
         deleteAllDesignChanges()
+        deleteAllBinEntries()
+        upsertBinEntries(data.bin.map { it.toEntity() })
 
         // Orders arrive already merged, and the stock they account for arrived with the
         // designs. Deliberately NOT routed through placeOrder: that would deduct the same
@@ -631,12 +867,13 @@ interface DesignDao {
 
         // Insert designs and their inventories BEFORE batches: deleteAllDesigns() cascades to
         // batches via foreign key, so designs must exist before batches are re-inserted.
-        for (design in data.designs) {
+        val designs = data.designs + data.binned
+        for (design in designs) {
             insertDesign(design.toEntity())
             insertInventories(design.sizeInventories.map { it.toEntity(design.id) })
         }
 
-        val designIds = data.designs.asSequence().map { it.id }.toSet()
+        val designIds = designs.asSequence().map { it.id }.toSet()
         insertBatches(data.batches.filter { it.designId in designIds }.map { it.toEntity() })
         insertDesignChanges(data.designHistory.filter { it.designId in designIds }.map { it.toEntity() })
 
@@ -748,6 +985,7 @@ interface DesignDao {
      */
     @Transaction
     suspend fun sendOutWork(job: JobWorkEntity, now: Long, takeFromStock: Boolean) {
+        require(!takeFromStock || !isBinned(job.designId)) { "That design is in the bin" }
         insertJobWork(job)
         if (takeFromStock && job.size.isNotBlank() && job.designId.isNotBlank()) {
             decrementStock(job.designId, job.size, job.sentQuantity)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.DataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.OrderLine
@@ -55,6 +56,25 @@ data class OrderDraft(
 }
 
 // #endregion
+
+/**
+ * The pick list. A binned design already on the order or draft stays listed, marked, with
+ * nothing on the shelf: its pieces can be seen and taken off, never added to.
+ */
+internal fun pickable(data: BusinessIntelligenceData, query: String, onThisOrder: Set<String>): List<Design> {
+    val live = data.designs
+        .filterNot { it.isArchived }
+        // Sold out normally means "nothing to take", but a design already on this order
+        // has to stay listed however empty the catalogue now reads - its pieces are held
+        // by this order, and hiding it would make its own quantities uneditable.
+        .filter { design -> design.id in onThisOrder || design.sizeInventories.any { it.stock > 0 } }
+    val binned = data.binned.filter { it.id in onThisOrder }.map { design ->
+        design.copy(name = "${design.name} · In bin", sizeInventories = design.sizeInventories.map { it.copy(stock = 0) })
+    }
+    return (live + binned)
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true) }
+        .sortedBy { it.name.lowercase() }
+}
 
 // #region 2. The view model
 
@@ -160,23 +180,10 @@ class NewOrderViewModel(
     val designs: StateFlow<List<Design>> = combine(
         dataRepository.biData,
         _query,
-        _held
-    ) { data, query, held ->
-        val onThisOrder = held.keys.map { it.designId }.toSet()
-        data.designs
-            .filterNot { it.isArchived }
-            // Sold out normally means "nothing to take", but a design already on this order
-            // has to stay listed however empty the catalogue now reads - its pieces are held
-            // by this order, and hiding it would make its own quantities uneditable.
-            .filter { design ->
-                design.id in onThisOrder || design.sizeInventories.any { it.stock > 0 }
-            }
-            .filter { design ->
-                query.isBlank() ||
-                    design.name.contains(query, ignoreCase = true) ||
-                    design.category.contains(query, ignoreCase = true)
-            }
-            .sortedBy { it.name.lowercase() }
+        _held,
+        _picks
+    ) { data, query, held, picks ->
+        pickable(data, query, (held.keys + picks.keys).map { it.designId }.toSet())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** How many of a size may be picked: what is on the shelf plus what this order holds. */
@@ -192,7 +199,7 @@ class NewOrderViewModel(
 
         // The order's own price first, today's catalogue price only for a size it never had.
         val priceOf = { key: PieceKey ->
-            recorded[key] ?: data.designs.firstOrNull { it.id == key.designId }
+            recorded[key] ?: (data.designs + data.binned).firstOrNull { it.id == key.designId }
                 ?.sizeInventories?.firstOrNull { it.size == key.size }
                 ?.price ?: 0L
         }

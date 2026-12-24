@@ -208,7 +208,7 @@ internal fun AddWorkScreen(
                 }
             }
         }
-        failure?.let { SaveFailedDialog(it) { failure = null } }
+        failure?.let { SaveFailedDialog(it, { failure = null }) }
         if (discarding) {
             DiscardChangesDialog(
                 title = "Discard this work?",
@@ -326,7 +326,7 @@ private fun ProductionForm(
 
     val chosen = design
     if (chosen == null) {
-        DesignPicker(state.designsById.values.toList()) { design = it }
+        DesignPicker(state.designs) { design = it }
         return
     }
 
@@ -394,7 +394,7 @@ private fun AlterationForm(
 
     val chosen = design
     if (chosen == null) {
-        DesignPicker(state.designsById.values.toList()) {
+        DesignPicker(state.designs) {
             design = it
             size = it.sizeInventories.firstOrNull { inv -> inv.stock > 0 }?.size.orEmpty()
         }

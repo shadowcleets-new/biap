@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sc.biap.data.Bin
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
@@ -146,7 +147,8 @@ fun DesignDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    // Moved to the bin from here: offer Undo until it is answered.
+    var movedHere by rememberSaveable { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(startEditing || viewModel.stash != null) }
     // An Accountant edits prices only; everything else on the design stays as it is.
     val canEditDetails = com.sc.biap.ui.editsCatalogue()
@@ -369,20 +371,6 @@ fun DesignDetailScreen(
         )
     }
 
-    if (showDeleteDialog) {
-        DeleteDesignDialog(
-            onDismiss = { showDeleteDialog = false },
-            onConfirmDelete = {
-                // Order is load-bearing: deleteDesign() flips uiState to NotFound on the
-                // next emission, so it must run before the dialog is dismissed and before
-                // navigating back.
-                viewModel.deleteDesign()
-                showDeleteDialog = false
-                onBack()
-            }
-        )
-    }
-
     // Back exits EDIT MODE first, exactly as the discard button beside it does - leaving
     // the screen mid-edit would drop the changes with nothing said.
     //
@@ -424,21 +412,32 @@ fun DesignDetailScreen(
     }
 
     if (askingKeepCopy) {
-        DangerDialog(
-            title = "Keep this copy?",
-            body = "You have not changed the copy yet. Delete it, or keep it to finish later",
-            verb = "Delete copy",
-            dismissLabel = "Keep",
-            onDismiss = { askingKeepCopy = false },
-            onDismissButton = {
-                askingKeepCopy = false
-                unsavedCopy = false
-                isEditing = false
+        // A choice, not a warning: the bin gives the copy back for 30 days.
+        AlertDialog(
+            onDismissRequest = { askingKeepCopy = false },
+            title = { Text("Keep this copy?") },
+            text = { Text("You have not changed the copy yet") },
+            confirmButton = {
+                TextButton(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = {
+                        askingKeepCopy = false
+                        unsavedCopy = false
+                        isEditing = false
+                    }
+                ) { Text("Keep") }
             },
-            onConfirm = {
-                askingKeepCopy = false
-                viewModel.deleteDesign()
-                onBack()
+            dismissButton = {
+                TextButton(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = {
+                        askingKeepCopy = false
+                        unsavedCopy = false
+                        isEditing = false
+                        viewModel.moveToBin()
+                        movedHere = true
+                    }
+                ) { Text("Move to bin") }
             }
         )
     }
@@ -457,6 +456,22 @@ fun DesignDetailScreen(
 
     BackHandler(enabled = isEditing, onBack = leaveEditMode)
 
+    var restoredHere by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(restoredHere) {
+        if (!restoredHere) return@LaunchedEffect
+        snackbars.showUndo("Restored from the bin") {
+            viewModel.moveToBin()
+            movedHere = true
+        }
+        restoredHere = false
+    }
+
+    LaunchedEffect(movedHere) {
+        if (!movedHere) return@LaunchedEffect
+        snackbars.showUndo("Moved to bin") { viewModel.restoreFromBin() }
+        movedHere = false
+    }
+
     when (val uiState = state) {
         DesignDetailUiState.Loading -> {
             DetailStatusScaffold(title = "Design", onBack = onBack, modifier = modifier) {
@@ -465,8 +480,27 @@ fun DesignDetailScreen(
         }
 
         DesignDetailUiState.NotFound -> {
-            DetailStatusScaffold(title = "Not found", onBack = onBack, modifier = modifier) {
-                EmptyState(Icons.Default.Checkroom, "Design not found", "It may have been deleted on another phone")
+            val inBin = catalogue.binned.firstOrNull { it.id == designId }
+            DetailStatusScaffold(
+                title = if (inBin == null) "Not found" else "Design",
+                onBack = onBack,
+                modifier = modifier,
+                snackbarHost = { SnackbarHost(snackbars) }
+            ) {
+                if (inBin == null) {
+                    EmptyState(Icons.Default.Checkroom, "Design not found", "It may have been deleted on another phone")
+                } else {
+                    EmptyState(
+                        Icons.Default.Delete,
+                        "In the bin",
+                        "${inBin.name} is deleted forever after ${Bin.KEEP_DAYS} days in the bin. Restore it from here or from Settings, Bin.",
+                        actionLabel = "Restore".takeIf { canEditDetails },
+                        onAction = {
+                            movedHere = false
+                            viewModel.restoreFromBin { restoredHere = true }
+                        }
+                    )
+                }
             }
         }
 
@@ -498,13 +532,16 @@ fun DesignDetailScreen(
                 }
             }
 
-            val asking = DuplicateCheck.current(duplicates, catalogue.designs)
+            val asking = DuplicateCheck.current(duplicates, catalogue.withBinned)
             if (asking.isNotEmpty()) {
                 DuplicateSheet(
                     matches = asking,
                     draft = null,
                     createLabel = "Keep here",
                     picked = pickedSimilar,
+                    binnedIds = catalogue.binned.map { it.id }.toSet(),
+                    onRestore = { viewModel.restoreFromBin(it) },
+                    onUndoRestore = viewModel::undoRestoreMatch,
                     onDismiss = { duplicates = emptyList() },
                     onCreate = {
                         keptApart = keptApart + duplicates.map { it.id }
@@ -592,7 +629,10 @@ fun DesignDetailScreen(
                             onEdit = { isEditing = true },
                             onArchive = { setArchivedWithUndo(true) },
                             onRestore = { setArchivedWithUndo(false) },
-                            onDelete = { showDeleteDialog = true },
+                            onDelete = {
+                                viewModel.moveToBin()
+                                movedHere = true
+                            },
                             onResetStock = { confirmingResetAll = true },
                             onDuplicate = { viewModel.duplicate()?.let(onOpenDesign) }
                         )
@@ -631,10 +671,15 @@ fun DesignDetailScreen(
                         }
                     )
                     if (isEditing) {
-                        SimilarList(DuplicateCheck.current(similar.similar, catalogue.designs), similar.notCompared) {
-                            pickedSimilar = true
-                            duplicates = listOf(it)
-                        }
+                        SimilarList(
+                            DuplicateCheck.current(similar.similar, catalogue.withBinned),
+                            similar.notCompared,
+                            onPick = {
+                                pickedSimilar = true
+                                duplicates = listOf(it)
+                            },
+                            binnedIds = catalogue.binned.map { it.id }.toSet()
+                        )
                     }
 
                     TitleCategoryCard(
@@ -1112,38 +1157,16 @@ private fun SaveConflictDialog(
     )
 }
 
-/**
- * Delete confirmation.
- *
- * The confirm action is ONE lambda supplied by the caller. Splitting it into "confirm" plus
- * an automatic dismiss would reorder the statements, and the order matters: deleteDesign()
- * flips uiState to NotFound on the next emission.
- */
-@Composable
-private fun DeleteDesignDialog(
-    onDismiss: () -> Unit,
-    onConfirmDelete: () -> Unit
-) {
-    val history = if (com.sc.biap.ui.isShop()) "size and price" else "size, price and karigar"
-    DangerDialog(
-        title = "Delete this design forever?",
-        body = "This destroys the design and its whole $history history on every device. " +
-            "It cannot be undone. If you only want it out of Inventory, cancel and leave it archived",
-        verb = "Delete forever",
-        onDismiss = onDismiss,
-        onConfirm = onConfirmDelete
-    )
-}
-
 /** The chrome shared by the Loading and Not-Found states: the bar with Back and a centred body. */
 @Composable
 private fun DetailStatusScaffold(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    ScreenScaffold(title = title, onBack = onBack, modifier = modifier) { paddingValues ->
+    ScreenScaffold(title = title, onBack = onBack, modifier = modifier, snackbarHost = snackbarHost) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues).fillMaxSize(), contentAlignment = Alignment.Center) {
             content()
         }

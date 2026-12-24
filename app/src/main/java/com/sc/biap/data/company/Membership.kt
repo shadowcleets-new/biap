@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -73,6 +74,9 @@ data class Invite(
     val isShopStaff: Boolean get() = !isBuyer && cid != null && cid != CompanyRoot.CID
 }
 
+/** What one snapshot of the signed-in person's member record says. */
+internal enum class Read { WAIT, MEMBER, CANNOT_CHECK, LOOK_UP }
+
 const val STATUS_ACTIVE = "active"
 const val STATUS_REMOVED = "removed"
 // #endregion
@@ -91,6 +95,12 @@ object Membership {
     /** "uid@prefix" being followed: the same person at a new place is followed afresh. */
     private var listening: String? = null
 
+    /**
+     * Moves on whenever the record is read or followed afresh: a "not a member" lookup
+     * started before that is out of date and must not replace what is on screen.
+     */
+    @Volatile private var reading = 0
+
     init {
         // The move switches every phone live: follow the membership at its new place.
         scope.launch { CompanyRoot.prefix.collect { follow(FirebaseAuth.getInstance().currentUser) } }
@@ -108,40 +118,72 @@ object Membership {
         listener?.remove()
         listener = null
         listening = key
+        reading++
         if (!samePerson) _state.value = MemberState.Unknown
         if (user == null || p == null) return
         listener = db.document(CompanyRoot.path("members/${user.uid}", p)).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
-            when {
-                error != null -> Log.w(TAG, "membership unreadable: ${error.message}")
+            // The same lock as follow(): a listener already replaced must not write.
+            synchronized(this@Membership) {
+                if (key != listening) return@addSnapshotListener
+                if (error != null) Log.w(TAG, "membership unreadable: ${error.message}")
+                if (error != null || snap == null) return@addSnapshotListener
+                when (readOf(snap.exists(), snap.metadata.isFromCache, snap.metadata.hasPendingWrites())) {
+                    // Our own write, not yet confirmed by the server: wait for the confirmation,
+                    // or everything that follows is asked of a server that has not seen it yet.
+                    Read.WAIT -> Unit
 
-                // Our own write, not yet confirmed by the server: wait for the confirmation,
-                // or everything that follows is asked of a server that has not seen it yet.
-                snap != null && snap.metadata.hasPendingWrites() -> Unit
+                    Read.MEMBER -> {
+                        val member = MemberState.Member(
+                            uid = user.uid,
+                            role = AccessLevel.fromName(snap.getString("role")),
+                            status = snap.getString("status") ?: "",
+                            name = snap.getString("displayName").orEmpty()
+                        )
+                        reading++
+                        _state.value = member
+                        if (member.status == STATUS_REMOVED) lookForNewCompany(user)
+                    }
 
-                snap != null && snap.exists() -> {
-                    val member = MemberState.Member(
-                        uid = user.uid,
-                        role = AccessLevel.fromName(snap.getString("role")),
-                        status = snap.getString("status") ?: "",
-                        name = snap.getString("displayName").orEmpty()
-                    )
-                    _state.value = member
-                    if (member.status == STATUS_REMOVED) lookForNewCompany(user)
+                    // The phone has no copy and the server has not answered: say so, and never
+                    // replace anything already known.
+                    Read.CANNOT_CHECK -> _state.update { if (it == MemberState.Unknown) MemberState.Outsider(null, null) else it }
+
+                    // Not a member: look for an invite and whether there is a company at all.
+                    Read.LOOK_UP -> refreshOutsider(user)
                 }
-
-                // Not a member: look for an invite and whether there is a company at all.
-                else -> refreshOutsider(user)
             }
+        }
+    }
+
+    /** Try again: drops every listener and reads afresh, as a failed listener never returns. */
+    @Synchronized
+    fun retry() {
+        val user = FirebaseAuth.getInstance().currentUser
+        listener?.remove()
+        listener = null
+        listening = null
+        CompanyRoot.follow(user?.uid)
+        follow(user)
+        // The collector in init skips a prefix that returns to its old value before it
+        // looks, which would leave no listener. Waiting for the answer here covers that.
+        scope.launch {
+            CompanyRoot.prefix.first { it != null }
+            follow(FirebaseAuth.getInstance().currentUser)
         }
     }
 
     fun refreshOutsider(user: FirebaseUser? = FirebaseAuth.getInstance().currentUser): Job? {
         user ?: return null
+        val startedAt = reading
         return scope.launch {
             // The old company/main always exists once there is a company: it holds the pointer.
             val exists = runCatching { db.document(CompanyRoot.LEGACY_COMPANY).get().await().exists() }.getOrNull()
             val invite = runCatching { findInvite(user) }.getOrNull()
-            if (listening?.startsWith("${user.uid}@") == true) _state.value = MemberState.Outsider(companyExists = exists, invite = invite)
+            synchronized(this@Membership) {
+                if (listening?.startsWith("${user.uid}@") == true) {
+                    _state.value = afterLookup(_state.value, MemberState.Outsider(exists, invite), startedAt, reading)
+                }
+            }
         }
     }
 
@@ -358,6 +400,18 @@ object Membership {
 // #endregion
 
 // #region 4. Helpers
+
+/** An absence only the phone's cache reports is not proof that the person is not a member. */
+internal fun readOf(exists: Boolean, fromCache: Boolean, pending: Boolean): Read = when {
+    pending -> Read.WAIT
+    exists -> Read.MEMBER
+    fromCache -> Read.CANNOT_CHECK
+    else -> Read.LOOK_UP
+}
+
+/** A lookup's answer counts only if the record was not read or followed afresh meanwhile. */
+internal fun afterLookup(current: MemberState, found: MemberState.Outsider, startedAt: Int, now: Int): MemberState = if (startedAt == now) found else current
+
 internal fun identity(user: FirebaseUser): Map<String, Any> = mapOf(
     "displayName" to (
         user.displayName?.takeIf { it.isNotBlank() }

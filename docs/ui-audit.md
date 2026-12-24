@@ -94,7 +94,7 @@ Static read only: nothing was built or run. The code was being edited during the
 - [x] ui/design/DesignDetailScreen.kt:1335 - destructive confirms as red text buttons (1335, 1801, 1841) - R38
 - [x] ui/design/DesignDetailScreen.kt:1410 - multi-field karigar picker is a dialog; differs from create's free text - R32, R46 Fixed: one sheet with multi-select rows (ui/design/KarigarPicker.kt), used by new design and edit.
 - [x] ui/design/DesignDetailScreen.kt:1537 - card coloured `surface` on the page - R14
-- [ ] ui/design/DesignDetailScreen.kt:1829 - "Delete permanently?" has no error icon or `errorContainer` confirm (deleting a design must first become "Move to bin" with Undo; this confirm then belongs to "Delete forever") - R37, R38, R125 Partly: confirm is now "Delete forever" with error icon and filled button (R37, R38). Open: "Move to bin" (R125) is not built.
+- [x] ui/design/DesignDetailScreen.kt:1829 - "Delete permanently?" has no error icon or `errorContainer` confirm (deleting a design must first become "Move to bin" with Undo; this confirm then belongs to "Delete forever") - R37, R38, R125 Fixed: "Move to bin" with Undo; "Delete forever" confirms on the Bin screen.
 - [x] ui/design/DesignDetailScreen.kt:1870 - small `TopAppBar` with styled title - R1, R3
 - [x] ui/design/DesignDetailScreen.kt:2013 - own platform date format - R58
 - [x] ui/design/DesignDetailScreen.kt:1907 - literal corner; type overrides (1677, 1950) - R15, R19
@@ -205,7 +205,7 @@ Static read only: nothing was built or run. The code was being edited during the
 ## Photo and voice, crop, find by photo
 - [x] ui/components/MediaAttachments.kt:141 - 26dp remove target (instant removal at 144) - R39, R60 Fixed: 48dp button, with "Undo remove" in place (no snackbar host inside dialogs).
 - [x] ui/components/MediaAttachments.kt:246 - recording failure and denied microphone show nothing - R50, R51
-- [x] ui/components/MediaAttachments.kt:340 - "Delete note" erases the recording file at once, with no confirm or Undo - R37, R39 Fixed: now asks with DangerDialog.
+- [x] ui/components/MediaAttachments.kt:340 - "Delete note" erases the recording file at once, with no confirm or Undo - R37, R39 Fixed: "Remove note" with an Undo snackbar; the file goes when the form closes.
 - [x] ui/components/MediaAttachments.kt:391 - `CircularProgressIndicator` (391, 489) - R47
 - [x] ui/components/MediaAttachments.kt:401 - 22dp retry target - R60
 - [x] ui/components/MediaAttachments.kt:119 - literal corners: 119, 142, 379 - R15
@@ -288,6 +288,7 @@ Static read only: nothing was built or run. The code was being edited during the
 - [x] ui/auth/CompanyGate.kt:98 - "..." (98, 153, 211, 271) - R55
 - [x] ui/auth/CompanyGate.kt:212 - "Check again"/"Try again" never show busy (212, 272; also "Check for an invite" at 239) - R47
 - [x] ui/auth/CompanyGate.kt:287 - sign out with no confirmation - R40
+- [x] ui/auth/CompanyGate.kt - membership spinner had no time limit and no Try again, so saved data was unreachable - R47, R50 Fixed: after 5s the "Couldn't reach BIAP" screen; Try again re-attaches the listeners. Not run on a phone.
 - [x] update/UpdateGate.kt:100 - no scroll or inset padding (device) - R64, R71 Check on a phone.
 - [x] update/UpdateGate.kt:115 - buttons without shapes (115, 123, 126) - R26
 - [x] security/BiometricGate.kt:169 - lock cover "Unlock" `Button` without shapes - R26

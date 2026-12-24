@@ -233,7 +233,7 @@ fun ReadingTopBar(
                 // Restore reads as a label rather than an icon: it is the way back out of a state
                 // somebody may not have meant to enter, and an unlabelled glyph would not say so.
                 FilledTonalButton(onClick = onRestore, shapes = ButtonDefaults.shapes()) { Text("Restore") }
-                BarAction(Icons.Default.Delete, "Delete forever", onDelete, tint = scheme.error)
+                BarAction(Icons.Default.Delete, "Move to bin", onDelete)
             } else {
                 // Edit is the everyday action, so it stays one tap away. The rest live in a menu
                 // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".

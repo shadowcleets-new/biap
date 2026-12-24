@@ -72,7 +72,21 @@ interface DataRepository {
     fun setDesignArchived(designId: String, archived: Boolean)
 
     /** Destroy a design permanently. Offered only for designs already archived. */
+
+    /** Moves it to the bin: stock, batches, photos and history are kept. */
     fun deleteDesign(designId: String)
+
+    /**
+     * Brings a removed order, karigar, activity, photo, size or attribute back from the bin.
+     * Null on success, else a reason. In a company an order or a size needs the internet.
+     */
+    suspend fun restoreBinEntry(entryId: String, overwrite: Boolean = false): String?
+
+    /** Notes a size taken off the Sizes list, so it can be restored. */
+    suspend fun binHouseSize(size: String)
+
+    /** Brings it back from the bin, not shared with buyers. Null on success, else a reason. */
+    suspend fun restoreDesign(designId: String): String?
 
     /**
      * Record pieces going out, and take them out of stock in the same transaction.
@@ -265,5 +279,14 @@ interface DataRepository {
 
     suspend fun hasGuestData(): Boolean
     suspend fun mergeGuestData(): Boolean
-    suspend fun clearGuestData(): Boolean
+
+    /** Sets the offline data aside in the bin. Its file name, or null if that failed. */
+    suspend fun discardGuestData(): String?
+    fun discardedData(): List<DiscardedData.Item>
+    suspend fun restoreDiscardedData(file: String): Boolean
+    suspend fun undoDiscard(file: String): Boolean
+    suspend fun deleteDiscardedData(file: String): Boolean
+
+    /** Undo of a restored photo, attribute value or house size. [typed] is the value it replaced. */
+    suspend fun removeRestoredPart(entry: BinEntry, typed: String?)
 }

@@ -60,8 +60,8 @@ object DuplicateCheck {
     private val NUMBERS = Regex("""\p{N}+""")
 
     /**
-     * Every design whose name matches, strong matches first. Pass all designs, archived ones
-     * included. [excludeIds] is for the design being edited, or the one a colour copy came from.
+     * Every design whose name matches, strong matches first. Pass all designs, archived and
+     * binned ones included. [excludeIds] is for the design being edited, or the one a colour copy came from.
      */
     fun byName(name: String, designs: List<Design>, excludeIds: Set<String> = emptySet()): List<NameHit> = designs
         .filterNot { it.id in excludeIds }

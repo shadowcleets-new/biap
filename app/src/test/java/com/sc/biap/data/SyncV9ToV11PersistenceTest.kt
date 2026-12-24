@@ -6,6 +6,7 @@ package com.sc.biap.data
 
 import com.sc.biap.data.room.ActivityEntity
 import com.sc.biap.data.room.BatchEntity
+import com.sc.biap.data.room.BinEntryEntity
 import com.sc.biap.data.room.DeletedActivityEntity
 import com.sc.biap.data.room.DeletedCustomFieldEntity
 import com.sc.biap.data.room.DeletedDesignEntity
@@ -428,6 +429,14 @@ class SyncV9ToV11PersistenceTest {
         override suspend fun insertDesignChanges(rows: List<DesignChangeEntity>) {
             rows.forEach { history.putIfAbsent(it.id, it) }
         }
+        private val binEntries = linkedMapOf<String, BinEntryEntity>()
+        override fun binEntriesFlow(): Flow<List<BinEntryEntity>> = flowOf(binEntries.values.toList())
+        override suspend fun binEntriesOnce() = binEntries.values.toList()
+        override suspend fun binEntryById(id: String) = binEntries[id]
+        override suspend fun upsertBinEntries(entries: List<BinEntryEntity>) = entries.forEach { binEntries[it.id] = it }
+        override suspend fun deleteAllBinEntries() = binEntries.clear()
+        override suspend fun binnedCount(designId: String) = binEntries.values.count { it.type == "design" && it.itemId == designId && it.binnedAt > 0 && it.purgedAt == 0L }
+
         override suspend fun deleteAllDesignChanges() {
             history.clear()
         }
@@ -509,6 +518,9 @@ class SyncV9ToV11PersistenceTest {
             deletedActivities[row.name] = row
         }
         override suspend fun deletedActivitiesOnce(): List<DeletedActivityEntity> = deletedActivities.values.toList()
+        override suspend fun clearDeletedActivity(name: String) {
+            deletedActivities.remove(name)
+        }
 
         override fun getProfileFlow(id: Int): Flow<UserProfileEntity?> = flowOf(profile)
         override suspend fun getProfileOnce(id: Int): UserProfileEntity? = profile

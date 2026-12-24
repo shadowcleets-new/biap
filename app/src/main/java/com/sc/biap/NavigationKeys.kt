@@ -53,6 +53,8 @@ import kotlinx.serialization.Serializable
 /** Settings › Archived designs. */
 @Serializable data object ArchivedDesigns : NavKey
 
+@Serializable data object RecycleBin : NavKey
+
 /** Settings › Possible duplicates: saved designs that may be the same one. */
 @Serializable data object PossibleDuplicates : NavKey
 

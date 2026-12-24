@@ -140,6 +140,11 @@ class BusinessHubViewModel(private val repository: DataRepository) : ViewModel()
         viewModelScope.launch { repository.deleteKarigar(id) }
     }
 
+    /** Undo for a removal: a failure is said, not swallowed. */
+    fun restoreRemoved(entryId: String) {
+        viewModelScope.launch { _message.value = repository.restoreBinEntry(entryId) }
+    }
+
     fun addActivity(name: String) {
         viewModelScope.launch { _message.value = repository.addActivity(name) }
     }

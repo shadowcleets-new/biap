@@ -68,7 +68,9 @@ object ThreeWay {
     ): JsonElement? {
         if (l == r) return l
         if (isCounter(path, counters)) {
-            val sum = num(r) + (num(l) - num(b))
+            // Deleted over there (purged, or an older app removed the size) and changed here: the
+            // change cannot be applied to nothing, or a new count would come out negative.
+            val sum = if (r == null && l != b) num(l) else num(r) + (num(l) - num(b))
             return if (l == null && r == null) null else JsonPrimitive(sum)
         }
         if (l == b) return r
@@ -86,7 +88,7 @@ object ThreeWay {
         return if (localWins) l else r
     }
 
-    /** What to send so the company ends at [target], given it last agreed at [base]. */
+    /** What to send so the company ends at [target]. */
     data class Push(
         /** The whole record, for a record the company does not have yet. */
         val create: JsonObject?,
@@ -102,8 +104,12 @@ object ThreeWay {
      * Counters travel as "add this much", never as a value, so a sale made elsewhere in the
      * meantime is added to rather than overwritten. Everything else travels as top-level
      * values compared with [remote], the company's last known state.
+     *
+     * The amount is counted from [remote], never from the last agreed version: after a merge
+     * [target] already holds the other phone's sales, and counting from the agreed version
+     * would take them off a second time.
      */
-    fun push(base: JsonObject?, target: JsonObject, remote: JsonObject?, counters: Set<String>): Push {
+    fun push(target: JsonObject, remote: JsonObject?, counters: Set<String>): Push {
         if (remote == null) return Push(create = target, set = emptyMap(), add = emptyMap())
         val set = LinkedHashMap<List<String>, JsonElement?>()
         val add = LinkedHashMap<List<String>, Long>()
@@ -112,7 +118,7 @@ object ThreeWay {
             val counterParent = counters.any { it.startsWith("$key.") }
             when {
                 isCounter(key, counters) -> {
-                    val delta = num(t) - num(base?.get(key))
+                    val delta = num(t) - num(remote[key])
                     if (t == null) {
                         set[listOf(key)] = null
                     } else if (delta != 0L) {
@@ -122,14 +128,13 @@ object ThreeWay {
 
                 counterParent && (t is JsonObject || t == null) -> {
                     val tObj = t
-                    val bObj = base?.get(key) as? JsonObject
                     val rObj = remote[key] as? JsonObject
                     for (sub in (tObj?.keys.orEmpty() + rObj?.keys.orEmpty())) {
                         val tv = tObj?.get(sub)
                         if (tv == null) {
                             set[listOf(key, sub)] = null
                         } else {
-                            val delta = num(tv) - num(bObj?.get(sub))
+                            val delta = num(tv) - num(rObj?.get(sub))
                             if (delta != 0L) add[listOf(key, sub)] = delta
                         }
                     }
