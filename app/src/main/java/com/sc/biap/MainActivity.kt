@@ -9,8 +9,11 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
@@ -58,6 +62,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest
+import com.google.android.gms.auth.api.identity.Identity
 import com.google.firebase.Firebase
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -132,6 +138,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         LaunchLink.take(intent)
+        com.sc.biap.data.InviteLink.take(this, intent)
     }
 
     /**
@@ -160,6 +167,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         // Not on a re-creation: that would replay a link already acted on.
         if (savedInstanceState == null) LaunchLink.take(intent)
+        com.sc.biap.data.InviteLink.take(this, intent.takeIf { savedInstanceState == null })
 
         Firebase.initialize(this)
         useLocalFirebaseIfAsked()
@@ -433,6 +441,26 @@ fun PhoneAuthScreen(
         }
     }
 
+    // Google's Phone Number Hint: the SIM's own numbers, picked instead of typed. No
+    // permission, and the number is still proved by the SMS code.
+    val pickNumber = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        AppLock.endTrustedFlow()
+        runCatching { Identity.getSignInClient(activity).getPhoneNumberFromIntent(result.data) }.onSuccess {
+            val (code, local) = com.sc.biap.data.splitPhone(it, dialCodeField.text.toString())
+            dialCodeField.setTextAndPlaceCursorAtEnd(code)
+            localNumberField.setTextAndPlaceCursorAtEnd(local)
+        }
+    }
+    fun offerNumbers() {
+        Identity.getSignInClient(activity)
+            .getPhoneNumberHintIntent(GetPhoneNumberHintIntentRequest.builder().build())
+            .addOnSuccessListener {
+                AppLock.beginTrustedFlow()
+                pickNumber.launch(IntentSenderRequest.Builder(it.intentSender).build())
+            }
+            .addOnFailureListener { errorMessage = "This phone offers no number. Type it instead." }
+    }
+
     // A request that never comes back must not leave the button dead forever.
     //
     // Every path Firebase tells us about clears isLoading, but "tells us about" is the weak
@@ -504,7 +532,7 @@ fun PhoneAuthScreen(
                                     "Google could not verify this phone. Try again, or sign in with Google."
 
                                 e.message?.contains("quota") == true ->
-                                    "Request quota exceeded. Try again later."
+                                    "Today's text codes are used up. Sign in with Google, or try again tomorrow."
 
                                 e.message?.contains("appVerification") == true ->
                                     "App verification failed. Ensure App Check is configured in Firebase."
@@ -638,6 +666,10 @@ fun PhoneAuthScreen(
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done)
                 )
+            }
+
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = ::offerNumbers, enabled = !isLoading) {
+                Text("Use this phone's number")
             }
 
             if (errorMessage.isNotEmpty()) {

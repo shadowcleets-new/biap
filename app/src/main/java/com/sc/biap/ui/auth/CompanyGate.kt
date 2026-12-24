@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
@@ -27,10 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,42 @@ fun CompanyGate(content: @Composable () -> Unit) {
     // An active member's first content is the catalogue, which says so itself.
     val current = state
     if (current != MemberState.Unknown && !(current is MemberState.Member && current.isActive)) FirstContent.Ready()
+    // Came through an invite link: look again while still outside, and forget it once in.
+    val context = LocalContext.current
+    val opened by com.sc.biap.data.InviteLink.opened.collectAsStateWithLifecycle()
+    val active = current is MemberState.Member && current.isActive
+    // Seen outside since the link: then getting in means they joined, which needs no word.
+    var wasOutside by rememberSaveable { mutableStateOf(false) }
+    var alreadyIn by rememberSaveable { mutableStateOf(false) }
+    val outside = current is MemberState.Outsider || (current is MemberState.Member && !current.isActive)
+    if (outside) SideEffect { wasOutside = true }
+    LaunchedEffect(opened, active) {
+        if (opened == 0L) return@LaunchedEffect
+        when {
+            active && wasOutside -> com.sc.biap.data.InviteLink.done(context)
+            active -> alreadyIn = true
+            current is MemberState.Member -> Membership.lookForNewCompany()
+            current is MemberState.Outsider -> Membership.refreshOutsider()
+        }
+    }
+    if (alreadyIn) {
+        val dismiss = {
+            alreadyIn = false
+            com.sc.biap.data.InviteLink.done(context)
+        }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text("You're already signed in") },
+            text = {
+                val who = FirebaseAuth.getInstance().currentUser.let { it?.phoneNumber?.ifBlank { null } ?: it?.email }.orEmpty()
+                Text(
+                    "This phone is signed in" + (if (who.isBlank()) "" else " as $who") + ". If the invite was sent to " +
+                        "another number or Google account, sign out from the account menu and open the link again."
+                )
+            },
+            confirmButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = dismiss) { Text("OK") } }
+        )
+    }
     when (val s = state) {
         is MemberState.Member -> if (s.isActive) {
             val isShop by com.sc.biap.data.company.CompanyRoot.isShop.collectAsStateWithLifecycle()
@@ -236,6 +275,8 @@ private fun JoinInvite(invite: com.sc.biap.data.company.Invite) {
 private fun AskForInvite() {
     val who = FirebaseAuth.getInstance().currentUser.let { it?.phoneNumber ?: it?.email }.orEmpty()
     val (checking, check) = rememberCheck { Membership.refreshOutsider() }
+    val opened by com.sc.biap.data.InviteLink.opened.collectAsStateWithLifecycle()
+    val invited = opened != 0L
     AuthScaffold(actions = {
         AuthPrimaryAction(
             label = "Check again",
@@ -247,10 +288,16 @@ private fun AskForInvite() {
         SignOutLink()
     }) {
         Spacer(Modifier.height(AtelierSpacing.Large))
+        val account = who.ifBlank { "this account" }
         AuthTitle(
-            title = "Ask for an invite",
-            supporting = "BIAP is invitation only. Ask your Owner or Admin to invite " +
-                (if (who.isNotBlank()) who else "this account") + ", then tap Check again."
+            // "Found yet", not "there is none": a weak connection looks the same from here.
+            title = if (invited) "No invite found yet" else "Ask for an invite",
+            supporting = if (invited) {
+                "Nothing found for $account. Check your connection and tap Check again. If the message went " +
+                    "to another number or Google account, sign out and use that one. Invites last 7 days."
+            } else {
+                "BIAP is invitation only. Ask your Owner or Admin to invite $account, then tap Check again."
+            }
         )
     }
 }

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your BIAP invite</title>
+<style>
+  :root { color-scheme: light dark; --ink: #12161c; --paper: #e9eef4; --accent: #4d5e8a; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e9eef4; --paper: #12161c; --accent: #aec0f4; } }
+  body { margin: 0; font: 1.0625rem/1.5 system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+  main { max-width: 26rem; margin: 0 auto; padding: 3rem 1.5rem; }
+  h1 { font-size: 1.75rem; margin: 0 0 1rem; }
+  a { display: block; text-align: center; padding: 1rem; margin: .75rem 0; border-radius: 2rem; text-decoration: none; font-weight: 600; }
+  .primary { background: var(--accent); color: var(--paper); }
+  .secondary { border: 2px solid var(--accent); color: var(--accent); }
+  li { margin-bottom: .5rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>You have been invited to BIAP</h1>
+  <p>BIAP is an Android app.</p>
+  <!-- An intent link falls back to the download when BIAP is missing or too old to answer. -->
+  <a class="primary" href="intent://invite#Intent;scheme=biap;package=com.sc.biap;S.browser_fallback_url=https%3A%2F%2Fbiap-67a71.web.app%2Finvite%23install;end">I have BIAP: open it</a>
+  <a class="secondary" href="https://github.com/shadowcleets-new/biap/releases/latest/download/BIAP.apk">Download BIAP</a>
+  <ol id="install">
+    <li>Download, open the file and allow the install when your phone asks.</li>
+    <li>Open BIAP.</li>
+    <li>Sign in with the phone number or Google account the message was sent to.</li>
+  </ol>
+  <p>Nothing happens when you tap a button? Open this page in Chrome.</p>
+</main>
+</body>
+</html>
