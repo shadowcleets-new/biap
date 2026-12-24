@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 object InviteStore {
 
     private const val TAG = "InviteStore"
-    private const val DAYS_VALID = 7
+    const val DAYS_VALID = 7
 
     /**
      * Where an invited person gets the app: the newest GitHub release's BIAP.apk. Publishing a
@@ -92,8 +92,8 @@ object InviteStore {
 
     /** The text to send. Short - it is often read on a lock screen. */
     fun messageFor(invite: Invite, organisation: String = invite.companyName?.let { "$it on BIAP" } ?: "BIAP"): String = "${invite.invitedByName} has invited you to $organisation as ${invite.level.label}. " +
-        "Download the app: $DOWNLOAD_LINK\n" +
-        "(allow the install when your phone asks), then sign in " +
+        "Open your invite: ${InviteLink.URL}\n" +
+        "Then sign in " +
         (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
         " within $DAYS_VALID days to accept."
 
@@ -141,8 +141,8 @@ object InviteStore {
 
     /** A buyer shop's invite text. */
     fun buyerMessageFor(invite: Invite, supplier: String): String = "${invite.invitedByName} has invited ${invite.buyerShopName} " +
-        "to see $supplier's catalogue on BIAP. Download the app: $DOWNLOAD_LINK\n" +
-        "(allow the install when your phone asks), then sign in " +
+        "to see $supplier's catalogue on BIAP. Open your invite: ${InviteLink.URL}\n" +
+        "Then sign in " +
         (if (invite.isEmail) "with Google using ${invite.contact}" else "with this phone number") +
         " within $DAYS_VALID days to accept."
 

@@ -195,7 +195,8 @@ object LaunchLink {
     val pending = MutableStateFlow<Uri?>(null)
 
     fun take(intent: Intent?) {
-        intent?.data?.takeIf { it.scheme == "biap" }?.let { pending.value = it }
+        // An invite link is InviteLink's, not a task inside the catalogue.
+        intent?.data?.takeIf { it.scheme == "biap" && it.host != "invite" }?.let { pending.value = it }
     }
 
     fun intent(context: Context, link: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sc.biap",
+      "sha256_cert_fingerprints": [
+        "50:30:66:61:9C:1D:85:97:E0:34:17:A0:5F:09:65:E6:D7:A8:16:68:4B:2A:8B:F2:A2:0D:D7:73:4D:92:D3:A4"
+      ]
+    }
+  }
+]

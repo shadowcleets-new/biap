@@ -10,9 +10,8 @@ class InviteStoreTest {
     private val buyer = InviteStore.Invite("email:a@b.com", AccessLevel.OWNER, "Kal", kind = "buyer", buyerShopName = "Sharma")
 
     @Test fun everyInviteSaysWhereToGetTheApp() {
-        assertTrue(InviteStore.messageFor(staff).contains(InviteStore.DOWNLOAD_LINK))
-        assertTrue(InviteStore.buyerMessageFor(buyer, "Sangeet").contains(InviteStore.DOWNLOAD_LINK))
-        assertTrue(InviteStore.DOWNLOAD_LINK.endsWith("/BIAP.apk"))
+        assertTrue(InviteStore.messageFor(staff).contains(InviteLink.URL))
+        assertTrue(InviteStore.buyerMessageFor(buyer, "Sangeet").contains(InviteLink.URL))
     }
 
     @Test fun aShopsInviteNamesTheShop() {
