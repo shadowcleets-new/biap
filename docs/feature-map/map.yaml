@@ -135,6 +135,16 @@ nodes:
     name: 'companies/main/buyers + companies/<shop>/suppliers + users/{uid} (shop, blocked) - buyer shops, their link and their logins'
     code: ["firestore.rules::match /buyers/{shop}", "firestore.rules::match /users/{uid}"]
     links: {gated_by: [perm.managesPeople]}
+  cloud.requests:
+    kind: cloud
+    name: 'companies/main/requests - order requests from buyer shops (lines, note, status); the shop sends and withdraws'
+    code: ["firestore.rules::match /requests/{rid}", "app/src/main/java/com/sc/biap/data/company/Requests.kt::object Requests"]
+    links: {reads: [cloud.buyers], gated_by: [perm.canShare]}
+  screen.buyerOrdering:
+    kind: screen
+    name: 'Supplier tab: pick quantities, review and send a request, My requests, withdraw'
+    code: ["app/src/main/java/com/sc/biap/ui/buyer/BuyerRequests.kt::internal fun RequestSheet", "app/src/main/java/com/sc/biap/ui/buyer/BuyerHomeScreen.kt::internal fun SupplierTab"]
+    links: {reads: [cloud.shopCatalogue, cloud.requests], writes: [cloud.requests]}
   sync.shopCatalogue:
     kind: job
     name: 'ShopCatalogue - keeps buyer copies and their photos (Storage shop/main/) in step with designs and buyers'

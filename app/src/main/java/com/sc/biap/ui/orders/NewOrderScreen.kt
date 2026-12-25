@@ -47,19 +47,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -77,10 +73,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,6 +89,7 @@ import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.Stepper
 import com.sc.biap.ui.components.contentWidth
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.design.DiscardChangesDialog
@@ -105,7 +100,6 @@ import com.sc.biap.util.SizeUtils
 
 // #region 1. Local constants & config
 
-private val CountWidth = 32.dp
 private val SizeLabelWidth = 44.dp
 
 /**
@@ -482,56 +476,6 @@ private fun SizePickerRow(
             onQuantity = onQuantity,
             numberColor = primaryText
         )
-    }
-}
-
-// #endregion
-
-// #region 4. The stepper
-
-/**
- * Minus, a count, plus. Both ends disable at their limit rather than silently doing nothing.
- *
- * Only the numeral takes a colour from the caller. The buttons keep their own fixed pair, so they
- * stay legible whatever the card underneath them is doing.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Stepper(
-    quantity: Int,
-    max: Int,
-    /** The size and design, so each button says what it changes. */
-    what: String,
-    onQuantity: (Int) -> Unit,
-    numberColor: Color
-) {
-    val colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    )
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)
-    ) {
-        FilledIconButton(
-            onClick = { onQuantity(quantity - 1) },
-            enabled = quantity > 0,
-            shapes = IconButtonDefaults.shapes(),
-            colors = colors
-        ) { Icon(Icons.Default.Remove, contentDescription = "One fewer $what") }
-        Text(
-            text = quantity.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            color = numberColor,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = CountWidth)
-        )
-        FilledIconButton(
-            onClick = { onQuantity(quantity + 1) },
-            enabled = quantity < max,
-            shapes = IconButtonDefaults.shapes(),
-            colors = colors
-        ) { Icon(Icons.Default.Add, contentDescription = "One more $what") }
     }
 }
 

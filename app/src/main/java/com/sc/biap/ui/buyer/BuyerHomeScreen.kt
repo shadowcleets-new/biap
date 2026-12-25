@@ -2,7 +2,7 @@
  * @file BuyerHomeScreen.kt
  * @description A buyer shop's Supplier tab (stage 3): its supplier's catalogue - only the
  *   designs chosen for it, with photos, name, category and sizes. No prices, no stock.
- *   Read-only; the basket and order requests come in stage 4.
+ *   An Owner, Admin or Manager picks quantities and sends an order request (BuyerRequests.kt).
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -43,8 +43,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,15 +77,21 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.storage.FirebaseStorage
 import com.sc.biap.data.company.CompanyRoot
+import com.sc.biap.data.company.RequestLine
+import com.sc.biap.data.company.Requests
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthBackButton
+import com.sc.biap.ui.auth.AuthPrimaryAction
+import com.sc.biap.ui.canShare
 import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.components.ErrorState
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.Stepper
 import com.sc.biap.util.SizeUtils
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -91,6 +99,9 @@ import kotlinx.coroutines.withContext
 
 private val ThumbWidth = 104.dp
 private val ThumbHeight = 138.dp
+
+// ponytail: stepper only; a typed quantity if shops order dozens of one size.
+private const val MOST_PER_SIZE = 999
 
 // #region 2. State
 internal data class ShownDesign(val id: String, val name: String, val category: String, val sizes: List<String>, val photos: List<String>)
@@ -100,7 +111,7 @@ internal sealed interface Shelf {
     data object NoSupplier : Shelf
     data class Removed(val supplier: String) : Shelf
     data class Failed(val retry: () -> Unit) : Shelf
-    data class Ready(val supplierCid: String, val supplier: String, val designs: List<ShownDesign>) : Shelf
+    data class Ready(val shop: String, val supplierCid: String, val supplier: String, val designs: List<ShownDesign>) : Shelf
 }
 
 /** The buyer's shelf, followed live: supplier, link status, and the designs shown to this shop. */
@@ -174,7 +185,7 @@ internal fun rememberShelf(): Shelf {
 
         active == null || designs == null -> Shelf.Loading
 
-        else -> Shelf.Ready(s.first, s.second, designs.orEmpty())
+        else -> Shelf.Ready(shop, s.first, s.second, designs.orEmpty())
     }
 }
 
@@ -203,44 +214,94 @@ private fun shopPhoto(supplier: String, designId: String, key: String?, attempt:
 
 // #region 3. Screen
 
-/** The Supplier tab. The main screen owns the header, so this is only the list and one design. */
+/** The Supplier tab. The main screen owns the header, so this is the list, one design, or my requests. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SupplierTab(shelf: Shelf, bottomClearance: Dp, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState()) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = (shelf as? Shelf.Ready)?.designs?.firstOrNull { it.id == openId }
-    BackHandler(enabled = open != null) { openId = null }
+    var showRequests by rememberSaveable { mutableStateOf(false) }
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    // "design id / size" to pieces. A HashMap so it survives rotation.
+    var basket by rememberSaveable { mutableStateOf<Map<String, Int>>(HashMap()) }
+    val ready = shelf as? Shelf.Ready
+    val open = ready?.designs?.firstOrNull { it.id == openId }
+    val canOrder = canShare()
+    var retry by remember { mutableIntStateOf(0) }
+    val requests by remember(ready?.supplierCid, ready?.shop, canOrder, retry) {
+        if (ready != null && canOrder) Requests.follow(ready.supplierCid, ready.shop) else emptyFlow()
+    }.collectAsStateWithLifecycle(null)
+    // Only what is still shared is sent: a design or size taken away drops out.
+    val lines = ready?.designs.orEmpty().flatMap { d ->
+        d.sizes.mapNotNull { size -> basket["${d.id}/$size"]?.let { RequestLine(d.id, d.name, size, it) } }
+    }
+    BackHandler(enabled = open != null || showRequests) { if (open != null) openId = null else showRequests = false }
 
-    Box(modifier.fillMaxSize()) {
-        when (val s = shelf) {
-            Shelf.Loading -> LoadingState()
+    Column(modifier.fillMaxSize().padding(bottom = bottomClearance)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val s = shelf) {
+                Shelf.Loading -> LoadingState()
 
-            is Shelf.Failed -> ErrorState("Your supplier's designs did not load. Check your connection.", s.retry)
+                is Shelf.Failed -> ErrorState("Your supplier's designs did not load. Check your connection.", s.retry)
 
-            Shelf.NoSupplier -> Nothing("No supplier yet", "You are not linked to a supplier. Ask your supplier for an invite.")
+                Shelf.NoSupplier -> Nothing("No supplier yet", "You are not linked to a supplier. Ask your supplier for an invite.")
 
-            is Shelf.Removed -> Nothing("Not shared any more", "${s.supplier}'s designs are no longer shared with you. Ask them to share again.")
+                is Shelf.Removed -> Nothing("Not shared any more", "${s.supplier}'s designs are no longer shared with you. Ask them to share again.")
 
-            is Shelf.Ready -> when {
-                open != null -> Column(Modifier.fillMaxSize().padding(bottom = bottomClearance)) {
-                    Box(Modifier.padding(horizontal = AtelierSpacing.Base)) { AuthBackButton { openId = null } }
-                    DesignPage(s.supplierCid, open)
-                }
+                is Shelf.Ready -> when {
+                    open != null -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(horizontal = AtelierSpacing.Base)) { AuthBackButton { openId = null } }
+                        DesignPage(s.supplierCid, open, canOrder, { basket["${open.id}/$it"] ?: 0 }) { size, n ->
+                            val key = "${open.id}/$size"
+                            basket = if (n > 0) basket + (key to n) else basket - key
+                        }
+                    }
 
-                s.designs.isEmpty() -> Nothing("Nothing to show yet", "${s.supplier} has not chosen any designs for you. Ask them to share some.")
+                    showRequests -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(horizontal = AtelierSpacing.Base)) { AuthBackButton { showRequests = false } }
+                        MyRequests(s.supplierCid, requests) { retry++ }
+                    }
 
-                else -> LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = AtelierSpacing.Base,
-                        end = AtelierSpacing.Base,
-                        top = AtelierSpacing.Base,
-                        bottom = bottomClearance + AtelierSpacing.Base
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
-                ) {
-                    items(s.designs, key = { it.id }) { d -> DesignRow(s.supplierCid, d) { openId = d.id } }
+                    s.designs.isEmpty() -> Nothing("Nothing to show yet", "${s.supplier} has not chosen any designs for you. Ask them to share some.")
+
+                    else -> LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(AtelierSpacing.Base),
+                        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
+                    ) {
+                        val sent = requests?.getOrNull().orEmpty()
+                        if (sent.isNotEmpty()) {
+                            item(key = "requests") {
+                                SegmentedListItem(
+                                    onClick = { showRequests = true },
+                                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                                    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                    supportingContent = { Text("${sent.count { it.status == "SENT" }} waiting for your supplier") }
+                                ) { Text("My requests", style = MaterialTheme.typography.titleMediumEmphasized) }
+                            }
+                        }
+                        items(s.designs, key = { it.id }) { d -> DesignRow(s.supplierCid, d) { openId = d.id } }
+                    }
                 }
             }
+        }
+        if (lines.isNotEmpty() && !showRequests) {
+            val total = lines.sumOf { it.quantity }
+            AuthPrimaryAction(
+                label = "Review request · $total ${if (total == 1) "piece" else "pieces"}",
+                loadingLabel = "",
+                isLoading = false,
+                enabled = true,
+                onClick = { reviewing = true },
+                modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact)
+            )
+        }
+    }
+    if (reviewing && ready != null) {
+        RequestSheet(ready.supplierCid, ready.shop, lines, onDismiss = { reviewing = false }) {
+            reviewing = false
+            basket = HashMap()
+            openId = null
+            showRequests = true
         }
     }
 }
@@ -293,7 +354,7 @@ private fun DesignRow(supplier: String, d: ShownDesign, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DesignPage(supplier: String, d: ShownDesign) {
+private fun DesignPage(supplier: String, d: ShownDesign, canOrder: Boolean, quantity: (String) -> Int, onQuantity: (String, Int) -> Unit) {
     val pager = rememberPagerState { d.photos.size.coerceAtLeast(1) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AtelierSpacing.Base), verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
@@ -323,8 +384,27 @@ private fun DesignPage(supplier: String, d: ShownDesign) {
         }
         Text(d.name, style = MaterialTheme.typography.headlineMediumEmphasized, modifier = Modifier.semantics { heading() })
         if (d.category.isNotBlank()) Text(d.category, style = MaterialTheme.typography.bodyMedium)
-        Text("Sizes: " + sizeLine(d.sizes).ifBlank { "none listed" }, style = MaterialTheme.typography.bodyMedium)
-        Text("Call your supplier for prices and to order", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (canOrder) {
+            d.sizes.forEach { size ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(SizeUtils.label(size), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
+                    Stepper(
+                        quantity = quantity(size),
+                        max = MOST_PER_SIZE,
+                        what = "${SizeUtils.label(size)}, ${d.name}",
+                        onQuantity = { onQuantity(size, it) },
+                        numberColor = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        } else {
+            Text("Sizes: " + sizeLine(d.sizes).ifBlank { "none listed" }, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            if (canOrder) "Call your supplier for prices" else "Call your supplier for prices and to order",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
