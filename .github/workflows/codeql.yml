@@ -42,6 +42,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # CodeQL's list stops at Kotlin 2.4.x. This raises its limit past the compiler in use. Job
+    # level, because the compile happens in a later step than CodeQL's set-up.
+    env:
+      CODEQL_EXTRACTOR_KOTLIN_OVERRIDE_MAXIMUM_VERSION_LIMIT: '2.5.10'
+
     permissions:
       security-events: write
       packages: read

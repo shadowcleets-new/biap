@@ -36,7 +36,8 @@ android {
     }
     defaultConfig {
         applicationId = "com.sc.biap"
-        minSdk = 24
+        // Android 9: MediaPipe (photo matching) needs it.
+        minSdk = 28
         targetSdk = 37
         versionCode = 3
         versionName = "1.2"
@@ -125,7 +126,7 @@ kotlin {
 
 // Each database version's layout is saved under app/schemas and committed, so upgrade tests
 // can rebuild any earlier version exactly as it shipped.
-room {
+room3 {
     schemaDirectory("$projectDir/schemas")
 }
 
@@ -193,7 +194,6 @@ dependencies {
 
     // Room Database
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     androidTestImplementation(libs.androidx.room.testing)
 

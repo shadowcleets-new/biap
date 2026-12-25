@@ -4,11 +4,18 @@
  */
 package com.sc.biap.data.room
 
-import androidx.room.Database
-import androidx.room.RoomDatabase
-import androidx.room.TypeConverters
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import android.content.Context
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteTableLockedException
+import androidx.room3.ColumnTypeConverters
+import androidx.room3.Database
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
+import com.sc.biap.security.DatabaseKey
+import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 
 @Database(
     entities = [
@@ -33,11 +40,30 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     version = 13,
     exportSchema = true
 )
-@TypeConverters(Converters::class)
+@ColumnTypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun designDao(): DesignDao
 
     companion object {
+        /**
+         * The one way to open a database file, so none is ever opened without its key.
+         *
+         * Encrypted at rest with SQLCipher. Previously this was plain SQLite, so a copy of the
+         * file handed over every design, cost price and margin in the business to anyone who
+         * could read app storage. The passphrase is random per install and sealed in the Android
+         * Keystore, so a copied database is useless without the phone it came from.
+         *
+         * NO fallbackToDestructiveMigration: a missing migration used to wipe the catalogue
+         * silently and call it success. Now the first use throws and the file stays intact.
+         */
+        fun open(context: Context, name: String): AppDatabase = Room.databaseBuilder<AppDatabase>(context, name)
+            // Write-ahead logging in both places. Left alone, Room picks another mode on low-memory
+            // phones, and changing the mode fails while another copy of the file is open.
+            .setDriver(SQLCipherDriver(DatabaseKey.getOrCreate(context), null, null, true))
+            .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+            .addMigrations(*ALL_MIGRATIONS)
+            .build()
+
         /**
          * v3 -> v4: image pointer columns.
          *
@@ -55,10 +81,10 @@ abstract class AppDatabase : RoomDatabase() {
          * version yet.
          */
         val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE designs ADD COLUMN imageRef TEXT")
-                db.execSQL("ALTER TABLE designs ADD COLUMN imageUpdatedAt INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE designs ADD COLUMN imageUpdatedBy TEXT")
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE designs ADD COLUMN imageRef TEXT")
+                connection.execSQL("ALTER TABLE designs ADD COLUMN imageUpdatedAt INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE designs ADD COLUMN imageUpdatedBy TEXT")
             }
         }
 
@@ -73,8 +99,8 @@ abstract class AppDatabase : RoomDatabase() {
          * a role the user can edit. That lives in Firestore where only an admin may write it.
          */
         val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS user_profile (
                         id INTEGER NOT NULL PRIMARY KEY,
@@ -102,9 +128,9 @@ abstract class AppDatabase : RoomDatabase() {
          * Purely additive, defaulted to 0, so every existing design reads as active.
          */
         val MIGRATION_5_6 = object : Migration(5, 6) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE designs ADD COLUMN archivedAt INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE designs ADD COLUMN archiveUpdatedAt INTEGER NOT NULL DEFAULT 0")
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE designs ADD COLUMN archivedAt INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE designs ADD COLUMN archiveUpdatedAt INTEGER NOT NULL DEFAULT 0")
             }
         }
 
@@ -124,8 +150,8 @@ abstract class AppDatabase : RoomDatabase() {
          * its pieces to stock, that would double-count the stock too.
          */
         val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS orders (
                         id TEXT NOT NULL PRIMARY KEY,
@@ -135,7 +161,7 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL(
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS deleted_orders (
                         orderId TEXT NOT NULL PRIMARY KEY,
@@ -159,9 +185,9 @@ abstract class AppDatabase : RoomDatabase() {
          * facts, and whole-record last-write-wins would let one silently undo the other.
          */
         val MIGRATION_7_8 = object : Migration(7, 8) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE designs ADD COLUMN extraImages TEXT NOT NULL DEFAULT '[]'")
-                db.execSQL("ALTER TABLE designs ADD COLUMN extraImagesUpdatedAt INTEGER NOT NULL DEFAULT 0")
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE designs ADD COLUMN extraImages TEXT NOT NULL DEFAULT '[]'")
+                connection.execSQL("ALTER TABLE designs ADD COLUMN extraImagesUpdatedAt INTEGER NOT NULL DEFAULT 0")
             }
         }
 
@@ -198,25 +224,25 @@ abstract class AppDatabase : RoomDatabase() {
          * splitting them would have meant two places to look for the same question.
          */
         val MIGRATION_10_11 = object : Migration(10, 11) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE job_work ADD COLUMN kind TEXT NOT NULL DEFAULT 'OUTWORK'")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN lotId TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN designName TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN batchNumber INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN outcome TEXT NOT NULL DEFAULT 'PENDING'")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN photoPath TEXT")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN photoRef TEXT")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN voicePath TEXT")
-                db.execSQL("ALTER TABLE job_work ADD COLUMN voiceRef TEXT")
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN kind TEXT NOT NULL DEFAULT 'OUTWORK'")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN lotId TEXT NOT NULL DEFAULT ''")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN designName TEXT NOT NULL DEFAULT ''")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN batchNumber INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN outcome TEXT NOT NULL DEFAULT 'PENDING'")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN photoPath TEXT")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN photoRef TEXT")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN voicePath TEXT")
+                connection.execSQL("ALTER TABLE job_work ADD COLUMN voiceRef TEXT")
                 // An existing row is its own lot of one; toDomain falls back to the id, and
                 // this makes the stored data agree with that rather than relying on it.
-                db.execSQL("UPDATE job_work SET lotId = id WHERE lotId = ''")
+                connection.execSQL("UPDATE job_work SET lotId = id WHERE lotId = ''")
             }
         }
 
         val MIGRATION_9_10 = object : Migration(9, 10) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS job_work (
                         id TEXT NOT NULL PRIMARY KEY,
@@ -234,9 +260,9 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_job_work_designId ON job_work(designId)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_job_work_karigar ON job_work(karigar)")
-                db.execSQL(
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_job_work_designId ON job_work(designId)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_job_work_karigar ON job_work(karigar)")
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS deleted_job_work (
                         id TEXT NOT NULL PRIMARY KEY,
@@ -248,8 +274,8 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS batches (
                         id TEXT NOT NULL PRIMARY KEY,
@@ -266,12 +292,12 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_batches_designId_size ON batches (designId, size)")
-                db.execSQL(
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_batches_designId_size ON batches (designId, size)")
+                connection.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_batches_designId_size_number " +
                         "ON batches (designId, size, number)"
                 )
-                db.execSQL(
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS karigars (
                         id TEXT NOT NULL PRIMARY KEY,
@@ -281,7 +307,7 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL(
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS deleted_karigars (
                         karigarId TEXT NOT NULL PRIMARY KEY,
@@ -289,7 +315,7 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL(
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS activities (
                         name TEXT NOT NULL PRIMARY KEY,
@@ -297,7 +323,7 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL(
+                connection.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS deleted_activities (
                         name TEXT NOT NULL PRIMARY KEY,
@@ -313,13 +339,13 @@ abstract class AppDatabase : RoomDatabase() {
          * touched. SQL copied from the exported 12.json so Room's schema check matches exactly.
          */
         val MIGRATION_11_12 = object : Migration(11, 12) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     "CREATE TABLE IF NOT EXISTS `design_history` (`id` TEXT NOT NULL, " +
                         "`designId` TEXT NOT NULL, `at` INTEGER NOT NULL, `byName` TEXT, " +
                         "`summary` TEXT NOT NULL, PRIMARY KEY(`id`))"
                 )
-                db.execSQL(
+                connection.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_design_history_designId` ON `design_history` (`designId`)"
                 )
             }
@@ -330,8 +356,8 @@ abstract class AppDatabase : RoomDatabase() {
          * deleted or kept can change on upgrade. SQL copied from the exported 13.json.
          */
         val MIGRATION_12_13 = object : Migration(12, 13) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
                     "CREATE TABLE IF NOT EXISTS `bin_entries` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, " +
                         "`itemId` TEXT NOT NULL, `parentId` TEXT NOT NULL, `payload` TEXT NOT NULL, " +
                         "`binnedAt` INTEGER NOT NULL, `lastBinnedAt` INTEGER NOT NULL, `restoredAt` INTEGER NOT NULL, " +
@@ -341,7 +367,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** Every migration the app knows about. Pass to `addMigrations(*ALL_MIGRATIONS)`. */
+        /** Every migration the app knows about. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
             MIGRATION_8_9,
@@ -352,3 +378,7 @@ abstract class AppDatabase : RoomDatabase() {
         )
     }
 }
+
+/** The file is fine but another connection holds it. Never a reason to replace or delete it. */
+internal fun Throwable.isDatabaseBusy(): Boolean = generateSequence(this) { it.cause }
+    .any { it is SQLiteDatabaseLockedException || it is SQLiteTableLockedException }

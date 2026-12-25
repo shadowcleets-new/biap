@@ -1,9 +1,12 @@
 package com.sc.biap.data.room
 
-import androidx.room.testing.MigrationTestHelper
+import android.database.sqlite.SQLiteDatabase
+import androidx.room3.testing.MigrationTestHelper
+import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -20,33 +23,28 @@ class Migration11To12Test {
         System.loadLibrary("sqlcipher")
     }
 
-    private val dbName = "migration-11-12"
+    private val file = InstrumentationRegistry.getInstrumentation().targetContext.getDatabasePath("migration-11-12")
 
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
-        AppDatabase::class.java,
-        emptyList(),
-        SupportOpenHelperFactory("test-key".toByteArray())
+        file,
+        SQLCipherDriver("test-key".toByteArray(), null, null, true),
+        AppDatabase::class
     )
 
-    @Test fun addsHistoryAndKeepsDesigns() {
-        helper.createDatabase(dbName, 11).use { db ->
+    @Test fun addsHistoryAndKeepsDesigns() = runBlocking {
+        SQLiteDatabase.deleteDatabase(file)
+        helper.createDatabase(11).use { db ->
             db.execSQL(
                 "INSERT INTO designs (id, name, category, customFields, karigars, updatedAt, imageUpdatedAt, archivedAt, archiveUpdatedAt, extraImages, extraImagesUpdatedAt) " +
                     "VALUES ('d1', 'Liril', 'Salwar Kameez', '{}', '[]', 1, 0, 0, 0, '[]', 0)"
             )
         }
-        helper.runMigrationsAndValidate(dbName, 12, true, AppDatabase.MIGRATION_11_12).use { db ->
-            db.query("SELECT name FROM designs WHERE id = 'd1'").use { c ->
-                c.moveToFirst()
-                assertEquals("Liril", c.getString(0))
-            }
+        helper.runMigrationsAndValidate(12, listOf(AppDatabase.MIGRATION_11_12)).use { db ->
+            assertEquals("Liril", db.one("SELECT name FROM designs WHERE id = 'd1'"))
             db.execSQL("INSERT INTO design_history (id, designId, at, byName, summary) VALUES ('h1','d1',2,NULL,'Created')")
-            db.query("SELECT COUNT(*) FROM design_history").use { c ->
-                c.moveToFirst()
-                assertEquals(1, c.getInt(0))
-            }
+            assertEquals("1", db.one("SELECT COUNT(*) FROM design_history"))
         }
     }
 }

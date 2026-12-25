@@ -17,7 +17,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -25,7 +24,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
 import androidx.core.content.FileProvider
 import com.sc.biap.data.Design
 import com.sc.biap.ui.main.rupees
@@ -71,18 +69,10 @@ object DesignShare {
 
     /** Decoded no wider than [maxWidth], upright (camera EXIF rotation applied on API 28+). */
     fun decode(file: File, maxWidth: Int): Bitmap? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-                val scale = (maxWidth.toFloat() / info.size.width).coerceAtMost(1f)
-                decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        } else {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.path, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val scale = (maxWidth.toFloat() / info.size.width).coerceAtMost(1f)
+            decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
     }.getOrNull()
 

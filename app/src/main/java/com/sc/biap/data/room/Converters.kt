@@ -1,6 +1,6 @@
 package com.sc.biap.data.room
 
-import androidx.room.TypeConverter
+import androidx.room3.ColumnTypeConverter
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.data.OrderLine
 import kotlinx.serialization.encodeToString
@@ -26,10 +26,10 @@ class Converters {
      * design would no longer name. Better than refusing to open the catalogue, and the cover
      * photo lives in its own columns and is untouched either way.
      */
-    @TypeConverter
+    @ColumnTypeConverter
     fun fromDesignPhotos(value: List<DesignPhoto>): String = json.encodeToString(value)
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun toDesignPhotos(value: String): List<DesignPhoto> = try {
         json.decodeFromString(value)
     } catch (e: Exception) {
@@ -37,10 +37,10 @@ class Converters {
         emptyList()
     }
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun fromOrderLines(value: List<OrderLine>): String = json.encodeToString(value)
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun toOrderLines(value: String): List<OrderLine> = try {
         json.decodeFromString(value)
     } catch (e: Exception) {
@@ -48,10 +48,10 @@ class Converters {
         emptyList()
     }
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun fromStringList(value: List<String>): String = json.encodeToString(value)
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun toStringList(value: String): List<String> = try {
         json.decodeFromString(value)
     } catch (e: Exception) {
@@ -59,10 +59,10 @@ class Converters {
         emptyList()
     }
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun fromStringMap(value: Map<String, String>): String = json.encodeToString(value)
 
-    @TypeConverter
+    @ColumnTypeConverter
     fun toStringMap(value: String): Map<String, String> = try {
         json.decodeFromString(value)
     } catch (e: Exception) {
