@@ -1,0 +1,4 @@
+name = "biap-notify"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# The signing key is a secret, set with `wrangler secret put SA_KEY`; it is never in this repo.

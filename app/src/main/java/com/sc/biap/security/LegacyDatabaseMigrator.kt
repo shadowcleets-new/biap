@@ -20,10 +20,9 @@
  *   with sqlcipher_export, and the plaintext original is then deleted. Data survives and no
  *   readable copy remains.
  *
- *   If the export fails, the plaintext file is deleted anyway and the app starts fresh.
- *   That is a deliberate choice and the uncomfortable one: a file the app cannot read is
- *   worth nothing to the owner, while leaving it on disk keeps the whole catalogue legible
- *   to anyone who copies it. Losing an unusable file beats leaking a usable one.
+ *   If the export fails, the original is moved, unchanged, into no-backup storage. It is the
+ *   only copy of the owner's data, so it is never deleted; there it is private to the app and
+ *   cannot be carried off by Auto Backup or device transfer.
  */
 package com.sc.biap.security
 
@@ -66,24 +65,21 @@ object LegacyDatabaseMigrator {
             false
         }
 
-        // Sidecars belong to the plaintext file whatever happened above.
-        File(dbFile.parentFile, "${dbFile.name}-wal").delete()
-        File(dbFile.parentFile, "${dbFile.name}-shm").delete()
-
-        if (migrated && encrypted.exists() && encrypted.length() > 0) {
-            dbFile.delete()
-            if (encrypted.renameTo(dbFile)) {
-                Log.i(TAG, "encrypted ${dbFile.name} in place; no plaintext copy remains")
-                return
-            }
-            Log.e(TAG, "could not move the encrypted file into place for ${dbFile.name}")
+        // A rename replaces the plaintext file in one step, so there is no moment with neither.
+        if (migrated && encrypted.length() > 0 && encrypted.renameTo(dbFile)) {
+            // Closing the plaintext database emptied these; they must not be read as the new one's.
+            File(dbFile.path + "-wal").delete()
+            File(dbFile.path + "-shm").delete()
+            Log.i(TAG, "encrypted ${dbFile.name} in place; no plaintext copy remains")
+            return
         }
 
-        // Nothing usable was produced. Delete the plaintext original anyway rather than
-        // leave the catalogue readable on disk - see the note at the top of this file.
         encrypted.delete()
-        if (dbFile.delete()) {
-            Log.w(TAG, "removed unreadable plaintext ${dbFile.name}; starting fresh")
+        for (suffix in listOf("", "-wal", "-shm")) {
+            val part = File(dbFile.path + suffix)
+            if (!part.exists()) continue
+            val kept = File(context.noBackupFilesDir, "${dbFile.name}.unconverted$suffix")
+            if (!part.renameTo(kept)) Log.e(TAG, "could not set ${part.name} aside")
         }
     }
 
@@ -93,16 +89,16 @@ object LegacyDatabaseMigrator {
             plainFile.absolutePath,
             "",
             null,
-            SQLiteDatabase.OPEN_READWRITE,
+            // Without CREATE_IF_NECESSARY, ATTACH cannot create the encrypted copy.
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
             null,
             null
         )
         return try {
-            // The key is inlined as a blob literal because ATTACH takes no bind arguments.
-            // Hex avoids any quoting or encoding question about the raw bytes.
-            val keyHex = passphrase.joinToString("") { "%02x".format(it) }
-            plain.execSQL("ATTACH DATABASE '${target.absolutePath}' AS encrypted KEY \"x'$keyHex'\"")
-            plain.execSQL("SELECT sqlcipher_export('encrypted')")
+            // Bound as bytes, so the key is derived exactly as the app's own open derives it.
+            plain.execSQL("ATTACH DATABASE ? AS encrypted KEY ?", arrayOf(target.absolutePath, passphrase))
+            // A SELECT runs only when its row is read; execSQL refuses it.
+            plain.rawQuery("SELECT sqlcipher_export('encrypted')", null).use { it.moveToFirst() }
             // user_version carries the Room schema number; without it Room would treat the
             // migrated database as version 0 and try to create every table again.
             plain.execSQL("PRAGMA encrypted.user_version = ${plain.version}")
