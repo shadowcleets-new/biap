@@ -94,6 +94,7 @@ import com.sc.biap.WorkManagement
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.SyncStatus
+import com.sc.biap.data.company.CompanyRoot
 import com.sc.biap.reminders.WeeklyReminder
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
@@ -109,6 +110,7 @@ import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.showUndo
 import com.sc.biap.ui.components.showsNavigationRail
 import com.sc.biap.ui.hub.BusinessHubScreen
+import com.sc.biap.ui.orders.OrderRequests
 import com.sc.biap.ui.orders.OrdersEmptyState
 import com.sc.biap.ui.orders.OrdersList
 import com.sc.biap.util.CataloguePdf
@@ -902,33 +904,42 @@ fun MainScreen(
                                 SupplierTab(it, bottomClearance = paddingValues.calculateBottomPadding(), listState = supplierListState)
                             }
 
-                            MainTab.ORDERS -> if (loadedOrders == null) {
-                                LoadingState(Modifier.fillMaxSize())
-                            } else if (orders.isEmpty()) {
-                                OrdersEmptyState(
-                                    // Reads the whole catalogue, not the filtered view: whether
-                                    // there is anything to order has nothing to do with what the
-                                    // Inventory tab is currently narrowed to.
-                                    hasDesigns = success.totalCount + success.archivedCount > 0,
-                                    onNewOrder = { onItemClick(NewOrder()) },
-                                    modifier = Modifier
-                                        .padding(bottom = paddingValues.calculateBottomPadding())
-                                        .consumeWindowInsets(
-                                            PaddingValues(bottom = paddingValues.calculateBottomPadding())
+                            MainTab.ORDERS -> Column(Modifier.fillMaxSize()) {
+                                // The supplier decides buyers' requests; a shop's tab is its own sales.
+                                val companyPrefix by CompanyRoot.prefix.collectAsStateWithLifecycle()
+                                if (!com.sc.biap.ui.isShop() && com.sc.biap.ui.canShare() && companyPrefix == "${CompanyRoot.MOVED_TO}/") {
+                                    OrderRequests(CompanyRoot.CID, onMessage = { scope.launch { snackbarHostState.showSnackbar(it) } })
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    if (loadedOrders == null) {
+                                        LoadingState(Modifier.fillMaxSize())
+                                    } else if (orders.isEmpty()) {
+                                        OrdersEmptyState(
+                                            // Reads the whole catalogue, not the filtered view: whether
+                                            // there is anything to order has nothing to do with what the
+                                            // Inventory tab is currently narrowed to.
+                                            hasDesigns = success.totalCount + success.archivedCount > 0,
+                                            onNewOrder = { onItemClick(NewOrder()) },
+                                            modifier = Modifier
+                                                .padding(bottom = paddingValues.calculateBottomPadding())
+                                                .consumeWindowInsets(
+                                                    PaddingValues(bottom = paddingValues.calculateBottomPadding())
+                                                )
+                                                .imePadding()
                                         )
-                                        .imePadding()
-                                )
-                            } else {
-                                OrdersList(
-                                    listState = ordersListState,
-                                    bottomClearance =
-                                        paddingValues.calculateBottomPadding() + FabClearance,
-                                    orders = orders,
-                                    designs = designsById,
-                                    onEdit = { onItemClick(NewOrder(orderId = it.id)) },
-                                    onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
-                                    onCancel = { viewModel.cancelOrder(it.id) }
-                                )
+                                    } else {
+                                        OrdersList(
+                                            listState = ordersListState,
+                                            bottomClearance =
+                                                paddingValues.calculateBottomPadding() + FabClearance,
+                                            orders = orders,
+                                            designs = designsById,
+                                            onEdit = { onItemClick(NewOrder(orderId = it.id)) },
+                                            onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
+                                            onCancel = { viewModel.cancelOrder(it.id) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -123,6 +123,10 @@ object AccessLevelStore {
                 batch.update(db.document("users/${member.uid}"), "blocked", status != STATUS_ACTIVE)
             }
             batch.commit().await()
+            if (status != STATUS_ACTIVE || !role.canShare) {
+                // Stops their order alerts. Apart from the change itself, which must not depend on it.
+                db.document(CompanyRoot.path("pushTokens/${member.uid}")).delete()
+            }
             com.sc.biap.data.company.Audit.log(
                 when {
                     status != member.status -> when (status) {

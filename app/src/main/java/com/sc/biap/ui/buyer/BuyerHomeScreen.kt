@@ -100,9 +100,6 @@ import kotlinx.coroutines.withContext
 private val ThumbWidth = 104.dp
 private val ThumbHeight = 138.dp
 
-// ponytail: stepper only; a typed quantity if shops order dozens of one size.
-private const val MOST_PER_SIZE = 999
-
 // #region 2. State
 internal data class ShownDesign(val id: String, val name: String, val category: String, val sizes: List<String>, val photos: List<String>)
 
@@ -390,7 +387,8 @@ private fun DesignPage(supplier: String, d: ShownDesign, canOrder: Boolean, quan
                     Text(SizeUtils.label(size), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
                     Stepper(
                         quantity = quantity(size),
-                        max = MOST_PER_SIZE,
+                        // ponytail: stepper only; a typed quantity if shops order dozens of one size.
+                        max = Requests.MOST_PER_SIZE,
                         what = "${SizeUtils.label(size)}, ${d.name}",
                         onQuantity = { onQuantity(size, it) },
                         numberColor = MaterialTheme.colorScheme.onSurface

@@ -770,6 +770,8 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     override fun signOut(onComplete: () -> Unit) {
         // Signing out of the app clears the identity as well as the Drive grant,
         // so the two can never drift apart.
+        // This phone stops getting the signed-out person's order alerts.
+        runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }
         FirebaseAuth.getInstance().signOut()
         authManager.signOut {
             repositoryScope.launch {
