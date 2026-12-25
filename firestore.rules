@@ -932,6 +932,44 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['name', 'category', 'sizes', 'photos', 'allBuyers', 'visibleTo', 'updatedAt', 'updatedBy']);
         allow delete: if sharesIn(cid);
       }
+
+      // Order requests from buyer shops. A shop's Owner or Manager sends one and may withdraw
+      // it while it is still SENT; deciding it comes with the supplier's screens. Rules cannot
+      // loop over lines, so the supplier's app checks each design is still shared on accept.
+      match /requests/{rid} {
+        allow read: if sharesIn(cid)
+          || (buyerOf(cid, myShop()) && resource.data.buyerCid == myShop());
+        allow create: if ordersFor(cid, request.resource.data.buyerCid)
+          && request.resource.data.keys().hasOnly(
+               ['buyerCid', 'buyerShopName', 'createdBy', 'createdAt', 'updatedAt', 'lines', 'note', 'status', 'pushToken'])
+          && request.resource.data.buyerShopName == get(linkIn(cid, myShop())).data.name
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.status == 'SENT'
+          && request.resource.data.lines is list
+          && request.resource.data.lines.size() >= 1
+          && request.resource.data.lines.size() <= 100
+          && request.resource.data.get('note', '').size() <= 500;
+        allow update: if ordersFor(cid, resource.data.buyerCid)
+          && resource.data.status == 'SENT'
+          && changed().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status == 'WITHDRAWN';
+        allow delete: if false;
+      }
+
+      // Where to send notifications: one per person who handles requests. A linked buyer's
+      // app hands these to the sender (notify/); a token alone can send nothing.
+      match /pushTokens/{uid} {
+        allow read: if sharesIn(cid) || buyerOf(cid, myShop());
+        allow create, update: if sharesIn(cid) && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['token']);
+        allow delete: if sharesIn(cid) && request.auth.uid == uid;
+      }
+    }
+
+    // The asker may order from cid for [shop]: their own shop, still linked, as Owner or Manager.
+    function ordersFor(cid, shop) {
+      return shop == myShop() && buyerOf(cid, shop) && roleOf(shop, ['OWNER', 'MANAGER']);
     }
 
     // #endregion

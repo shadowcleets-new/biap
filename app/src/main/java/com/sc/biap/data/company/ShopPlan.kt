@@ -91,6 +91,14 @@ object ShopPlan {
     }
 
     /**
+     * True when [change] deletes a copy only because this phone does not have the design, which
+     * a phone that is behind cannot tell from a deleted one: ask the server first.
+     */
+    fun needsServerCheck(change: ShopChange, local: Set<String>, current: Map<String, ShopEntry>, binnedAt: Map<String, Long>): Boolean = change is ShopChange.Delete &&
+        change.designId !in local &&
+        (current[change.designId]?.updatedAt ?: 0L) >= (binnedAt[change.designId] ?: 0L)
+
+    /**
      * Both this and a copy's updatedAt are the server's time, so a phone with a wrong clock
      * cannot keep a binned design shared, or keep undoing a new share.
      */

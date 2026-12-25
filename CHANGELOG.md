@@ -13,6 +13,28 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-25] - Ordering step 1, server rules only
+
+**In plain English:** the database now knows who may send, see and withdraw an order request. No
+screen uses it yet, and it is not switched on in the live project.
+
+### 1. Technical record
+- `firestore.rules`: `companies/{cid}/requests` and `pushTokens`; `requests.test.js` added.
+  `npm test`: all pass. Not deployed.
+
+## [2026-12-25] - Buyer-side faults fixed before ordering
+
+**In plain English:** a new buyer now sees your "All my buyers" designs straight away; a phone that is
+behind can no longer un-share a design you just shared; photos that failed to upload or download are
+tried again; a buyer with no internet is told so instead of "no supplier"; and a failed order
+cancel now says why.
+
+### 1. Technical record
+- `ShopCatalogue`: buyers are part of the reconcile trigger (also finishes a half-done removal);
+  deletions for designs this phone lacks are confirmed with the server; failed photos stay out of
+  the copy. `BuyerHomeScreen`: cache-only empty answers read as offline; downloads go to `.part`.
+  `MainScreenViewModel.cancelOrder` shows the refusal. UI look unchanged.
+
 ## [2026-12-25] - Notification sender for ordering
 
 **In plain English:** the free service that will buzz a phone when an order request arrives or
