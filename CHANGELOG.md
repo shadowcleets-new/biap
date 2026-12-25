@@ -13,6 +13,33 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-25] - Notification sender for ordering
+
+**In plain English:** the free service that will buzz a phone when an order request arrives or
+changes is set up. Phones get nothing yet; the app side comes with ordering.
+
+### 1. Technical record
+- New `notify/`: Cloudflare Worker `biap-notify`; reads the request with the caller's own ID token,
+  so Firestore rules decide who may trigger it; fixed wording. `node --test notify/worker.test.mjs` 2/2.
+- Google: service account `biap-notify` with a custom role holding only
+  `cloudmessaging.messages.create`, reached through workload identity federation (the organisation
+  forbids service account keys; that rule is unchanged). Dry-run send returned 200.
+- Enabled `sts.googleapis.com` and `iamcredentials.googleapis.com`.
+
+## [2026-12-25] - Old unencrypted databases are converted, not deleted
+
+**In plain English:** a catalogue saved before the app started encrypting its data would have been
+wiped when opened. It is now converted and kept. If converting ever fails, the original is put
+aside untouched instead of being deleted.
+
+### 1. Technical record
+- `security/LegacyDatabaseMigrator.kt`: three faults - the plaintext file was opened without
+  `CREATE_IF_NECESSARY`, so `ATTACH` could not create the copy; the key was given as a raw hex key,
+  unlike the app's own open; `sqlcipher_export` was run with `execSQL`, which refuses a `SELECT`.
+  A failed conversion now moves the file to no-backup storage.
+- New `LegacyDatabaseMigratorTest`: failed on the old code, 2/2 pass on the emulator.
+- Ordering design drafted: `docs/superpowers/specs/2026-12-25-ordering-design.md`.
+
 ## [2026-12-24 19:13:55] - Session room-3
 **In plain English:** The part of the app that stores the catalogue on the phone moved to its newest version. Nothing looks different, and everything already on a phone opens as before. The automatic on-phone safety copy now always includes the latest changes.
 
