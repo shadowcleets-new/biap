@@ -933,7 +933,7 @@ service cloud.firestore {
         allow delete: if sharesIn(cid);
       }
 
-      // Order requests from buyer shops. A shop's Owner or Manager sends one and may withdraw
+      // Order requests from buyer shops. A shop's Owner, Admin or Manager sends one and may withdraw
       // it while it is still SENT; deciding it comes with the supplier's screens. Rules cannot
       // loop over lines, so the supplier's app checks each design is still shared on accept.
       match /requests/{rid} {
@@ -967,9 +967,9 @@ service cloud.firestore {
       }
     }
 
-    // The asker may order from cid for [shop]: their own shop, still linked, as Owner or Manager.
+    // The asker may order from cid for [shop]: their own shop, still linked, as Owner, Admin or Manager.
     function ordersFor(cid, shop) {
-      return shop == myShop() && buyerOf(cid, shop) && roleOf(shop, ['OWNER', 'MANAGER']);
+      return shop == myShop() && buyerOf(cid, shop) && roleOf(shop, ['OWNER', 'ADMIN', 'MANAGER']);
     }
 
     // #endregion

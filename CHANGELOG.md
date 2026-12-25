@@ -13,6 +13,15 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-25] - Buyers can send an order request (not released)
+
+**In plain English:** on the Supplier tab a shop's Owner, Admin or Manager can pick quantities per
+size, send them with a note, see what was sent and withdraw it. Your side of it comes next.
+
+### 1. Technical record
+- New `data/company/Requests.kt`, `ui/buyer/BuyerRequests.kt`; `Stepper` moved to
+  `ui/components/`. Rules: a shop Admin may order too. Not tried on a device; rules not deployed.
+
 ## [2026-12-25] - Ordering step 1, server rules only
 
 **In plain English:** the database now knows who may send, see and withdraw an order request. No
