@@ -223,6 +223,7 @@ dependencies {
     // Storage, readable by company members only - see storage.rules. They used to be in the
     // owner's private Google Drive, which nobody else in the company could reach.
     implementation(libs.firebase.storage)
+    implementation(libs.firebase.messaging)
     // .await() on Play Services Tasks. Firebase pulls this in transitively, but relying on
     // that means a Firebase bump could silently break the build - so declare it.
     implementation(libs.kotlinx.coroutines.play.services)

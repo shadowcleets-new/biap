@@ -2,3 +2,14 @@ name = "biap-notify"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 # The signing key is a secret, set with `wrangler secret put SA_KEY`; it is never in this repo.
+
+# Free, approximate (counted per Cloudflare location): enough to stop a phone being buzzed in a loop.
+[[ratelimits]]
+name = "PER_NEWS"
+namespace_id = "1001"
+simple = { limit = 1, period = 60 }
+
+[[ratelimits]]
+name = "PER_PERSON"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }

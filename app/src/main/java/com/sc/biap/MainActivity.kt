@@ -162,6 +162,10 @@ class MainActivity : FragmentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) FirstContent.reset()
+        // Order notifications arrive on this channel while the app is closed, so it must already exist.
+        getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(
+            android.app.NotificationChannel("orders", "Orders", android.app.NotificationManager.IMPORTANCE_HIGH)
+        )
         val showBy = SystemClock.uptimeMillis() + SPLASH_LIMIT_MS
         splash.setKeepOnScreenCondition { !FirstContent.isReady && SystemClock.uptimeMillis() < showBy }
         enableEdgeToEdge()

@@ -43,12 +43,14 @@ fun AtelierSheet(
     busy: Boolean = false,
     /** Something typed or ticked would be lost, so closing by swipe, scrim or Back asks first. */
     dirty: Boolean = false,
+    /** For pinned buttons: at half height the bottom of a full-height layout is off screen. */
+    openFully: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         // Half height first, then pulled up: the Material modal sheet.
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+        enabledValues = setOfNotNull(SheetValue.Hidden, SheetValue.PartiallyExpanded.takeUnless { openFully }, SheetValue.Expanded)
     )
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }

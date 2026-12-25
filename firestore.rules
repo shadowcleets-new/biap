@@ -949,11 +949,21 @@ service cloud.firestore {
           && request.resource.data.lines is list
           && request.resource.data.lines.size() >= 1
           && request.resource.data.lines.size() <= 100
-          && request.resource.data.get('note', '').size() <= 500;
+          // Types matter: size() also accepts a list, which the supplier's app could not read.
+          && request.resource.data.get('note', '') is string
+          && request.resource.data.get('note', '').size() <= 500
+          && request.resource.data.get('pushToken', '') is string;
         allow update: if ordersFor(cid, resource.data.buyerCid)
           && resource.data.status == 'SENT'
           && changed().hasOnly(['status', 'updatedAt'])
           && request.resource.data.status == 'WITHDRAWN';
+        // The supplier decides a SENT request; afterwards it only follows its order.
+        allow update: if sharesIn(cid)
+          && changed().hasOnly(['status', 'confirmedLines', 'decidedBy', 'decidedAt', 'updatedAt'])
+          && request.resource.data.decidedBy == request.auth.uid
+          && (resource.data.status == 'SENT' && request.resource.data.status in ['ACCEPTED', 'DECLINED']
+            || resource.data.status == 'ACCEPTED' && request.resource.data.status in ['ACCEPTED', 'CANCELLED']
+            || resource.data.status == 'CANCELLED' && request.resource.data.status == 'ACCEPTED');
         allow delete: if false;
       }
 
@@ -963,7 +973,7 @@ service cloud.firestore {
         allow read: if sharesIn(cid) || buyerOf(cid, myShop());
         allow create, update: if sharesIn(cid) && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['token']);
-        allow delete: if sharesIn(cid) && request.auth.uid == uid;
+        allow delete: if (sharesIn(cid) && request.auth.uid == uid) || managesPeopleIn(cid);
       }
     }
 

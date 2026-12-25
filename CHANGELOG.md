@@ -13,6 +13,33 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-25] - Ordering tried on two emulators
+
+**In plain English:** send, accept with fewer pieces, cancel, restore, withdraw and decline all
+worked, with stock correct at each step. Three faults were found and fixed: Accept and Send were cut
+off on a half-open sheet, the sheet reopened by itself, and the accepted/declined message was lost.
+
+### 1. Technical record
+- Two `-read-only` emulators against local Firebase (`firestore-tests/seed-ordering.mjs`).
+  `AtelierSheet(openFully)`. Not covered: real notifications (the live sender does not trust the
+  local database), offline, and order editing.
+
+## [2026-12-25] - Supplier side of ordering (not released)
+
+**In plain English:** buyers' requests appear at the top of your Orders tab. You can lower
+quantities, accept or decline. Accepting takes the stock and makes a normal order. Both sides can
+be notified once the database rules are switched on.
+
+### 1. Technical record
+- `RequestsOnline` (accept/decline transactions; decided requests follow a cancelled, restored or
+  edited order), `ui/orders/OrderRequests.kt`, `firebase-messaging`, channel `orders`, rules.
+- Review fixes: typed request fields and cleaned lines (a tampered app could crash the Orders tab
+  or overflow the stock check); the sheet never switches request; accept and notify outlive the
+  sheet; a follow-up is decided from the server; tokens are dropped on removal and sign-out.
+- The sender allows the same news once a minute and ten alerts a minute per person; Accept and Send
+  stay pinned under long lists; a short explanation comes before Android's permission prompt.
+- Rules tests pass. Not tried on a device; rules not deployed.
+
 ## [2026-12-25] - Buyers can send an order request (not released)
 
 **In plain English:** on the Supplier tab a shop's Owner, Admin or Manager can pick quantities per

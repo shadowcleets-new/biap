@@ -6,12 +6,15 @@
 package com.sc.biap.ui.buyer
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +47,7 @@ import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.components.ErrorState
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.NotificationAsk
 import com.sc.biap.util.SizeUtils
 import com.sc.biap.util.dateTimeText
 import kotlinx.coroutines.launch
@@ -62,16 +66,18 @@ internal fun RequestSheet(supplierCid: String, shop: String, lines: List<Request
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf("") }
-    AtelierSheet(onDismiss, busy = sending, dirty = note.text.isNotBlank()) {
+    AtelierSheet(onDismiss, scrollable = false, openFully = true, busy = sending, dirty = note.text.isNotBlank()) {
         Text("Your request", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
-        lines.forEach { Text("${it.name} · ${SizeUtils.label(it.size)} × ${it.quantity}", style = MaterialTheme.typography.bodyMedium) }
-        AuthField(
-            state = note,
-            label = "Note for your supplier",
-            maxLines = 4,
-            inputTransformation = InputTransformation.maxLength(NOTE_LIMIT),
-            container = MaterialTheme.colorScheme.surfaceContainerHighest
-        )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+            lines.forEach { Text("${it.name} · ${SizeUtils.label(it.size)} × ${it.quantity}", style = MaterialTheme.typography.bodyMedium) }
+            AuthField(
+                state = note,
+                label = "Note for your supplier",
+                maxLines = 4,
+                inputTransformation = InputTransformation.maxLength(NOTE_LIMIT),
+                container = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+        }
         AuthErrorLine(failure)
         AuthPrimaryAction(
             label = "Send ${pieces(lines.sumOf { it.quantity })}",
@@ -132,6 +138,7 @@ internal fun MyRequests(supplierCid: String, requests: Result<List<OrderRequest>
             }
         }
     }
+    if (!list.isNullOrEmpty()) NotificationAsk("Your phone tells you when your supplier answers, even with the app closed")
     withdrawing?.let { r ->
         DangerDialog(
             title = "Withdraw this request?",

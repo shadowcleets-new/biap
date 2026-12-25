@@ -43,6 +43,14 @@ export default {
     if (!message) return new Response(null, { status: 403 });
     const [audience, title] = message;
 
+    // The read above is what proves the token is genuine, so its subject can be believed here.
+    const caller = JSON.parse(atob(auth.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub;
+    // The same news once a minute, and no more than ten alerts a minute from one person.
+    const allowed =
+      (await env.PER_PERSON.limit({ key: caller })).success &&
+      (await env.PER_NEWS.limit({ key: `${requestId}:${doc.fields.status.stringValue}` })).success;
+    if (!allowed) return new Response(null, { status: 429 });
+
     const tokens =
       audience === 'buyer'
         ? [doc.fields.pushToken?.stringValue]
@@ -61,7 +69,7 @@ export default {
               data: { requestId },
               notification: { title, body: audience === 'supplier' ? shop : 'Tap to open it' },
               // HIGH wakes a phone that has been idle.
-              android: { priority: 'HIGH', notification: { channel_id: 'orders' } },
+              android: { priority: 'HIGH', notification: { channel_id: 'orders', tag: requestId } },
             },
           }),
         }),

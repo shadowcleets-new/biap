@@ -59,6 +59,8 @@ test('a request cannot name another shop, start decided, be empty or carry extra
   await assertFails(send('buyer', { lines: [] }));
   await assertFails(send('buyer', { price: 1 }));
   await assertFails(send('buyer', { note: 'x'.repeat(501) }));
+  await assertFails(send('buyer', { note: [] }));
+  await assertFails(send('buyer', { pushToken: { a: 1 } }));
 });
 
 test('the shop sees only its own requests; we see all', async () => {
@@ -87,4 +89,20 @@ test('we save our own notification token; a linked buyer may read it, a removed 
   await assertFails(setDoc(doc(as('buyer'), `${M}/pushTokens/buyer`), { token: 't' }));
   await assertSucceeds(getDocs(collection(as('buyer'), `${M}/pushTokens`)));
   await assertFails(getDocs(collection(as('other'), `${M}/pushTokens`)));
+});
+
+test('we accept or decline a SENT request once; then it only follows its order', async () => {
+  await send('buyer');
+  await send('buyer', {}, 'r2');
+  const ours = (id) => doc(as('owner'), `${M}/requests/${id}`);
+  const decide = (status) => ({ status, decidedBy: 'owner', updatedAt: serverTimestamp() });
+  await assertFails(updateDoc(ours('r1'), { ...decide('ACCEPTED'), note: 'x' }));
+  await assertFails(updateDoc(ours('r1'), { status: 'ACCEPTED', decidedBy: 'someone' }));
+  await assertFails(updateDoc(doc(as('staff'), `${M}/requests/r1`), { status: 'ACCEPTED', decidedBy: 'staff' }));
+  await assertSucceeds(updateDoc(ours('r1'), decide('ACCEPTED')));
+  await assertFails(updateDoc(ours('r1'), decide('DECLINED')));
+  await assertSucceeds(updateDoc(ours('r1'), decide('CANCELLED')));
+  await assertSucceeds(updateDoc(ours('r1'), decide('ACCEPTED')));
+  await assertSucceeds(updateDoc(ours('r2'), decide('DECLINED')));
+  await assertFails(updateDoc(ours('r2'), decide('ACCEPTED')));
 });
