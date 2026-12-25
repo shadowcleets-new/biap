@@ -23,7 +23,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Source
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.storageMetadata
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
@@ -99,7 +101,8 @@ object ShopCatalogue {
         // a non-empty catalogue or bin. With the catalogue empty, only binned designs' copies
         // are touched.
         job = scope.launch {
-            combine(repo.isDatabaseReady, repo.biData, _entries, loaded) { ready, data, current, got ->
+            // _buyers is here so that a new or removed shop reaches the copies at once.
+            combine(repo.isDatabaseReady, repo.biData, _entries, loaded, _buyers) { ready, data, current, got, _ ->
                 val binnedAt = ShopPlan.binnedAt(data.bin)
                 if (ready && got.size == 2 && (data.designs.isNotEmpty() || binnedAt.isNotEmpty())) {
                     val seen = if (data.designs.isEmpty()) current.filterKeys { it in binnedAt } else current
@@ -111,7 +114,9 @@ object ShopCatalogue {
                 .debounce(2_000)
                 .collect { picture ->
                     val (designs, current, binnedAt) = picture ?: return@collect
-                    write(context, ShopPlan.reconcile(designs, current, activeBuyers(), binnedAt), current)
+                    // A failed write is tried again at the next change; it must not end this job.
+                    runCatching { write(context, plan(designs, current, activeBuyers(), binnedAt), current) }
+                        .onFailure { Log.w(TAG, "copies not updated: ${it.message}") }
                 }
         }
     }
@@ -149,7 +154,7 @@ object ShopCatalogue {
         db.document("$root/buyers/${buyer.cid}")
             .update(mapOf("status" to "removed", "changedBy" to uid, "changedAt" to FieldValue.serverTimestamp())).await()
         val data = DefaultDataRepository.getInstance(context).biData.value
-        write(context, ShopPlan.reconcile(data.designs, _entries.value, activeBuyers() - buyer.cid, ShopPlan.binnedAt(data.bin)), _entries.value)
+        write(context, plan(data.designs, _entries.value, activeBuyers() - buyer.cid, ShopPlan.binnedAt(data.bin)), _entries.value)
         Audit.log("Stopped sharing the catalogue with ${buyer.name}")
     }
 
@@ -168,6 +173,21 @@ object ShopCatalogue {
     // #endregion
 
     // #region 4. Writing
+
+    /** ShopPlan's changes, less the deletions that only this phone being behind would cause. */
+    private suspend fun plan(designs: List<Design>, current: Map<String, ShopEntry>, buyers: Set<String>, binnedAt: Map<String, Long>): List<ShopChange> {
+        val local = designs.map { it.id }.toSet()
+        return ShopPlan.reconcile(designs, current, buyers, binnedAt).filterNot {
+            ShopPlan.needsServerCheck(it, local, current, binnedAt) && aliveOnServer(it.designId)
+        }
+    }
+
+    // Unknown (offline) counts as alive: keeping a copy a little longer beats deleting a share.
+    private suspend fun aliveOnServer(designId: String): Boolean = runCatching {
+        val doc = db.document("$root/designs/$designId").get(Source.SERVER).await()
+        doc.exists() && (doc.getLong("deletedAt") ?: 0L) == 0L
+    }.getOrDefault(true)
+
     private suspend fun write(context: Context, changes: List<ShopChange>, current: Map<String, ShopEntry>) = writing.withLock {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@withLock
         for (c in changes) {
@@ -175,10 +195,14 @@ object ShopCatalogue {
             when (c) {
                 is ShopChange.Put -> {
                     // Photos first: a buyer must never see a copy whose photo is not there yet.
-                    (c.entry.photos - before.toSet()).forEach { copyPhoto(context, c.designId, it) }
+                    // A photo that did not upload is left out, so the next pass tries it again.
+                    val missing = (c.entry.photos - before.toSet()).filterNot { copyPhoto(context, c.designId, it) }
+                    val entry = c.entry.copy(photos = c.entry.photos - missing.toSet())
+                    // Writing an unchanged copy would wake this job again, endlessly.
+                    if (entry.toMap() == current[c.designId]?.toMap()) continue
                     db.document("$root/shopCatalogue/${c.designId}")
-                        .set(c.entry.toMap() + mapOf("updatedAt" to FieldValue.serverTimestamp(), "updatedBy" to uid)).await()
-                    (before - c.entry.photos.toSet()).forEach { deletePhoto(c.designId, it) }
+                        .set(entry.toMap() + mapOf("updatedAt" to FieldValue.serverTimestamp(), "updatedBy" to uid)).await()
+                    (before - entry.photos.toSet()).forEach { deletePhoto(c.designId, it) }
                 }
 
                 is ShopChange.Delete -> {
@@ -192,13 +216,19 @@ object ShopCatalogue {
     private fun photoRef(designId: String, key: String) = FirebaseStorage.getInstance().reference.child("shop/${CompanyRoot.CID}/$designId/$key")
 
     // Write-once: an existing copy is refused by the rules, and that counts as done.
-    private suspend fun copyPhoto(context: Context, designId: String, key: String) {
+    private suspend fun copyPhoto(context: Context, designId: String, key: String): Boolean {
         val file = DriveImageStore.ensureLocal(context, key) ?: run {
             Log.w(TAG, "no local copy of $key to share")
-            return
+            return false
         }
-        runCatching { photoRef(designId, key).putFile(Uri.fromFile(file), storageMetadata { contentType = "image/jpeg" }).await() }
-            .onFailure { Log.i(TAG, "$key not copied (may already be there): ${it.message}") }
+        return runCatching { photoRef(designId, key).putFile(Uri.fromFile(file), storageMetadata { contentType = "image/jpeg" }).await() }
+            .fold(
+                onSuccess = { true },
+                onFailure = {
+                    Log.i(TAG, "$key not copied: ${it.message}")
+                    (it as? StorageException)?.errorCode == StorageException.ERROR_NOT_AUTHORIZED
+                }
+            )
     }
 
     private suspend fun deletePhoto(designId: String, key: String) {

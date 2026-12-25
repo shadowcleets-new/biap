@@ -70,4 +70,17 @@ class ShopPlanTest {
         assertEquals(false, (changes.first { it.designId == "d1" } as ShopChange.Put).entry.allBuyers)
         assertEquals(listOf("b"), (changes.first { it.designId == "d2" } as ShopChange.Put).entry.visibleTo)
     }
+
+    @Test
+    fun `a design this phone does not have is checked with the server before its copy goes`() {
+        val copy = ShopEntry("Green", "", emptyList(), emptyList(), allBuyers = true, visibleTo = emptyList(), updatedAt = 100L)
+        val delete = ShopChange.Delete("d1")
+        val current = mapOf("d1" to copy)
+
+        assertTrue(ShopPlan.needsServerCheck(delete, emptySet(), current, emptyMap()))
+        // Binned after the copy was written: known to be gone.
+        assertTrue(!ShopPlan.needsServerCheck(delete, emptySet(), current, mapOf("d1" to 200L)))
+        // On this phone: it was unshared or archived on purpose.
+        assertTrue(!ShopPlan.needsServerCheck(delete, setOf("d1"), current, emptyMap()))
+    }
 }

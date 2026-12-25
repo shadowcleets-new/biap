@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.storage.FirebaseStorage
 import com.sc.biap.data.company.CompanyRoot
 import com.sc.biap.theme.AtelierShapes
@@ -112,15 +113,19 @@ internal fun rememberShelf(): Shelf {
     var active by remember { mutableStateOf<Boolean?>(null) }
     var designs by remember { mutableStateOf<List<ShownDesign>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    // An empty answer from the phone's own cache means "offline", not "nothing there".
+    var suppliersOffline by remember { mutableStateOf(false) }
+    var designsOffline by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     val db = FirebaseFirestore.getInstance()
 
     DisposableEffect(shop, attempt) {
         // ponytail: the first supplier only - a shop has exactly one until stage 6.
-        val l = db.collection("companies/$shop/suppliers").addSnapshotListener { s, e ->
+        val l = db.collection("companies/$shop/suppliers").addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) failed = true
+            suppliersOffline = s != null && s.isEmpty && s.metadata.isFromCache
             supplier = s?.documents?.firstOrNull()?.let { it.id to it.getString("name").orEmpty() }
-            supplierKnown = s != null
+            supplierKnown = s != null && !suppliersOffline
         }
         onDispose { l.remove() }
     }
@@ -133,9 +138,10 @@ internal fun rememberShelf(): Shelf {
                 if (s != null) active = s.getString("status") == "active"
             }
             ls += db.collection("companies/$cid/shopCatalogue").whereArrayContains("visibleTo", shop)
-                .addSnapshotListener { s, e ->
+                .addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
                     if (e != null) failed = true
-                    designs = s?.documents?.map {
+                    designsOffline = s != null && s.isEmpty && s.metadata.isFromCache
+                    designs = s?.takeUnless { designsOffline }?.documents?.map {
                         @Suppress("UNCHECKED_CAST")
                         ShownDesign(
                             id = it.id,
@@ -154,7 +160,7 @@ internal fun rememberShelf(): Shelf {
         // Before the failure: once sharing stops, the server also refuses the designs query.
         s != null && active == false -> Shelf.Removed(s.second)
 
-        failed -> Shelf.Failed {
+        failed || suppliersOffline || designsOffline -> Shelf.Failed {
             failed = false
             supplierKnown = false
             active = null
@@ -183,8 +189,11 @@ private fun shopPhoto(supplier: String, designId: String, key: String?, attempt:
             val file = File(context.cacheDir, "shop/$supplier/$designId/$key")
             if (file.length() > 0) return@withContext Result.success(file)
             file.parentFile?.mkdirs()
+            // Downloaded aside and renamed, so a cut-off download is never taken for the photo.
+            val part = File(file.path + ".part")
             runCatching {
-                FirebaseStorage.getInstance().reference.child("shop/$supplier/$designId/$key").getFile(file).await()
+                FirebaseStorage.getInstance().reference.child("shop/$supplier/$designId/$key").getFile(part).await()
+                check(part.renameTo(file)) { "could not keep $key" }
                 file
             }
         }
