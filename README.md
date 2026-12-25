@@ -17,10 +17,10 @@ offline-first encrypted local storage and encrypted cloud backup.
 
 | | |
 |---|---|
-| Language / UI | Kotlin `2.4.21` (KSP `2.3.16`), Java `25` toolchain (bytecode 21), Jetpack Compose (BOM `2026.12.00`), Material 3 Expressive (`1.5.0`) |
-| Build | AGP `9.5.3`, Gradle `9.9.3`, `compileSdk` 37.2, `targetSdk` 37, `minSdk` 24 |
+| Language / UI | Kotlin `2.5.0` (KSP `2.3.16`), Java `25` toolchain (bytecode 21), Jetpack Compose (BOM `2026.12.00`), Material 3 Expressive (`1.5.0`) |
+| Build | AGP `9.5.3`, Gradle `9.9.4`, `compileSdk` 37.2, `targetSdk` 37, `minSdk` 28 |
 | Navigation | Navigation 3 (`1.2.2`) |
-| Local storage | Room `2.8.5` (schema v11, 15 entities) + SQLCipher `4.22.0`, per-identity encrypted DB |
+| Local storage | Room `3.0.3` (schema v13, 17 entities) + SQLCipher `4.22.0`, per-identity encrypted DB |
 | Auth & Access | Firebase Auth (BOM `35.3.0` — Email/Password, Phone OTP, Google Sign-In via `play-services-auth 22.0.0`), Firestore access roles, App Check, Biometric `1.4.0` `AppLock` |
 | Media (Photos & Voice) | Google Drive `appDataFolder`, AES-256-GCM encrypted (`DriveImageStore`) |
 | Backup | Google Drive `appDataFolder`, AES-256-GCM encrypted (`bi_data.json.enc`), PBKDF2-wrapped sync key (`sync_key.enc`) |
@@ -45,7 +45,7 @@ app/src/main/java/com/sc/biap/
 │   ├── Order.kt             orders, stock deltas & price-immutability helpers
 │   ├── SyncMerger.kt        LWW merge with tombstones & independent media/archive clocks
 │   ├── VoiceCommand.kt      Hindi/Gujarati spoken job-work parser (incl. compound numbers)
-│   └── room/                Room entities (schema v11), Converters, DAO & migrations (v3→v11)
+│   └── room/                Room entities (schema v13), Converters, DAO & migrations (v3→v13)
 ├── security/                `AppLock`, `BiometricGate`, `DatabaseKey`, `SyncPassphrase`, `PassphraseStore`, `AccountLinker`, `LegacyDatabaseMigrator`
 ├── theme/                   BIAP palette (`Color.kt`), Material 3 Expressive dynamic theme + AMOLED (`Theme.kt`), spacing, type & `horizontalFadingEdges`
 ├── ui/

@@ -1,6 +1,6 @@
 package com.sc.biap.data.room
 
-import androidx.room.Room
+import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sc.biap.data.Design

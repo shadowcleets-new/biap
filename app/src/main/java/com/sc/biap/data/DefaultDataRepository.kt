@@ -11,7 +11,7 @@
  */
 package com.sc.biap.data
 import android.content.Context
-import androidx.room.Room
+import androidx.room3.useWriterConnection
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -32,6 +32,7 @@ import com.sc.biap.data.room.DesignChangeEntity
 import com.sc.biap.data.room.DesignDao
 import com.sc.biap.data.room.GlobalCustomFieldEntity
 import com.sc.biap.data.room.KarigarEntity
+import com.sc.biap.data.room.isDatabaseBusy
 import com.sc.biap.data.room.toDomain
 import com.sc.biap.data.room.toEntity
 import com.sc.biap.security.DatabaseKey
@@ -46,6 +47,7 @@ import com.sc.biap.util.OrphanImageCleanupWorker
 import com.sc.biap.util.VoiceNotes
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +55,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,7 +77,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DefaultDataRepository(private val context: Context) : DataRepository {
@@ -470,7 +472,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         }
     }
 
-    private fun openDatabaseForUser(suffix: String): AppDatabase {
+    private suspend fun openDatabaseForUser(suffix: String): AppDatabase {
         val dbName = "bi_database$suffix.db"
         val dbFile = context.getDatabasePath(dbName)
         val backupDbFile = File(dbFile.parentFile, "$dbName.bak")
@@ -489,28 +491,35 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         // below. Cheap no-op when the file is already encrypted or absent.
         LegacyDatabaseMigrator.migrateIfPlaintext(context, dbFile, DatabaseKey.getOrCreate(context))
 
-        fun buildAndVerify(): AppDatabase {
-            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                // Encrypted at rest with SQLCipher. Previously this was plain SQLite, so a
-                // copy of the file handed over every design, cost price and margin in the
-                // business to anyone who could read app storage. The passphrase is random
-                // per install and sealed in the Android Keystore, so a copied database is
-                // useless without the phone it came from.
-                .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                // NO fallbackToDestructiveMigration: a missing migration used to wipe the
-                // catalogue silently and call it success. Now the open throws, and the
-                // caller below preserves a copy of the file before recreating anything -
-                // so a schema mistake costs a support conversation, not the business's data.
-                .build()
+        suspend fun buildAndVerify(): AppDatabase {
+            val db = AppDatabase.open(context, dbName)
             // Force eager connection to check integrity immediately at start-up
-            db.openHelper.writableDatabase.query("SELECT 1").close()
+            try {
+                db.useWriterConnection { it.usePrepared("SELECT 1") { query -> query.step() } }
+            } catch (e: Exception) {
+                db.close()
+                throw e
+            }
             return db
         }
 
+        suspend fun buildWhenFree(): AppDatabase {
+            repeat(3) {
+                try {
+                    return buildAndVerify()
+                } catch (e: Exception) {
+                    if (!e.isDatabaseBusy()) throw e
+                    delay(1_000)
+                }
+            }
+            return buildAndVerify()
+        }
+
         return try {
-            buildAndVerify()
+            buildWhenFree()
         } catch (e: Exception) {
+            // A stopped open or a file in use is not a damaged file: the recovery below deletes it.
+            if (e is CancellationException || e.isDatabaseBusy()) throw e
             e.printStackTrace()
             // Proactively prevent data loss: backup corrupted database before recreating
             try {
@@ -528,8 +537,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                     // Must purge auxiliary write-ahead logging files before copy
                     deleteActiveDbFiles()
                     backupDbFile.copyTo(dbFile, overwrite = true)
-                    buildAndVerify()
+                    buildWhenFree()
                 } catch (ex: Exception) {
+                    if (ex is CancellationException || ex.isDatabaseBusy()) throw ex
                     ex.printStackTrace()
                     deleteActiveDbFiles()
                     buildAndVerify()
@@ -630,7 +640,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
                 if (dbFile.exists()) {
                     try {
                         // Trigger checkpoint to ensure SQLite WAL logs are merged to main file
-                        currentDb?.openHelper?.writableDatabase?.query("PRAGMA wal_checkpoint(FULL)")?.close()
+                        currentDb?.useWriterConnection { it.usePrepared("PRAGMA wal_checkpoint(FULL)") { query -> query.step() } }
                         dbFile.copyTo(backupDbFile, overwrite = true)
                     } catch (e: Exception) {
                         e.printStackTrace()
@@ -1764,13 +1774,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         if (!dbFile.exists()) return@withContext false
         var guestDb: AppDatabase? = null
         try {
-            guestDb = Room.databaseBuilder(context, AppDatabase::class.java, "bi_database.db")
-                .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                // Encrypted like every other database. Missing this would leave the guest
-                // catalogue as the one plaintext file on the device - the exact hole the
-                // rest of this change closes.
-                .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                .build()
+            guestDb = AppDatabase.open(context, "bi_database.db")
             guestDb.designDao().getAllDesignsOnce().isNotEmpty()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1808,13 +1812,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             val activeDao = awaitDao() ?: return@withContext false
             var guestDb: AppDatabase? = null
             try {
-                guestDb = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                    .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                    // Encrypted like every other database. Missing this would leave the guest
-                    // catalogue as the one plaintext file on the device - the exact hole the
-                    // rest of this change closes.
-                    .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                    .build()
+                guestDb = AppDatabase.open(context, name)
                 val guestDao = guestDb.designDao()
 
                 val designs = guestDao.getAllDesignsOnce()
@@ -1858,12 +1856,9 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
         var guestDb: AppDatabase? = null
         dbLock.withLock {
             try {
-                guestDb = Room.databaseBuilder(context, AppDatabase::class.java, DiscardedData.GUEST)
-                    .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                    .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                    .build()
-                val designs = guestDb!!.designDao().getAllDesignsOnce().size
-                guestDb?.close()
+                guestDb = AppDatabase.open(context, DiscardedData.GUEST)
+                val designs = guestDb.designDao().getAllDesignsOnce().size
+                guestDb.close()
                 guestDb = null
                 // Nothing is emptied: the whole file is set aside for 30 days.
                 val file = DiscardedData.fileName(System.currentTimeMillis(), designs)

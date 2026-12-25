@@ -83,11 +83,10 @@ object WeeklyReminder {
         }
         // Also off when the person blocked the app's notifications in Settings.
         if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        if (Build.VERSION.SDK_INT >= 26) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Weekly stock check", NotificationManager.IMPORTANCE_DEFAULT)
-            )
-        }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Weekly stock check", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+
         val open = PendingIntent.getActivity(
             context,
             0,

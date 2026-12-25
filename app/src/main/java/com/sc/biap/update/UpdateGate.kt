@@ -13,7 +13,6 @@ package com.sc.biap.update
 // #region 1. Imports
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -159,11 +158,7 @@ private fun UpdateScreen(release: Release, onSkip: () -> Unit) {
 }
 
 private fun openInstallSettings(context: Context) {
-    val intent = if (Build.VERSION.SDK_INT >= 26) {
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
-    } else {
-        Intent(Settings.ACTION_SECURITY_SETTINGS)
-    }
+    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
     open(context, intent)
 }
 

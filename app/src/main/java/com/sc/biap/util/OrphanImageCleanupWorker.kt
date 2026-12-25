@@ -5,16 +5,13 @@
 package com.sc.biap.util
 
 import android.content.Context
-import androidx.room.Room
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.sc.biap.data.room.AppDatabase
 import com.sc.biap.data.room.toDomain
-import com.sc.biap.security.DatabaseKey
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 class OrphanImageCleanupWorker(
     appContext: Context,
@@ -47,12 +44,7 @@ class OrphanImageCleanupWorker(
                     // signed-out user's entire catalogue while merely looking for orphaned
                     // files. Without it, a mismatched database throws, is skipped by the
                     // catch below, and stays intact.
-                    val db = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.name)
-                        .addMigrations(*AppDatabase.ALL_MIGRATIONS)
-                        // Same passphrase as the app: these databases are encrypted now, and
-                        // without this the worker simply cannot open them.
-                        .openHelperFactory(SupportOpenHelperFactory(DatabaseKey.getOrCreate(context)))
-                        .build()
+                    val db = AppDatabase.open(context, dbFile.name)
                     // Cover photos, extra photos, JobWork fault/sample photos, and local
                     // profile avatars. Missing any of those would sweep live images off disk.
                     val dao = db.designDao()

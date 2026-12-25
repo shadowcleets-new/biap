@@ -13,6 +13,18 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-24 19:13:55] - Session room-3
+**In plain English:** The part of the app that stores the catalogue on the phone moved to its newest version. Nothing looks different, and everything already on a phone opens as before. The automatic on-phone safety copy now always includes the latest changes.
+
+### 2. Surgical Technical Modifications
+- `androidx.room` 2.8.5 -> `androidx.room3` 3.0.3 (runtime, compiler, testing, Gradle plugin); `room-ktx` removed. Database version stays 13 and `13.json` is unchanged.
+- `AppDatabase.open()` replaces five copies of the database builder and uses `SQLCipherDriver`. Migrations take `SQLiteConnection`.
+- `DefaultDataRepository.kt`: the checkpoint before the `.bak` copy now runs its query (the old call never read the result, so SQLite never ran it). A cancelled open or a file in use no longer counts as damaged, so the repair step that deletes the file cannot run for either; a file in use is retried first.
+- `MigrationChainTest` covers every version from 3 to 12; new `EncryptedDatabaseTest`.
+
+### 3. Verification
+- Room tests on the emulator. A database written by the released build (677 rows, all 17 tables, changes still in the WAL) read back identical after installing this build over it, and the released build can still read it afterwards.
+
 ## [2026-12-24 03:43:42] - Session retap-and-done-fixes
 **In plain English:** Tapping the current tab again keeps working after you touch a list while it is scrolling up. In the karigar sheet, Done now also saves a name still typed in "Add someone new".
 

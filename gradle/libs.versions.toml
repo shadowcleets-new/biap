@@ -14,12 +14,10 @@ androidxTestRunner = "1.7.0"
 androidxTestEspresso = "3.7.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
-# Held at 2.4.x on 2026-12-22: CodeQL (2.27.7) cannot analyse Kotlin 2.5.0 yet, and KGP 2.5.0 is
-# not yet certified with AGP 9.5 / Gradle 9.9. Move when a CodeQL release supports it.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 nav3Core = "1.2.2"
 lifecycleViewmodelNav3 = "2.11.1"
-room = "2.8.5"
+room = "3.0.3"
 # KSP versions its own way now (plain semver, no Kotlin prefix).
 ksp = "2.3.16"
 benchmark = "1.5.0"
@@ -89,17 +87,15 @@ androidx-glance-material3 = { module = "androidx.glance:glance-material3", versi
 image-cropper = { module = "com.vanniktech:android-image-cropper", version = "4.7.0" }
 zxing-core = { module = "com.google.zxing:core", version = "3.6.0" }
 # Visual scan: on-device image fingerprints (MobileNet-V3 embedder, model in assets/scan).
-# Held at 1.2.3: 1.3.0 and later need minSdk 28; this app supports 24.
-mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version = "1.2.3" }
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version = "1.5.0" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version = "1.2.1" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version = "22.0.0" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
-androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
-androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
-androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
-androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+androidx-room-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room" }
+androidx-room-testing = { module = "androidx.room3:room3-testing", version.ref = "room" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidxWork" }
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidxSecurity" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "androidxDataStore" }
@@ -117,7 +113,7 @@ android-application = { id = "com.android.application", version.ref = "androidGr
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
-room = { id = "androidx.room", version.ref = "room" }
+room = { id = "androidx.room3", version.ref = "room" }
 android-test = { id = "com.android.test", version.ref = "androidGradlePlugin" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 google-services = { id = "com.google.gms.google-services", version = "4.6.0" }
