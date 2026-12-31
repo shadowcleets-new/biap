@@ -1,3 +1,8 @@
+/**
+ * @file ThreeWayTest.kt
+ * @description How one record is reconciled between this phone and the company: counters add up
+ *   once, whoever changed them, and also when a send is delivered after the app was restarted.
+ */
 package com.sc.biap.data.company
 
 import com.sc.biap.data.company.ThreeWay.Decision
@@ -94,5 +99,49 @@ class ThreeWayTest {
         val p = ThreeWay.push(t, r, counters)
         assertEquals(mapOf(listOf("name") to JsonPrimitive("B")), p.set)
         assertEquals(mapOf(listOf("remaining") to -2L), p.add)
+    }
+
+    // Offline: 6 made 10, the app closed, reopened, 10 made 9, then the internet came back.
+    @Test fun aSendDeliveredAfterARestartIsNotCountedAgain() {
+        val before = o("""{"stock":{"S":6},"updatedAt":1}""")
+        val sent = ThreeWay.Sent(target = o("""{"stock":{"S":10},"updatedAt":2}"""), before = before)
+        val now = o("""{"stock":{"S":9},"updatedAt":3}""")
+        val company = o("""{"stock":{"S":10},"updatedAt":2}""")
+
+        val base = ThreeWay.baseAfter(sent, before, company)
+        assertEquals(Decision.SendLocal(now), ThreeWay.decide(base, now, company, counters))
+        assertEquals(mapOf(listOf("stock", "S") to -1L), ThreeWay.push(now, company, counters).add)
+    }
+
+    @Test fun anotherPhonesSaleBesideASendDeliveredAfterARestartCountsOnce() {
+        val before = o("""{"stock":{"S":6},"updatedAt":1}""")
+        val sent = ThreeWay.Sent(target = o("""{"stock":{"S":10},"updatedAt":2}"""), before = before)
+        val now = o("""{"stock":{"S":9},"updatedAt":3}""")
+        val company = o("""{"stock":{"S":8},"updatedAt":4}""") // the 4 arrived, and 2 were sold elsewhere
+
+        val merged = (ThreeWay.decide(ThreeWay.baseAfter(sent, before, company), now, company, counters) as Decision.Merge).merged
+        assertEquals(o("""{"S":7}"""), merged["stock"])
+    }
+
+    @Test fun aSendThatNeverArrivedIsWorkedOutAgain() {
+        val before = o("""{"stock":{"S":6},"updatedAt":1}""")
+        val sent = ThreeWay.Sent(target = o("""{"stock":{"S":10},"updatedAt":2}"""), before = before)
+
+        assertEquals(before, ThreeWay.baseAfter(sent, before, before))
+        assertNull(ThreeWay.baseAfter(ThreeWay.Sent(o("""{"name":"A"}"""), null), null, null))
+    }
+
+    // Agreed 10, sold 1 here (9), sold 2 elsewhere (8): merged to 7, and then the app closed
+    // before anything left. What was merged is on the phone, so the company's 8 is the base.
+    @Test fun aMergeThatNeverLeftIsSentOnceMoreNotMergedAgain() {
+        val company = o("""{"stock":{"S":8},"updatedAt":3}""")
+        val merged = (
+            ThreeWay.decide(o("""{"stock":{"S":10},"updatedAt":1}"""), o("""{"stock":{"S":9},"updatedAt":2}"""), company, counters)
+                as Decision.Merge
+            ).merged
+        assertEquals(o("""{"S":7}"""), merged["stock"])
+
+        val base = ThreeWay.baseAfter(ThreeWay.Sent(merged, before = company), base = company, remote = company)
+        assertEquals(Decision.SendLocal(merged), ThreeWay.decide(base, merged, company, counters))
     }
 }

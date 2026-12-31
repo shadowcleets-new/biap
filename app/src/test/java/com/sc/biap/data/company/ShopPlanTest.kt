@@ -1,5 +1,11 @@
+/**
+ * @file ShopPlanTest.kt
+ * @description Who gets a buyer-safe copy of a design, when it goes, and when an Undo brings it back.
+ */
 package com.sc.biap.data.company
 
+import com.sc.biap.data.BinEntry
+import com.sc.biap.data.BinType
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
 import org.junit.Assert.assertEquals
@@ -67,6 +73,35 @@ class ShopPlanTest {
             assertEquals(old.toMap(), again.toMap())
             assertTrue(ShopPlan.reconcile(listOf(design("d1")), mapOf("d1" to again.copy(updatedAt = 150L)), all, binnedAt).isEmpty())
         }
+    }
+
+    @Test fun aPendingUndoIsKeptAndReadBack() {
+        val kept = listOf(PendingShare("d1", allBuyers = false, chosen = setOf("a", "b"), at = 5L), PendingShare("d2", true, emptySet(), 6L, failed = true))
+        assertEquals(kept, PendingShare.decode(PendingShare.encode(kept)))
+        assertTrue(PendingShare.decode("not json").isEmpty())
+    }
+
+    @Test fun aPendingUndoEndsWhenTheDesignIsTakenAwayAgain() {
+        val p = PendingShare("d1", true, emptySet(), at = 100L)
+        fun entry(binnedAt: Long) = BinEntry("bin-d1", BinType.DESIGN, "d1", binnedAt = binnedAt)
+        assertTrue(!p.isTakenBack(design("d1"), entry(0L)))
+        // Still showing the state from before the Undo.
+        assertTrue(!p.isTakenBack(design("d1", archived = true), entry(90L)))
+        assertTrue(p.isTakenBack(design("d1"), entry(110L)))
+        assertTrue(p.isTakenBack(design("d1").copy(archivedAt = 110L), null))
+    }
+
+    @Test fun anUndoGoesByTheServersCopyNeverByMemory() {
+        val limited = ShopPlan.entryFor(design("d1"), Visibility(false, setOf("a")), all).copy(updatedAt = 50L)
+        val both = RemovedCopy(Visibility(true, emptySet()), at = 1_000L)
+        // Limited on another phone while this one was offline: that stays, however old it looks.
+        assertEquals(Visibility(false, setOf("a")), ShopPlan.whoSeesAgain(limited, both, now = 2_000L))
+        // Taken down here a moment ago: known.
+        assertEquals(both.visibility, ShopPlan.whoSeesAgain(null, both, now = 2_000L))
+        // Gone for another reason, long ago, or before a restart of the phone: ask.
+        assertEquals(null, ShopPlan.whoSeesAgain(null, null, now = 2_000L))
+        assertEquals(null, ShopPlan.whoSeesAgain(null, both, now = 1_001L + RemovedCopy.FRESH_MS))
+        assertEquals(null, ShopPlan.whoSeesAgain(null, both, now = 500L))
     }
 
     @Test fun nothingChangesWhenAllIsInStep() {

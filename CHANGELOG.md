@@ -13,6 +13,24 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-31] - Stock counted once after working offline
+
+**In plain English:** if you changed stock without internet, BIAP was closed before the internet came
+back, and you changed the same size again, the first change was added twice (13 instead of 9). It
+is now counted once. Undo of "Move to bin" gives a design back only to shops the server says may see
+it, and never guesses; when unsure it asks you to share it by hand.
+
+### 1. Technical record
+- `CompanySync`: every send is noted on the phone (`<uid>.sent.json`, target and the company's record
+  it was made from) beside the agreed copy, and settled after a restart by `ThreeWay.baseAfter`. A
+  merge moves the agreed copy to the company's record, applying and saving belong together, and
+  callbacks act only on their own send.
+- `ShopPlan.whoSeesAgain`, `PendingShare`: Undo sharing survives a restart; written in a transaction.
+- `notify/worker.js`: one tag for all order alerts, so Android does not fold them (not deployed yet).
+- 457 unit tests. Emulator, old build against new: 13 and 9. Also with another phone selling, closed
+  at five moments during a merge, and updated over the old version with a change waiting.
+- Known and accepted: the app being killed in the instant between saving a merge and its note.
+
 ## [2026-12-26] - Screen-by-screen review and fixes
 
 **In plain English:** every screen was photographed and checked, and about 170 problems were fixed.

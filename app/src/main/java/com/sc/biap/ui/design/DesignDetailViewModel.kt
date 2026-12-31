@@ -178,6 +178,17 @@ class DesignDetailViewModel(
                 }
             }.collect { _uiState.value = it }
         }
+        // An Undo that could not reach the buyers, now or before the app was last closed.
+        viewModelScope.launch {
+            combine(_uiState, ShopCatalogue.notSharedAgain) { state, ids ->
+                designId in ids && (state as? DesignDetailUiState.Success)?.design?.isArchived == false
+            }.collect { untold ->
+                if (untold) {
+                    _message.value = ShopCatalogue.NOT_SHARED_AGAIN
+                    ShopCatalogue.saidNotShared(designId)
+                }
+            }
+        }
     }
 
     // #region Batches
@@ -356,7 +367,7 @@ class DesignDetailViewModel(
 
     /** After Undo: the buyers who saw this design see it again. A failure is said, never silent. */
     fun shareAgain(context: Context, before: Visibility) {
-        viewModelScope.launch { ShopCatalogue.shareAgain(context.applicationContext, designId, before)?.let { _message.value = it } }
+        ShopCatalogue.shareAgain(context, designId, before)
     }
 
     fun undoRestoreMatch(id: String) = repository.deleteDesign(id)

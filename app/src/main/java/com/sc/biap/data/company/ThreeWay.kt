@@ -146,6 +146,18 @@ object ThreeWay {
         return Push(create = null, set = set, add = add)
     }
 
+    /** A change handed over for sending: the record it makes, and the company's record it was made from. */
+    data class Sent(val target: JsonObject, val before: JsonObject?)
+
+    /**
+     * The agreed version of a record whose send was answered while nobody was listening: the app
+     * was closed, or the sync restarted, before the internet came back. A company record that is
+     * no longer what it was before the send took it, so [Sent.target] is agreed. Without this the
+     * phone's own "+4" looks like another phone's and is added a second time. Unchanged means it
+     * was refused or never left, and it is worked out again from [base].
+     */
+    fun baseAfter(sent: Sent, base: JsonObject?, remote: JsonObject?): JsonObject? = if (remote == sent.before) base else sent.target
+
     private fun num(e: JsonElement?): Long = (e as? JsonPrimitive)?.takeIf { e !is JsonNull }?.longOrNull ?: 0L
 
     internal fun isCounter(path: String, counters: Set<String>): Boolean = counters.any { pattern ->
