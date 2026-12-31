@@ -54,6 +54,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +109,12 @@ object CompanySync {
     private val inFlight = HashMap<String, JsonObject>()
     private val refused = HashMap<String, JsonObject>()
 
+    /**
+     * What [inFlight] forgets when the app closes, kept on the phone too: Firestore still delivers
+     * a queued send after a restart, and the round then has to know it as this phone's own.
+     */
+    private val sent = HashMap<String, ThreeWay.Sent>()
+
     private val kicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val _running = MutableStateFlow(false)
@@ -128,6 +135,7 @@ object CompanySync {
         appContext = context.applicationContext
         member = m
         root = p
+        synchronized(inFlight) { sent += loadSent(context, m.uid, p) }
         // This company's sizes and low-stock level, before any round reads them.
         com.sc.biap.data.CompanyPrefs.use(context, CompanyRoot.idFor(p))
         val caps = m.caps
@@ -165,6 +173,7 @@ object CompanySync {
         synchronized(inFlight) {
             inFlight.clear()
             refused.clear()
+            sent.clear()
         }
         base = null
         member = null
@@ -185,6 +194,7 @@ object CompanySync {
     private fun listen(name: String, query: Query): ListenerRegistration {
         var current: ListenerRegistration? = null
         var attempt = 0
+        val mine = member
         fun attach() {
             current = query.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
                 if (error != null) {
@@ -193,7 +203,8 @@ object CompanySync {
                     attempt++
                     scope.launch {
                         kotlinx.coroutines.delay(wait)
-                        if (member != null) attach()
+                        // Only while this start still counts: later, the paths would be another company's.
+                        if (mine != null && member === mine) attach()
                     }
                     return@addSnapshotListener
                 }
@@ -207,12 +218,29 @@ object CompanySync {
 
     private fun onSnapshot(name: String, snap: com.google.firebase.firestore.QuerySnapshot?) {
         snap ?: return
-        synchronized(remote) {
+        val first = synchronized(remote) {
+            val first = name !in remote
             remote[name] = snap.documents.associate { CompanyRoot.relative(it.reference.path, root) to bodyOf(it) }
             fromCache[name] = snap.metadata.isFromCache
             pending[name] = snap.documents.filter { it.metadata.hasPendingWrites() }.map { CompanyRoot.relative(it.reference.path, root) }.toSet()
+            first
         }
+        if (first) forgetUnsent(name)
         kick()
+    }
+
+    /**
+     * A send noted just before the app was closed may never have left. It is then not waiting in
+     * Firestore, and the first picture, from the phone's own copy, still shows the record as it
+     * was. Dropped now: once another phone changes that record it would look delivered.
+     */
+    private fun forgetUnsent(name: String) {
+        val (records, waiting) = synchronized(remote) { remote[name].orEmpty() to pending[name].orEmpty() }
+        synchronized(inFlight) {
+            sent.entries.removeAll { (path, s) ->
+                path.substringBefore('/') == name && path !in inFlight && path !in waiting && records[path] == s.before
+            }
+        }
     }
 
     /** Marks this phone as the one that set the company up: its first round sends everything. */
@@ -226,14 +254,15 @@ object CompanySync {
     private suspend fun round() = roundLock.withLock {
         // Who and where this round is for, taken together.
         val (m, at) = synchronized(this) { (member ?: return@withLock) to root }
-        fun stale() = member == null || !stillSame(m.uid, at, FirebaseAuth.getInstance().currentUser?.uid, CompanyRoot.prefix.value)
+        fun stale() = member !== m || !stillSame(m.uid, at, FirebaseAuth.getInstance().currentUser?.uid, CompanyRoot.prefix.value)
         val context = appContext ?: return@withLock
         val repo = DefaultDataRepository.getInstance(context)
         val caps = m.caps
         val expected = CompanyDocs.readable(caps).size + 1
-        val company: Map<String, JsonObject> = synchronized(remote) {
+        // The records and what is still on its way, from the same moment.
+        val (company: Map<String, JsonObject>, unconfirmed: Set<String>) = synchronized(remote) {
             if (remote.size < expected) return@withLock // not every collection has arrived yet
-            remote.values.fold(HashMap()) { acc, part -> acc.apply { putAll(part) } }
+            remote.values.fold(HashMap<String, JsonObject>()) { acc, part -> acc.apply { putAll(part) } } to pending.values.flatten().toSet()
         }
         _running.value = true
         try {
@@ -251,14 +280,29 @@ object CompanySync {
                 applyLocally(repo, CompanyDocs.fromDocs(company, local, caps), CompanyDocs.settingsFrom(company, settings), context, at)
                 if (stale()) return@withLock
                 base = company.toMutableMap()
-                saveBase(context, m.uid, company)
+                synchronized(inFlight) { sent.clear() }
+                savePair(context, m.uid, at, company)
                 markSyncedIfLive(repo)
                 return@withLock
             }
             // A copy, kept only once this round's changes are on the phone: a round that stops
             // early must not leave the other phone's change looking like one made here.
             val agreed = HashMap(known.orEmpty())
-            val unconfirmed = synchronized(remote) { pending.values.flatten().toSet() }
+
+            // The first time with this version, a change may already be waiting to be sent with
+            // no note of it. The phone's copy of the company's record already includes it.
+            if (base == null && !sentFile(context, m.uid, at).exists()) {
+                synchronized(inFlight) {
+                    for (path in unconfirmed) {
+                        val counted = path.startsWith("designs/") || path.startsWith("batches/")
+                        if (counted && path !in inFlight) company[path]?.let { sent[path] = ThreeWay.Sent(it, agreed[path]) }
+                    }
+                }
+            }
+
+            // Sends from before a restart that the server has answered since.
+            val answered = synchronized(inFlight) { sent.filterKeys { it !in unconfirmed && it !in inFlight } }
+            for ((path, s) in answered) ThreeWay.baseAfter(s, agreed[path], company[path])?.let { agreed[path] = it }
 
             // Photos and sizes an older app removed since the last agreed copy, listed before
             // that copy moves on.
@@ -312,6 +356,10 @@ object CompanySync {
 
                     is ThreeWay.Decision.Merge -> {
                         sends += Triple(path, decision.merged, ThreeWay.push(decision.merged, r, CompanyDocs.COUNTERS))
+                        // The phone now holds the company's change too, so what is left to send
+                        // is counted from the company's record: if this send is refused or never
+                        // leaves, merging again from the older version would count it twice.
+                        if (r != null) agreed[path] = r
                         result[path] = decision.merged
                         changedHere = true
                     }
@@ -328,16 +376,23 @@ object CompanySync {
                     kick()
                     return@withLock
                 }
-                applyLocally(repo, rebuilt, CompanyDocs.settingsFrom(result, settings), context, at)
                 changedHere = true
             }
-            base = agreed
+            for ((path, target, push) in sends) if (push.isEmpty) agreed[path] = target
+            // What is merged into the phone and what is agreed go together: stopped in between by
+            // a sign-out or a new role, the next round would merge the same change once more.
+            if (stale()) return@withLock // before it, as nothing below can be cancelled
+            val goOn = withContext(NonCancellable) {
+                if (changedHere) applyLocally(repo, rebuilt, CompanyDocs.settingsFrom(result, settings), context, at)
+                val leaving = sends.filterNot { it.third.isEmpty }.associate { it.first to ThreeWay.Sent(it.second, company[it.first]) }
+                keepAgreed(context, m, at, agreed, answered.keys, leaving, ::stale)
+            }
+            if (!goOn) return@withLock
             for ((path, target, push) in sends) {
                 if (stale()) return@withLock
                 send(context, m.uid, at, path, target, push)
             }
             if (stale()) return@withLock
-            saveBase(context, m.uid, agreed)
             if (m.role.canManageAccess && isLive()) BinPurge.sweepSoon(context)
             if (claimedFile(context, m.uid).exists()) {
                 // The phone that set the company up also brings every photo across, once.
@@ -356,6 +411,37 @@ object CompanySync {
             Log.w(TAG, "round failed: ${e.message}", e)
         } finally {
             _running.value = false
+        }
+    }
+
+    /**
+     * Keeps the [agreed] copy and a note of what is about to be sent, on the phone, before
+     * anything leaves it. False when nothing may be sent: the person's role changed meanwhile (the
+     * next round sends it under the new one), or they signed out or switched company, and then
+     * only their own files are brought up to date.
+     */
+    private fun keepAgreed(
+        context: Context,
+        m: MemberState.Member,
+        at: String,
+        agreed: MutableMap<String, JsonObject>,
+        answered: Set<String>,
+        leaving: Map<String, ThreeWay.Sent>,
+        stale: () -> Boolean
+    ): Boolean {
+        synchronized(this) {
+            if (member?.uid != m.uid || root != at) {
+                if (baseFile(context, m.uid, at).exists()) writePair(context, m.uid, at, agreed, loadSent(context, m.uid, at) - answered)
+                return false
+            }
+            val mayGo = !stale()
+            base = agreed
+            synchronized(inFlight) {
+                sent -= answered
+                if (mayGo) sent += leaving
+            }
+            savePair(context, m.uid, at, agreed)
+            return mayGo
         }
     }
 
@@ -399,10 +485,7 @@ object CompanySync {
      * and it is not tried again until it changes.
      */
     private fun send(context: Context, uid: String, at: String, path: String, target: JsonObject, push: ThreeWay.Push) {
-        if (push.isEmpty) {
-            base?.set(path, target)
-            return
-        }
+        if (push.isEmpty) return
         synchronized(inFlight) { inFlight[path] = target }
         val ref = db.document(CompanyRoot.path(path, at))
         val stamp = !path.startsWith("history/")
@@ -433,15 +516,23 @@ object CompanySync {
         task.addOnSuccessListener {
             scope.launch {
                 roundLock.withLock {
-                    // Answered after an account or company switch: not this session's record.
-                    if (member?.uid != uid || root != at) return@withLock
-                    synchronized(inFlight) {
-                        inFlight.remove(path)
-                        refused.remove(path)
-                    }
-                    base?.let { b ->
+                    synchronized(this@CompanySync) {
+                        // Answered after an account or company switch: not this session's record.
+                        // With no agreed copy loaded yet, the next round settles it from its note.
+                        val b = base
+                        if (member?.uid != uid || root != at || b == null) return@withLock
+                        val last = synchronized(inFlight) {
+                            // Settled already, and a newer send of this record is on its way.
+                            if (sent[path]?.target != target) return@withLock
+                            inFlight.remove(path)
+                            refused.remove(path)
+                            sent.remove(path)
+                            inFlight.isEmpty()
+                        }
                         b[path] = target
-                        saveBase(context, uid, b)
+                        // Both files at once, after the last answer: until then the older pair on
+                        // the phone is still right, and hundreds are not written out each time.
+                        if (last) savePair(context, uid, at, b)
                     }
                 }
                 kick()
@@ -449,9 +540,21 @@ object CompanySync {
         }.addOnFailureListener { e ->
             Log.w(TAG, "$path refused, kept on this phone: ${e.message}")
             if (member?.uid != uid || root != at) return@addOnFailureListener
+            // At once, or a round could take it for delivered.
             synchronized(inFlight) {
+                if (sent[path]?.target != target) return@addOnFailureListener
                 inFlight.remove(path)
+                sent.remove(path)
                 refused[path] = target
+            }
+            scope.launch {
+                roundLock.withLock {
+                    synchronized(this@CompanySync) {
+                        val b = base
+                        if (member?.uid != uid || root != at || b == null) return@withLock
+                        if (synchronized(inFlight) { inFlight.isEmpty() }) savePair(context, uid, at, b)
+                    }
+                }
             }
         }
     }
@@ -465,7 +568,7 @@ object CompanySync {
     private fun dir(context: Context) = File(context.filesDir, "company").apply { mkdirs() }
 
     // Per company as well as account: a login that moves shops must not bring its old base.
-    private fun baseFile(context: Context, uid: String) = File(dir(context), baseName(uid, CompanyRoot.idFor(root)))
+    private fun baseFile(context: Context, uid: String, at: String = root) = File(dir(context), baseName(uid, CompanyRoot.idFor(at)))
 
     internal fun baseName(uid: String, cid: String) = if (cid == CompanyRoot.CID) "$uid.base.json" else "$uid@$cid.base.json"
     private fun claimedFile(context: Context, uid: String) = File(dir(context), "$uid.claimed")
@@ -479,11 +582,27 @@ object CompanySync {
         }.getOrNull()
     }
 
+    private fun sentFile(context: Context, uid: String, at: String) = baseFile(context, uid, at).let { File(it.parentFile, it.name.removeSuffix("base.json") + "sent.json") }
+
+    private fun loadSent(context: Context, uid: String, at: String): Map<String, ThreeWay.Sent> = runCatching {
+        (json.parseToJsonElement(sentFile(context, uid, at).readText()) as JsonObject).mapValues { (_, v) ->
+            v as JsonObject
+            ThreeWay.Sent(v["target"] as JsonObject, v["before"] as? JsonObject)
+        }
+    }.getOrDefault(emptyMap())
+
+    /** The agreed copy first: closed between the two, the kept sends only settle a second time. */
+    private fun savePair(context: Context, uid: String, at: String, base: Map<String, JsonObject>) = writePair(context, uid, at, base, synchronized(inFlight) { HashMap(sent) })
+
+    private fun writePair(context: Context, uid: String, at: String, base: Map<String, JsonObject>, now: Map<String, ThreeWay.Sent>) {
+        write(baseFile(context, uid, at), JsonObject(base))
+        write(sentFile(context, uid, at), JsonObject(now.mapValues { (_, s) -> JsonObject(mapOf("target" to s.target, "before" to (s.before ?: JsonNull))) }))
+    }
+
     /** Written to a side file and moved into place, so a crash mid-write cannot corrupt it. */
-    private fun saveBase(context: Context, uid: String, base: Map<String, JsonObject>) {
-        val f = baseFile(context, uid)
+    private fun write(f: File, body: JsonObject) {
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(JsonObject(base).toString())
+        tmp.writeText(body.toString())
         if (!tmp.renameTo(f)) {
             f.delete()
             tmp.renameTo(f)

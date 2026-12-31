@@ -69,7 +69,9 @@ export default {
               data: { requestId },
               notification: { title, body: audience === 'supplier' ? shop : 'Tap to open it' },
               // HIGH wakes a phone that has been idle.
-              android: { priority: 'HIGH', notification: { channel_id: 'orders', tag: requestId } },
+              // One tag for all: the newest replaces the last. Android folds two into a card that opens
+              // the app's first page, while one alone opens its request; the app lists the rest.
+              android: { priority: 'HIGH', notification: { channel_id: 'orders', tag: 'orders' } },
             },
           }),
         }),

@@ -10,6 +10,9 @@ package com.sc.biap.data.company
 import com.sc.biap.data.BinEntry
 import com.sc.biap.data.BinType
 import com.sc.biap.data.Design
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /** Who may see a design. Nobody, every buyer (now and later), or the [chosen] shops. */
 data class Visibility(val allBuyers: Boolean, val chosen: Set<String>) : java.io.Serializable {
@@ -17,6 +20,45 @@ data class Visibility(val allBuyers: Boolean, val chosen: Set<String>) : java.io
 
     companion object {
         val NOBODY = Visibility(false, emptySet())
+    }
+}
+
+/**
+ * An Undo that has yet to put a design back in front of its buyers. Kept on the phone until it
+ * has, because the internet may only return after the app was closed.
+ */
+@Serializable
+data class PendingShare(
+    val designId: String,
+    val allBuyers: Boolean,
+    val chosen: Set<String>,
+    /** When Undo was pressed, by this phone's clock. */
+    val at: Long,
+    /** Given up on; kept only until the owner has been told. */
+    val failed: Boolean = false
+) {
+    val before: Visibility get() = Visibility(allBuyers, chosen)
+
+    /** Binned or archived once more since the Undo: it is shared by hand after that. */
+    fun isTakenBack(design: Design?, entry: BinEntry?): Boolean = (entry?.isBinned == true && entry.binnedAt > at) || (design != null && design.archivedAt > at)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun encode(all: Collection<PendingShare>): String = json.encodeToString(ListSerializer(serializer()), all.toList())
+
+        /** Empty for a file that cannot be read. */
+        fun decode(text: String): List<PendingShare> = runCatching { json.decodeFromString(ListSerializer(serializer()), text) }.getOrDefault(emptyList())
+    }
+}
+
+/** A copy this phone took down itself, as the server held it at that moment. [at] is time since the phone started. */
+data class RemovedCopy(val visibility: Visibility, val at: Long) {
+    fun isFresh(now: Long): Boolean = now - at in 0..FRESH_MS
+
+    companion object {
+        /** Long enough for a normal Undo, too short for anyone to have chosen otherwise unseen. */
+        const val FRESH_MS = 120_000L
     }
 }
 
@@ -68,6 +110,17 @@ object ShopPlan {
     } else {
         ShopChange.Put(d.id, entryFor(d, v, activeBuyers))
     }
+
+    /**
+     * Who an Undo gives a design back to, or null when that is not known and must be asked.
+     *
+     * NEVER A GUESS. What this phone remembers can be out of date: another phone may have
+     * limited the design while this one was offline. So it is who the server's copy names now
+     * or, when this phone took the copy down moments ago, who that copy named. A copy missing
+     * for any other reason may mean someone chose Nobody.
+     */
+    fun whoSeesAgain(onServer: ShopEntry?, removedHere: RemovedCopy?, now: Long): Visibility? = onServer?.visibility
+        ?: removedHere?.takeIf { it.isFresh(now) }?.visibility
 
     /**
      * What must change so every copy matches its design, and the buyers who are still active.
