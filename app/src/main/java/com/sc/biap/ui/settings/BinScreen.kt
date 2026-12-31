@@ -23,10 +23,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,8 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sc.biap.data.Bin
 import com.sc.biap.data.BinType
@@ -61,6 +62,7 @@ import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.ScreenScaffold
+import com.sc.biap.ui.components.SmallAction
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.components.showUndo
 import kotlinx.coroutines.launch
@@ -79,10 +81,11 @@ fun BinScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val shop = com.sc.biap.ui.isShop()
     // Files on this phone, not part of [data]: read again after each change to one.
     var offlineVersion by remember { mutableIntStateOf(0) }
-    val items = remember(data, busy, offlineVersion, ready, shop) {
+    val prices = com.sc.biap.ui.seesPrices()
+    val items = remember(data, busy, offlineVersion, ready, shop, prices) {
         // Offline data is never offered to a shop.
         val offline = if (shop) emptyList() else repository.discardedData()
-        (binItems(data) + offline.map(::offlineItem)).sortedByDescending { it.entry.binnedAt }
+        (binItems(data, prices) + offline.map(::offlineItem)).sortedByDescending { it.entry.binnedAt }
     }
     val editsCatalogue = com.sc.biap.ui.editsCatalogue()
     val seesWorkshop = com.sc.biap.ui.seesWorkshop()
@@ -216,16 +219,17 @@ fun BinScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 val left = daysText(Bin.daysLeft(item.entry.serverAt, System.currentTimeMillis()))
                 val supporting = listOf(left, item.detail).filter { it.isNotEmpty() }.joinToString(" · ")
                 val actions: @Composable () -> Unit = {
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         if (restoring == item.entry.id) {
                             LoadingIndicator()
                         } else if (canRestore(item)) {
-                            FilledTonalIconButton(
+                            // A word, so it is never mistaken for the delete icon beside it.
+                            SmallAction(
+                                label = "Restore",
                                 onClick = { if (typedSince(item) != null) replacing = item.entry.id else restore(item) },
-                                enabled = !busy && restoring == null
-                            ) {
-                                Icon(Icons.Default.RestoreFromTrash, contentDescription = "Restore ${item.title}")
-                            }
+                                enabled = !busy && restoring == null,
+                                modifier = Modifier.semantics { contentDescription = "Restore ${item.title}" }
+                            )
                         }
                         if (canDelete) {
                             IconButton(onClick = { deleting = item.entry.id }, enabled = !busy && restoring == null) {
@@ -310,14 +314,12 @@ fun BinScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
     if (emptying && items.isNotEmpty()) {
         val designs = items.mapNotNull { it.design }
-        val others = items.count { it.design == null && it.entry.type != BinType.SIZE && it.entry.type != BinType.PHOTO }
         DangerDialog(
             title = "Empty the bin?",
             body = buildString {
-                append(if (items.size == 1) "1 item goes forever." else "${items.size} items go forever.")
+                append(emptyBinText(items))
                 if (designs.isNotEmpty()) append(" You lose ${losses(designs)}")
                 append(partLosses(items, data))
-                if (others > 0) append(if (others == 1) " 1 other item is lost." else " $others other items are lost.")
                 append(" This cannot be undone.")
             },
             verb = "Empty bin",

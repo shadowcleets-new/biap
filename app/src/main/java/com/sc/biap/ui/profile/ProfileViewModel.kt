@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal const val GOOGLE_METHOD = "Google"
+
 data class SignInMethod(val label: String, val value: String)
 
 data class ProfileUiState(
@@ -112,7 +114,7 @@ class ProfileViewModel(private val repository: DataRepository) : ViewModel() {
             .filter { it.providerId != "firebase" }
             .mapNotNull { info ->
                 when (info.providerId) {
-                    "google.com" -> SignInMethod("Google", info.email ?: user.email.orEmpty())
+                    "google.com" -> SignInMethod(GOOGLE_METHOD, info.email ?: user.email.orEmpty())
                     "phone" -> SignInMethod("Phone", info.phoneNumber ?: user.phoneNumber.orEmpty())
                     "password" -> SignInMethod("Email", info.email ?: user.email.orEmpty())
                     else -> null

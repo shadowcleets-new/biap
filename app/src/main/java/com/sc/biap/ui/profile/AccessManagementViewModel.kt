@@ -37,7 +37,9 @@ data class AccessManagementUiState(
     val error: String? = null,
     /** Why the last invite was not created; the invite sheet stays open to show it. */
     val inviteError: String? = null,
-    val lastChange: String? = null
+    val lastChange: String? = null,
+    /** With [lastChange]: the person as they are now, and the role Undo gives back. Only when access was added. */
+    val undoRole: Pair<OrgMember, AccessLevel>? = null
 )
 
 /** An invite ready to send: by SMS to a number, or shared (WhatsApp, email) for a Google account. */
@@ -89,7 +91,7 @@ class AccessManagementViewModel : ViewModel() {
     fun assign(member: OrgMember, newLevel: AccessLevel) {
         if (newLevel == member.level) return
         viewModelScope.launch {
-            _uiState.update { it.copy(pendingUid = member.uid, error = null, lastChange = null) }
+            _uiState.update { it.copy(pendingUid = member.uid, error = null, lastChange = null, undoRole = null) }
             val error = AccessLevelStore.assignRole(_uiState.value.myLevel, member, newLevel)
             if (error != null) {
                 _uiState.update { it.copy(pendingUid = null, error = error) }
@@ -99,21 +101,26 @@ class AccessManagementViewModel : ViewModel() {
             // actually landed, and a local edit that quietly diverged from it would be
             // worse than a moment's delay.
             val members = AccessLevelStore.members()
+            val activity = com.sc.biap.data.company.Audit.recent()
+            // Taking access away was asked about first; adding it was one tap, so that gets the Undo.
+            val added = member.level.loses(newLevel, CompanyRoot.isShop.value).isEmpty()
             _uiState.update {
                 it.copy(
                     members = members,
+                    activity = activity,
                     pendingUid = null,
-                    lastChange = "${member.displayName} is now ${newLevel.label}"
+                    lastChange = "${member.displayName} is now ${newLevel.withArticle()}",
+                    undoRole = if (added) member.copy(level = newLevel) to member.level else null
                 )
             }
         }
     }
 
-    /** Levels this actor may invite someone in at. Someone with no account starts at Viewer. */
+    /** Levels this actor may invite someone in at: the same ones they could then give that person. */
     fun invitableLevels(): List<AccessLevel> {
         val actor = _uiState.value.myLevel
         return AccessLevel.entries.filter {
-            it != AccessLevel.VIEWER && actor.canOffer(AccessLevel.VIEWER, it, CompanyRoot.isShop.value)
+            actor.canOffer(AccessLevel.VIEWER, it, CompanyRoot.isShop.value)
         }
     }
 
@@ -129,7 +136,7 @@ class AccessManagementViewModel : ViewModel() {
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isInviting = true, inviteError = null, lastChange = null) }
+            _uiState.update { it.copy(isInviting = true, inviteError = null, lastChange = null, undoRole = null) }
             val error = InviteStore.invite(_uiState.value.myLevel, key, level, replaces)
             if (error != null) {
                 _uiState.update { it.copy(isInviting = false, inviteError = error) }
@@ -155,7 +162,7 @@ class AccessManagementViewModel : ViewModel() {
     /** Suspend, remove or reactivate someone. */
     fun setStatus(member: OrgMember, status: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(pendingUid = member.uid, error = null, lastChange = null) }
+            _uiState.update { it.copy(pendingUid = member.uid, error = null, lastChange = null, undoRole = null) }
             val error = AccessLevelStore.setStatus(_uiState.value.myLevel, member, status)
             val members = if (error == null) AccessLevelStore.members() else _uiState.value.members
             _uiState.update {
@@ -190,7 +197,8 @@ class AccessManagementViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     invites = it.invites.filterNot { existing -> existing.key == invite.key },
-                    lastChange = "Invite for ${invite.contact} withdrawn"
+                    lastChange = "Invite for ${invite.contact} withdrawn",
+                    undoRole = null
                 )
             }
         }
@@ -204,7 +212,7 @@ class AccessManagementViewModel : ViewModel() {
     /** Called once a change's message has been shown - the moment to bring the log up to date. */
     fun clearMessages() {
         val changed = _uiState.value.lastChange != null
-        _uiState.update { it.copy(error = null, lastChange = null) }
+        _uiState.update { it.copy(error = null, lastChange = null, undoRole = null) }
         if (changed && _uiState.value.myLevel.canManageAccess) {
             viewModelScope.launch {
                 val activity = com.sc.biap.data.company.Audit.recent()

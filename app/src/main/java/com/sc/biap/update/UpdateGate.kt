@@ -1,7 +1,8 @@
 /**
  * @file UpdateGate.kt
  * @description Watches the published release while someone is signed in, and covers the app
- *   when a required update is downloaded and waiting. The app underneath stays as it was.
+ *   when a required update is downloaded and waiting. It waits while unfinished work is on
+ *   screen (HoldUpdate), because installing closes the app.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -51,16 +52,30 @@ import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthPrimaryAction
 import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.contentWidth
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // #endregion
 
 // #region 2. Gate
+private val holds = MutableStateFlow(0)
+
+/** Keeps the update screen away for as long as the caller is on screen. */
+@Composable
+fun HoldUpdate() {
+    DisposableEffect(Unit) {
+        holds.update { it + 1 }
+        onDispose { holds.update { it - 1 } }
+    }
+}
+
 @Composable
 fun UpdateGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
     var release by remember { mutableStateOf<Release?>(null) }
     var skipped by remember { mutableStateOf(false) }
     val ready by AppUpdater.ready.collectAsState()
+    val held by holds.collectAsState()
 
     DisposableEffect(Unit) {
         val listener = if (!AppUpdater.enabled(context)) {
@@ -80,7 +95,7 @@ fun UpdateGate(content: @Composable () -> Unit) {
 
     val waiting = ready ?: return
     val required = release?.isNewerThan(AppUpdater.installedVersion(context)) == true
-    if (required && !skipped && release?.versionCode == waiting.versionCode) {
+    if (required && !skipped && held == 0 && release?.versionCode == waiting.versionCode) {
         UpdateScreen(waiting, onSkip = { skipped = true })
     }
 }

@@ -2,6 +2,7 @@ package com.sc.biap.data
 
 import androidx.compose.runtime.Immutable
 import com.sc.biap.ui.main.rupees
+import com.sc.biap.util.SizeUtils
 import kotlinx.serialization.Serializable
 
 /**
@@ -37,9 +38,9 @@ object DesignHistory {
 
         val before = old.sizeInventories.associateBy { it.size }
         val after = new.sizeInventories.associateBy { it.size }
-        (after.keys - before.keys).forEach { lines += "Size added: $it" }
-        (before.keys - after.keys).forEach { lines += "Size removed: $it" }
-        (before.keys intersect after.keys).forEach { size ->
+        SizeUtils.sortSizes(after.keys - before.keys).forEach { lines += "Size added: $it" }
+        SizeUtils.sortSizes(before.keys - after.keys).forEach { lines += "Size removed: $it" }
+        SizeUtils.sortSizes(before.keys intersect after.keys).forEach { size ->
             val a = before.getValue(size)
             val b = after.getValue(size)
             if (a.price != b.price) lines += "Price $size: ${price(a.price)} → ${price(b.price)}"

@@ -54,7 +54,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -62,7 +61,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.window.core.layout.WindowSizeClass
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
@@ -91,6 +93,7 @@ import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.Stepper
 import com.sc.biap.ui.components.contentWidth
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.design.DiscardChangesDialog
 import com.sc.biap.ui.main.CatalogueSearchField
@@ -101,6 +104,7 @@ import com.sc.biap.util.SizeUtils
 // #region 1. Local constants & config
 
 private val SizeLabelWidth = 44.dp
+private val BarSearchWidth = 400.dp
 
 /**
  * The preview, portrait like the one in the catalogue and for the same reason: these are
@@ -129,6 +133,8 @@ fun defaultNewOrderViewModel(orderId: String?, repeatOf: String? = null): NewOrd
 fun NewOrderScreen(
     orderId: String? = null,
     onBack: () -> Unit,
+    /** The order was placed (true), changed or cancelled (false), with the words to say so. */
+    onDone: (message: String, placed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     repeatOf: String? = null,
     viewModel: NewOrderViewModel = defaultNewOrderViewModel(orderId, repeatOf)
@@ -159,6 +165,10 @@ fun NewOrderScreen(
         viewModel.dismissError()
     }
 
+    // On a phone on its side the search sits in the bar, so the list keeps its height.
+    val searchInBar = isShortWindow() &&
+        currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -168,7 +178,15 @@ fun NewOrderScreen(
                 subtitle = {
                     if (!draft.isEmpty) Text(if (draft.pieces == 1) "1 piece picked" else "${draft.pieces} pieces picked")
                 },
-                navigationIcon = { AuthBackButton(leave) }
+                navigationIcon = { AuthBackButton(leave) },
+                actions = {
+                    if (searchInBar) {
+                        CatalogueSearchField(
+                            state = viewModel.queryField,
+                            modifier = Modifier.widthIn(max = BarSearchWidth).padding(horizontal = AtelierSpacing.Base)
+                        )
+                    }
+                }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -185,7 +203,8 @@ fun NewOrderScreen(
                     if (editing && draft.isEmpty) {
                         confirmingCancel = true
                     } else {
-                        viewModel.place(onPlaced = onBack)
+                        val done = "${if (editing) "Order changed" else "Order placed"} · ${pieceCount(draft.pieces)}"
+                        viewModel.place(onPlaced = { onDone(done, !editing) })
                     }
                 }
             )
@@ -197,14 +216,15 @@ fun NewOrderScreen(
                 onDismiss = { confirmingCancel = false },
                 onConfirm = {
                     confirmingCancel = false
-                    viewModel.cancelEditedOrder(onCancelled = onBack)
+                    val done = cancelledMessage(viewModel.heldPieces)
+                    viewModel.cancelEditedOrder(onCancelled = { onDone(done, false) })
                 }
             )
         }
 
         if (confirmingDiscard) {
             DiscardChangesDialog(
-                title = "Discard this order?",
+                title = if (editing) "Discard your changes?" else "Discard this order?",
                 onDiscard = {
                     confirmingDiscard = false
                     onBack()
@@ -219,14 +239,17 @@ fun NewOrderScreen(
                 .fillMaxSize()
                 .contentWidth(FormMaxWidth)
         ) {
-            CatalogueSearchField(
-                state = viewModel.queryField,
-                modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro)
-            )
+            if (!searchInBar) {
+                CatalogueSearchField(
+                    state = viewModel.queryField,
+                    modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro)
+                )
+            }
 
-            if (!ready) {
+            val listed = designs
+            if (!ready || listed == null) {
                 LoadingState(Modifier.weight(1f).fillMaxWidth())
-            } else if (designs.isEmpty()) {
+            } else if (listed.isEmpty()) {
                 NothingToOrder(query = query, modifier = Modifier.weight(1f))
             } else {
                 // A new search starts at the top. Keyed items otherwise keep the old position,
@@ -244,7 +267,7 @@ fun NewOrderScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
                 ) {
-                    items(designs, key = { it.id }) { design ->
+                    items(listed, key = { it.id }) { design ->
                         Box(itemMotion()) {
                             DesignPicker(
                                 design = design,
@@ -352,11 +375,6 @@ private fun DesignPicker(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(
-                        if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = onCardMuted
-                    )
                 }
 
                 Spacer(Modifier.height(AtelierSpacing.Compact))
@@ -374,45 +392,56 @@ private fun DesignPicker(
                         color = onCard
                     )
                 }
+                val inStock = orderable.count { it.stock > 0 }
                 Text(
-                    text = if (picked > 0) {
-                        "$picked picked · ${orderable.size} in stock"
-                    } else {
-                        "${orderable.size} ${if (orderable.size == 1) "size" else "sizes"} in stock"
-                    },
+                    text = listOfNotNull(
+                        if (picked > 0) "$picked picked" else null,
+                        if (inStock == 1) "1 size in stock" else "$inStock sizes in stock"
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = onCardMuted
                 )
+                // Says what a tap does; the whole card is the button.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (open) "Sizes" else "Choose sizes",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = if (picked > 0) onCard else scheme.primary
+                    )
+                    Icon(
+                        if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = if (picked > 0) onCard else scheme.primary
+                    )
+                }
             }
         }
 
-        // The whole lot going to one customer: every size, every piece, in one tap rather than
-        // a stepper per size. Tapped again once everything is taken, it puts them all back.
         val ceilings = orderable.associateWith { it.stock + (held[PieceKey(design.id, it.size)] ?: 0) }
         val everything = ceilings.values.sum()
         val allTaken = everything > 0 && ceilings.all { (s, max) -> (picks[PieceKey(design.id, s.size)] ?: 0) == max }
-        if (everything > 0) {
-            Spacer(Modifier.height(AtelierSpacing.Cozy))
-            FilledTonalButton(
-                onClick = { ceilings.forEach { (s, max) -> onSetQuantity(s, if (allTaken) 0 else max) } },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (allTaken) "Put all $everything back" else "Take all $everything pieces")
-            }
-        }
-
         if (open) {
             Spacer(Modifier.height(AtelierSpacing.Cozy))
             orderable.forEach { size ->
                 SizePickerRow(
                     size = size,
                     quantity = picks[PieceKey(design.id, size.size)] ?: 0,
-                    ceiling = size.stock + (held[PieceKey(design.id, size.size)] ?: 0),
+                    held = held[PieceKey(design.id, size.size)] ?: 0,
                     designName = design.name,
                     onQuantity = { onSetQuantity(size, it) },
                     onContainer = picked > 0
                 )
+            }
+            // The whole lot going to one customer, in one tap. Under the sizes and quiet, so it
+            // is never the easiest thing to press by mistake. Tapped again, it puts them back.
+            if (everything > 0) {
+                TextButton(
+                    onClick = { ceilings.forEach { (s, max) -> onSetQuantity(s, if (allTaken) 0 else max) } },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = if (picked > 0) ButtonDefaults.textButtonColors(contentColor = onCard) else ButtonDefaults.textButtonColors()
+                ) {
+                    Text(if (allTaken) "Put all $everything back" else "Take all $everything pieces")
+                }
             }
         }
     }
@@ -423,8 +452,8 @@ private fun SizePickerRow(
     size: SizeInventory,
     designName: String,
     quantity: Int,
-    /** Shelf stock plus whatever this order already holds of this size. */
-    ceiling: Int,
+    /** What this order already holds of this size, on top of the shelf stock. */
+    held: Int,
     onQuantity: (Int) -> Unit,
     onContainer: Boolean
 ) {
@@ -442,7 +471,7 @@ private fun SizePickerRow(
             .padding(vertical = AtelierSpacing.Micro),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Size, stock and price on ONE line, sitting together on the left.
+        // Size, stock and price on one line where they fit, sitting together on the left.
         //
         // These were two stacked lines with the label in its own fixed column, which left a
         // wide empty channel between the price and the stepper and made every row 64dp tall.
@@ -458,20 +487,18 @@ private fun SizePickerRow(
         Text(
             // "No price" rather than a confident ₹0. A size added before its price was
             // known is a real and ordinary state, and rendering it as free is a lie.
-            text = "${size.stock} left" + when {
+            text = (if (held > 0) "${size.stock} left + $held on this order" else "${size.stock} left") + when {
                 !com.sc.biap.ui.seesPrices() -> ""
                 size.price > 0L -> " · " + rupees(size.price)
                 else -> " · No price"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = secondaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Stepper(
             quantity = quantity,
-            max = ceiling,
+            max = size.stock + held,
             what = "${SizeUtils.label(size.size)}, $designName",
             onQuantity = onQuantity,
             numberColor = primaryText
@@ -503,7 +530,7 @@ private fun OrderTotalBar(
             .background(scheme.surfaceContainer)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .contentWidth(FormMaxWidth)
-            .padding(AtelierSpacing.Base),
+            .padding(horizontal = AtelierSpacing.Base, vertical = if (isShortWindow()) AtelierSpacing.Micro else AtelierSpacing.Base),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {

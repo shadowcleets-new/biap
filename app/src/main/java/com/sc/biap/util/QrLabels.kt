@@ -68,6 +68,24 @@ object QrLabels {
 
     // #region Rendering
 
+    /** What goes on the sheet: one for the design (null), then [perSize] of each size, smallest first. */
+    fun labelsFor(design: Design, perSize: Int = 1): List<String?> = listOf<String?>(null) +
+        SizeUtils.sortSizes(design.sizeInventories.map { it.size }).flatMap { size -> List(perSize) { size } }
+
+    /** Sheets of sticker paper [count] labels take. */
+    fun pagesFor(count: Int): Int = (count + COLS * ROWS - 1) / (COLS * ROWS)
+
+    /** One label as it will print, to look at first. */
+    fun preview(design: Design, size: String?): Bitmap {
+        val scale = 4
+        val bmp = Bitmap.createBitmap((LABEL_W * scale).toInt(), (LABEL_H * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.WHITE)
+        canvas.scale(scale.toFloat(), scale.toFloat())
+        drawLabel(canvas, RectF(0f, 0f, LABEL_W, LABEL_H), design, size)
+        return bmp
+    }
+
     /** A crisp black-on-white QR bitmap, [px] square. */
     fun qrBitmap(text: String, px: Int): Bitmap {
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, px, px, mapOf(EncodeHintType.MARGIN to 1))
@@ -75,10 +93,9 @@ object QrLabels {
         return Bitmap.createBitmap(pixels, px, px, Bitmap.Config.ARGB_8888)
     }
 
-    /** One label for the design, then one per size, smallest first, over as many sheets as needed. */
-    suspend fun sheetPdf(context: Context, design: Design): File = withContext(Dispatchers.IO) {
-        val labels = listOf<String?>(null) +
-            design.sizeInventories.map { it.size }.sortedBy { SizeUtils.getSizeSortWeight(it) }
+    /** [labelsFor], over as many sheets as needed. */
+    suspend fun sheetPdf(context: Context, design: Design, perSize: Int = 1): File = withContext(Dispatchers.IO) {
+        val labels = labelsFor(design, perSize)
         val doc = PdfDocument()
         try {
             labels.chunked(COLS * ROWS).forEachIndexed { pageIndex, chunk ->
@@ -90,7 +107,7 @@ object QrLabels {
                 }
                 doc.finishPage(page)
             }
-            DesignShare.shareDir(context).resolve("labels.pdf").also { out -> out.outputStream().use { doc.writeTo(it) } }
+            DesignShare.shareDir(context).resolve(DesignShare.fileName("${design.name} labels", "pdf")).also { out -> out.outputStream().use { doc.writeTo(it) } }
         } finally {
             doc.close()
         }

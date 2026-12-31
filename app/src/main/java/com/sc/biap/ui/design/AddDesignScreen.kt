@@ -35,6 +35,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +71,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,9 +103,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -122,12 +128,10 @@ import com.sc.biap.scan.DuplicateMemory
 import com.sc.biap.scan.ScanEngine
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.horizontalFadingEdges
 import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthField
 import com.sc.biap.ui.components.AtelierSheet
-import com.sc.biap.ui.components.ChoiceList
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.DropLeadingZeros
 import com.sc.biap.ui.components.FormMaxWidth
@@ -139,7 +143,9 @@ import com.sc.biap.ui.components.dropLeadingZerosOnLeave
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.ui.components.showUndo
+import com.sc.biap.ui.main.rupees
 import com.sc.biap.util.FileUtils
+import com.sc.biap.util.SizeUtils
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 // #endregion
@@ -156,22 +162,15 @@ private const val MAX_FIELD_NAME_LENGTH = 50
 private const val MAX_FIELD_VALUE_LENGTH = 200
 private const val MAX_STOCK_DIGITS = 6
 private const val MAX_FIELD_LINES = 4
+private const val MAX_NAME_LINES = 3
 
 private val SaveSpinnerSize = 24.dp
 
-/** A three-piece outfit is described garment by garment; "General" holds the rest. */
-private val ScopeLabels = listOf("Top", "Bottom", "Dupatta", "General")
+private const val NAME_MISSING = "Type a design name or code to save"
+private val SizeNameWidth = 48.dp
 
-/**
- * Custom-field keys are namespaced by garment with a prefix, so "Fabric" can exist
- * independently on the top, the bottom and the dupatta. "General" carries no prefix.
- */
-private fun scopePrefix(index: Int): String = when (index) {
-    0 -> "Top - "
-    1 -> "Bottom - "
-    2 -> "Dupatta - "
-    else -> ""
-}
+/** From this text size on, stock and price no longer fit beside each other. */
+private const val STACK_FIELDS_AT = 1.3f
 
 /** Seeded on every design, so these cannot be removed - only left blank. */
 private val DefaultAttributeFields = setOf(
@@ -205,6 +204,7 @@ fun AddDesignScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val vocabulary by viewModel.vocabulary.collectAsStateWithLifecycle()
     val hubKarigars by viewModel.hubKarigars.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val workshop = com.sc.biap.ui.seesWorkshop()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -214,9 +214,21 @@ fun AddDesignScreen(
         scope.launch { snackbars.showUndo(message, restore) }
     }
 
-    var showSourceSelector by remember { mutableStateOf(false) }
+    fun say(message: String) {
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(message)
+        }
+    }
+
+    // Save was pressed with no name: the field says so until one is typed.
+    var nameMissing by rememberSaveable { mutableStateOf(false) }
+    val nameFocus = remember { FocusRequester() }
+    var selectedPhoto by rememberSaveable { mutableIntStateOf(0) }
+
+    var showSourceSelector by rememberSaveable { mutableStateOf(false) }
     var showKarigarPicker by rememberSaveable { mutableStateOf(false) }
-    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+    var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
 
     // Survives process death: the camera can evict us while it is in the foreground,
     // and on return we still need to know which file it was told to write into.
@@ -229,7 +241,7 @@ fun AddDesignScreen(
     val cropPhoto = rememberPhotoCropper { cropped ->
         scope.launch {
             val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
-            viewModel.onImageSelected(localPath)
+            if (localPath == null) say(PHOTO_NOT_ADDED) else viewModel.onImageSelected(localPath)
         }
     }
 
@@ -251,7 +263,7 @@ fun AddDesignScreen(
     // Anything the user has actually typed or chosen counts as work worth protecting.
     val isFormDirty = remember(state) {
         state.name.isNotEmpty() ||
-            state.category != AddDesignViewModel.DEFAULT_CATEGORY ||
+            state.category.isNotEmpty() ||
             state.photoPaths.isNotEmpty() ||
             state.sizes.isNotEmpty() ||
             state.karigars.isNotEmpty() ||
@@ -279,21 +291,33 @@ fun AddDesignScreen(
         }
     }
 
+    val seesPrices = com.sc.biap.ui.seesPrices()
+    // Ticked only once the stock (and price, for those who see it) is in, not when a size is on.
+    val sizesFilled = state.sizes.any { it.stock > 0 } && (!seesPrices || state.sizes.all { it.price > 0L })
+
     Scaffold(
         topBar = {
             AddDesignTopBar(
-                canSave = state.name.isNotBlank(),
+                named = state.name.isNotBlank(),
                 saving = state.saving,
                 sectionCount = if (workshop) 5 else 4,
                 sectionsFilled = listOf(
                     state.photoPaths.isNotEmpty(),
                     state.name.isNotBlank(),
-                    state.sizes.isNotEmpty(),
+                    sizesFilled,
                     state.karigars.isNotEmpty(),
                     state.customFields.values.any { it.isNotBlank() }
                 ).count { it },
                 onBack = requestBack,
-                onSave = viewModel::saveDesign
+                onSave = {
+                    if (state.name.isBlank()) {
+                        nameMissing = true
+                        // Brings the field into view, with its message under it.
+                        runCatching { nameFocus.requestFocus() }
+                    } else {
+                        viewModel.saveDesign()
+                    }
+                }
             )
         },
         snackbarHost = { SnackbarHost(snackbars) },
@@ -333,6 +357,12 @@ fun AddDesignScreen(
                             val path = state.photoPaths[index]
                             viewModel.onImageRemoved(index)
                             offerUndo("Photo removed") { viewModel.restorePhoto(index, path) }
+                        },
+                        selected = selectedPhoto,
+                        onSelect = { selectedPhoto = it },
+                        onMakeCover = {
+                            viewModel.makeCover(it)
+                            selectedPhoto = 0
                         }
                     )
                 }
@@ -351,15 +381,23 @@ fun AddDesignScreen(
                 BasicDetailsCard(
                     name = viewModel.nameField,
                     category = viewModel.categoryField,
-                    onNameLeft = viewModel::checkDuplicates
+                    onNameLeft = viewModel::checkDuplicates,
+                    nameMissing = nameMissing,
+                    nameFocus = nameFocus,
+                    categories = categories
                 )
             }
 
             FormSection(
                 number = 3,
-                title = if (com.sc.biap.ui.seesPrices()) "Sizes, stock & prices" else "Sizes & stock",
-                status = if (state.sizes.isEmpty()) "None yet" else "${state.sizes.size} on",
-                done = state.sizes.isNotEmpty()
+                title = if (seesPrices) "Sizes, stock & prices" else "Sizes & stock",
+                status = when {
+                    state.sizes.isEmpty() -> "None yet"
+                    state.sizes.none { it.stock > 0 } -> "${state.sizes.size} on · no stock"
+                    !sizesFilled -> "${state.sizes.size} on · price missing"
+                    else -> "${state.sizes.size} on"
+                },
+                done = sizesFilled
             ) {
                 SizeScaleAndPricingCard(
                     availableSizes = state.availableSizes,
@@ -391,7 +429,6 @@ fun AddDesignScreen(
             ) {
                 AttributesAndCustomFieldsCard(
                     customFields = state.customFields,
-                    globalCustomFields = state.globalCustomFields,
                     suggestionsFor = { field, typed -> suggestValues(vocabulary, field, typed) },
                     onValueChange = viewModel::updateCustomFieldValue,
                     onRemoveField = { key ->
@@ -468,9 +505,14 @@ fun AddDesignScreen(
                 showSourceSelector = false
                 // The picker takes the screen; returning from it is not "the user left".
                 AppLock.beginTrustedFlow()
-                imagePickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+                runCatching {
+                    imagePickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }.onFailure {
+                    AppLock.endTrustedFlow()
+                    say(GALLERY_NOT_OPENED)
+                }
             },
             onTakePhoto = {
                 showSourceSelector = false
@@ -482,6 +524,7 @@ fun AddDesignScreen(
                 } catch (e: Exception) {
                     AppLock.endTrustedFlow()
                     e.printStackTrace()
+                    say(CAMERA_NOT_OPENED)
                 }
             }
         )
@@ -494,7 +537,7 @@ fun AddDesignScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AddDesignTopBar(
-    canSave: Boolean,
+    named: Boolean,
     saving: Boolean,
     sectionsFilled: Int,
     sectionCount: Int,
@@ -503,10 +546,15 @@ private fun AddDesignTopBar(
 ) {
     Column {
         TopAppBar(
-            title = { Text("New design") },
+            title = { Text("Add design") },
             navigationIcon = { AuthBackButton(onBack) },
             actions = {
-                Button(onClick = onSave, enabled = canSave && !saving, shapes = ButtonDefaults.shapes()) {
+                Button(
+                    onClick = onSave,
+                    enabled = !saving,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.padding(end = AtelierSpacing.Compact)
+                ) {
                     if (saving) {
                         LoadingIndicator(Modifier.size(SaveSpinnerSize).semantics { contentDescription = "Comparing photos" })
                     } else {
@@ -515,8 +563,7 @@ private fun AddDesignTopBar(
                 }
             }
         )
-        // The rail and the Save button say the same thing two ways: how much is filled in,
-        // and whether it can be kept at all.
+        // How much is filled in, and the one thing Save cannot go without.
         Row(
             modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact),
             verticalAlignment = Alignment.CenterVertically,
@@ -524,7 +571,7 @@ private fun AddDesignTopBar(
         ) {
             StepRail(filled = sectionsFilled, total = sectionCount)
             Text(
-                text = if (canSave) "$sectionsFilled of $sectionCount filled" else "Name required",
+                text = "$sectionsFilled of $sectionCount sections filled" + if (named) "" else " · name required",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -549,23 +596,34 @@ internal fun BasicDetailsCard(
     name: TextFieldState,
     category: TextFieldState,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    /** Save was pressed without a name. */
+    nameMissing: Boolean = false,
+    nameFocus: FocusRequester = remember { FocusRequester() },
+    /** Categories already used, offered while the field is empty. */
+    categories: List<String> = emptyList(),
     onNameLeft: () -> Unit = {}
 ) {
+    val nameError = nameMissing && name.text.isBlank()
     var nameHadFocus by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
         AuthField(
             state = name,
-            modifier = Modifier.onFocusChanged {
+            modifier = Modifier.focusRequester(nameFocus).onFocusChanged {
                 if (nameHadFocus && !it.hasFocus) onNameLeft()
                 nameHadFocus = it.hasFocus
             },
             label = "Design name / code",
             required = true,
-            inputTransformation = InputTransformation.maxLengthReject(MAX_NAME_LENGTH),
+            isError = nameError,
+            errorText = NAME_MISSING.takeIf { nameError },
+            // Wraps to show the whole name, but stays one line of text.
+            inputTransformation = InputTransformation.maxLengthReject(MAX_NAME_LENGTH).then(filterInput { it.replace('\n', ' ') }),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            maxLines = MAX_NAME_LINES,
             supportingText = "For example, Green Panel - Style 2",
             container = container
         )
+        if (nameError) AuthErrorLine(NAME_MISSING)
         AuthField(
             state = category,
             label = "Category",
@@ -574,6 +632,11 @@ internal fun BasicDetailsCard(
             supportingText = "For example, Salwar Kameez",
             container = container
         )
+        if (category.text.isBlank() && categories.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                categories.forEach { SmallAction(it, onClick = { category.setTextAndPlaceCursorAtEnd(it) }) }
+            }
+        }
     }
 }
 // #endregion
@@ -626,6 +689,7 @@ private fun SizeScaleAndPricingCard(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
+                    FillPriceAction(sizes) { paise -> sizes.filter { it.price <= 0L }.forEach { onUpdateSize(it.size, it.stock, paise, true, false) } }
                     enabledSizes.forEach { size ->
                         val inventory = sizes.first { it.size == size }
                         key(size) {
@@ -676,14 +740,11 @@ internal fun SizeScaleChipRow(
     onToggleSize: (size: String, enable: Boolean) -> Unit,
     onAddCustom: () -> Unit
 ) {
-    val scrollState = rememberScrollState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalFadingEdges(scrollState)
-            .horizontalScroll(scrollState),
+    // Wraps, so the last sizes and Custom are never off the edge of the screen.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
-        verticalAlignment = Alignment.CenterVertically
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
         availableSizes.forEach { size ->
             val isEnabled = sizes.any { it.size == size }
@@ -695,7 +756,9 @@ internal fun SizeScaleChipRow(
                     { Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(ChipIconSize)) }
                 } else {
                     null
-                }
+                },
+                // The default outline is too faint to see in dark.
+                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = isEnabled, borderColor = MaterialTheme.colorScheme.outline)
             )
         }
 
@@ -703,8 +766,17 @@ internal fun SizeScaleChipRow(
     }
 }
 
+/** One tap gives the sizes still without a price the first one typed. A price already there is never changed. */
+@Composable
+internal fun FillPriceAction(sizes: List<SizeInventory>, onApply: (paise: Long) -> Unit) {
+    if (!com.sc.biap.ui.seesPrices() || sizes.size < 2) return
+    val first = SizeUtils.bySize(sizes) { it.size }.firstOrNull { it.price > 0L } ?: return
+    if (sizes.none { it.price <= 0L }) return
+    SmallAction("Use ${rupees(first.price)} for sizes without a price", onClick = { onApply(first.price) })
+}
+
 /**
- * One size's cell, stock and price, the same on the new-design form and the edit screen.
+ * One size's name, stock and price, the same on the new-design form and the edit screen.
  *
  * Both fields keep their own text rather than binding straight to the model. Money is stored as
  * whole paise, but "1." is not yet a number, so the field holds exactly what was typed while only
@@ -756,6 +828,36 @@ internal fun SizeStockPriceRow(
         }
     }
 
+    val stock: @Composable (Modifier) -> Unit = { modifier ->
+        if (canEditStock) {
+            AuthField(
+                state = stockField,
+                label = "Stock",
+                modifier = modifier.dropLeadingZerosOnLeave(stockField),
+                inputTransformation = DropLeadingZeros.then(filterInput { InputFilters.digitsUpTo(it, MAX_STOCK_DIGITS) }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                container = container
+            )
+        } else {
+            Text("${inventory.stock} in stock", style = MaterialTheme.typography.bodyMedium, modifier = modifier)
+        }
+    }
+    // Staff add designs without prices; the Owner or Accountant prices them. An unpriced
+    // size stays blank: a zero would read as a decision.
+    val price: @Composable (Modifier) -> Unit = { modifier ->
+        if (com.sc.biap.ui.seesPrices()) {
+            AuthField(
+                state = priceField,
+                label = "Price",
+                prefix = "₹",
+                modifier = modifier.dropLeadingZerosOnLeave(priceField),
+                inputTransformation = DropLeadingZeros.then(filterInput(InputFilters::price)),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                container = container
+            )
+        }
+    }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -763,38 +865,20 @@ internal fun SizeStockPriceRow(
             .padding(vertical = AtelierSpacing.Micro),
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
-        // The size keeps the catalogue's own cell, coded as it is everywhere else.
-        DetailSizeCell(inventory)
-
-        if (canEditStock) {
-            AuthField(
-                state = stockField,
-                label = "Stock",
-                modifier = Modifier.weight(1f).dropLeadingZerosOnLeave(stockField),
-                inputTransformation = DropLeadingZeros.then(filterInput { InputFilters.digitsUpTo(it, MAX_STOCK_DIGITS) }),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                container = container
-            )
+        // The name only: the stock is in the field beside it.
+        Text(
+            SizeUtils.label(inventory.size),
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            modifier = Modifier.widthIn(min = SizeNameWidth)
+        )
+        if (LocalDensity.current.fontScale >= STACK_FIELDS_AT) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                stock(Modifier.fillMaxWidth())
+                price(Modifier.fillMaxWidth())
+            }
         } else {
-            Text(
-                "${inventory.stock} in stock",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Staff add designs without prices; the Owner or Accountant prices them. An unpriced
-        // size stays blank: a zero would read as a decision.
-        if (com.sc.biap.ui.seesPrices()) {
-            AuthField(
-                state = priceField,
-                label = "Price",
-                prefix = "₹",
-                modifier = Modifier.weight(1f).dropLeadingZerosOnLeave(priceField),
-                inputTransformation = DropLeadingZeros.then(filterInput(InputFilters::price)),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                container = container
-            )
+            stock(Modifier.weight(1f))
+            price(Modifier.weight(1f))
         }
     }
 }
@@ -812,7 +896,6 @@ private fun priceFieldText(paise: Long): String = if (paise == 0L) "" else FileU
 @Composable
 internal fun AttributesAndCustomFieldsCard(
     customFields: Map<String, String>,
-    globalCustomFields: Set<String>,
     /** What has already been typed into this field elsewhere in the catalogue. */
     suggestionsFor: (field: String, typed: String) -> List<String>,
     onValueChange: (String, String) -> Unit,
@@ -832,11 +915,14 @@ internal fun AttributesAndCustomFieldsCard(
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
             GarmentPiecesRow(fields = customFields, onToggle = onTogglePiece)
 
-            AttributeScopeTabs(
-                titles = scopes.map { it?.tabLabel ?: "General" },
-                selectedTab = scopes.indexOf(scope),
-                onSelectTab = { chosenScope = scopes[it] }
-            )
+            // With no pieces there is only "General", and nothing to switch between.
+            if (scopes.size > 1) {
+                AttributeScopeTabs(
+                    titles = scopes.map { it?.tabLabel ?: "General" },
+                    selectedTab = scopes.indexOf(scope),
+                    onSelectTab = { chosenScope = scopes[it] }
+                )
+            }
 
             val prefix = scope?.prefix.orEmpty()
             val filteredFields = customFields.filter { (key, _) ->
@@ -858,7 +944,6 @@ internal fun AttributesAndCustomFieldsCard(
                             AttributeFieldRow(
                                 label = key.removePrefix(prefix),
                                 value = value,
-                                isGlobal = globalCustomFields.contains(key),
                                 isRemovable = !DefaultAttributeFields.contains(key),
                                 suggestions = suggestionsFor(key, value),
                                 onValueChange = { onValueChange(key, it) },
@@ -872,7 +957,14 @@ internal fun AttributesAndCustomFieldsCard(
 
             HorizontalDivider()
 
-            CustomFieldComposer(onAddField = onAddField, offerEveryDesign = offerEveryDesign, container = container)
+            CustomFieldComposer(
+                prefix = prefix,
+                place = scope?.tabLabel ?: "General".takeIf { scopes.size > 1 },
+                existing = customFields.keys,
+                onAddField = onAddField,
+                offerEveryDesign = offerEveryDesign,
+                container = container
+            )
         }
     }
 }
@@ -885,6 +977,7 @@ private fun AttributeScopeTabs(
 ) {
     PrimaryScrollableTabRow(
         selectedTabIndex = selectedTab,
+        containerColor = Color.Transparent,
         edgePadding = AtelierSpacing.None,
         indicator = {},
         divider = {}
@@ -925,7 +1018,6 @@ private fun AttributeScopeTabs(
 private fun AttributeFieldRow(
     label: String,
     value: String,
-    isGlobal: Boolean,
     isRemovable: Boolean,
     suggestions: List<String>,
     onValueChange: (String) -> Unit,
@@ -957,7 +1049,7 @@ private fun AttributeFieldRow(
         ) {
             AuthField(
                 state = field,
-                label = if (isGlobal) "$label (every design)" else label,
+                label = label,
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focused = it.hasFocus },
@@ -989,19 +1081,42 @@ private fun AttributeFieldRow(
     }
 }
 
-/** Composes a new attribute: name, which garment it belongs to, and whether it is global. */
+/**
+ * Composes a new attribute. It goes on the tab that is open, named by [place], so there is no
+ * second row of garments to choose from.
+ */
 @Composable
 private fun CustomFieldComposer(
+    prefix: String,
+    place: String?,
+    existing: Set<String>,
     onAddField: (String, Boolean) -> Unit,
     offerEveryDesign: Boolean,
     container: Color
 ) {
     val name = rememberTextFieldState()
     var isGlobalToggle by rememberSaveable { mutableStateOf(false) }
-    var selectedScopeIndex by rememberSaveable { mutableIntStateOf(0) }
+    // What stopped the last "Add field", kept until the name is changed.
+    var refused by rememberSaveable { mutableStateOf<String?>(null) }
+    val typed = name.text.toString().trim()
+    val problem = when {
+        refused != typed -> null
+        typed.isEmpty() -> "Type a field name first"
+        else -> "This design already has a field called $typed" + if (place == null) "" else " under $place"
+    }
+    val add = {
+        if (typed.isEmpty() || existing.any { it.equals(prefix + typed, ignoreCase = true) }) {
+            refused = typed
+        } else {
+            onAddField(prefix + typed, isGlobalToggle)
+            name.clearText()
+            refused = null
+            isGlobalToggle = false
+        }
+    }
 
     Text(
-        "Add a custom field",
+        if (place == null) "Add a custom field" else "Add a field to $place",
         style = MaterialTheme.typography.titleMediumEmphasized,
         modifier = Modifier.semantics { heading() }
     )
@@ -1011,21 +1126,13 @@ private fun CustomFieldComposer(
         label = "Field name",
         inputTransformation = InputTransformation.maxLengthReject(MAX_FIELD_NAME_LENGTH),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        onKeyboardAction = { add() },
+        isError = problem != null,
+        errorText = problem,
         supportingText = "For example, sleeve style or lining",
         container = container
     )
-
-    Text(
-        "Add it to",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    ChoiceList(
-        options = ScopeLabels,
-        selected = ScopeLabels[selectedScopeIndex],
-        onSelect = { selectedScopeIndex = ScopeLabels.indexOf(it) },
-        container = container
-    )
+    problem?.let { AuthErrorLine(it) }
 
     if (offerEveryDesign) {
         Row(
@@ -1049,14 +1156,7 @@ private fun CustomFieldComposer(
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         FilledTonalButton(
-            onClick = {
-                val typed = name.text.toString().trim()
-                if (typed.isNotEmpty()) {
-                    onAddField(scopePrefix(selectedScopeIndex) + typed, isGlobalToggle)
-                    name.clearText()
-                    isGlobalToggle = false
-                }
-            },
+            onClick = add,
             shapes = ButtonDefaults.shapes()
         ) {
             Icon(Icons.Default.Add, contentDescription = null)

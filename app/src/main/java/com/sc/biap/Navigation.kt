@@ -19,11 +19,15 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,6 +50,7 @@ import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.hub.KarigarActivitiesScreen
 import com.sc.biap.ui.hub.WorkManagementScreen
 import com.sc.biap.ui.main.MainScreen
+import com.sc.biap.ui.main.MainTab
 import com.sc.biap.ui.main.MainTabState
 import com.sc.biap.ui.main.WithNavigationRail
 import com.sc.biap.ui.main.rememberMainTabState
@@ -55,16 +60,29 @@ import com.sc.biap.ui.profile.MoveCompanyScreen
 import com.sc.biap.ui.profile.ProfileScreen
 import com.sc.biap.ui.rememberPerformanceProfile
 import com.sc.biap.ui.settings.SettingsScreen
+import com.sc.biap.update.HoldUpdate
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun MainNavigation() {
     val backStack = rememberNavBackStack(Main)
     val profile = rememberPerformanceProfile()
+    val tabs = rememberMainTabState()
     // On a tablet or an unfolded foldable the catalogue (list) and the open design (detail) sit
     // side by side; on a phone this resolves to one screen at a time, exactly as before.
-    val listDetail = rememberListDetailSceneStrategy<NavKey>(directive = paneDirective())
-    val tabs = rememberMainTabState()
+    // The other tabs have no designs to open, so they take the whole width instead of standing
+    // beside "No design open". A design already open stays: it may be half edited.
+    val sideBySide = paneDirective()
+    val wide = sideBySide.maxHorizontalPartitions > 1
+    val alone = wide && tabs.tab != MainTab.INVENTORY && backStack.lastOrNull() !is DesignDetail
+    val listDetail = rememberListDetailSceneStrategy<NavKey>(
+        // The default counts only a change of panes as a step back: with two panes always showing,
+        // system Back then left the app instead of closing the design, as the Back button does.
+        backNavigationBehavior = BackNavigationBehavior.PopUntilContentChange,
+        // The same scene for one pane and two, so changing tab is not a screen change.
+        shouldHandleSinglePaneLayout = wide,
+        directive = if (alone) paneDirective(maxPanes = 1) else sideBySide
+    )
     val rail = remember(tabs) { NavigationRailDecorator(tabs) }
 
     // A widget, shortcut or quick action link arriving while another screen is open. Screens
@@ -73,11 +91,13 @@ fun MainNavigation() {
     // the link waits until the owner goes back.
     val link by com.sc.biap.reminders.LaunchLink.pending.collectAsStateWithLifecycle()
     val locked by com.sc.biap.security.AppLock.isLocked.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(link, locked, backStack.lastOrNull()) {
+    // Someone who only looks cannot save either, so the main screen says so instead.
+    val canEdit = com.sc.biap.ui.editsCatalogue()
+    androidx.compose.runtime.LaunchedEffect(link, locked, canEdit, backStack.lastOrNull()) {
         val uri = link ?: return@LaunchedEffect
         if (locked) return@LaunchedEffect
         val top = backStack.last()
-        val pushed: NavKey? = when (uri.lastPathSegment) {
+        val pushed: NavKey? = when (uri.lastPathSegment.takeIf { canEdit && uri.host == "open" }) {
             "add" -> AddDesign
             "order" -> NewOrder()
             else -> null
@@ -100,6 +120,22 @@ fun MainNavigation() {
         backStack.remove(key)
         backStack.add(key)
     }
+
+    // Side by side, the list can open a design while another is open. The one tapped takes its
+    // place, once the open one has asked about anything unsaved.
+    var nextDesign by remember { mutableStateOf<DesignDetail?>(null) }
+    fun openFromMain(key: NavKey) {
+        if (key is DesignDetail && backStack.lastOrNull() is DesignDetail) nextDesign = key else backStack.add(key)
+    }
+
+    // An update closes the app, so it waits until nothing is open on top of the main tabs. A
+    // design being read is fine to close, and a tablet keeps one open: it holds only while edited.
+    val top = backStack.lastOrNull()
+    if (top != Main && top !is DesignDetail) HoldUpdate()
+
+    // What a finished order says, shown by the main screen it returns to.
+    var orderNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    var orderPlaced by rememberSaveable { mutableStateOf(false) }
 
     // MainScreen ends the splash once the catalogue is read. Restored onto another screen,
     // that screen is the first content.
@@ -189,11 +225,15 @@ fun MainNavigation() {
                     ) + (HAS_RAIL to true)
                 ) {
                     MainScreen(
-                        onItemClick = { navKey -> backStack.add(navKey) },
+                        onItemClick = ::openFromMain,
                         // MainScreen manages its own insets so the list can scroll behind the floating
                         // bottom navigation bar while the header and horizontal cutouts stay safe.
                         modifier = Modifier.fillMaxSize(),
-                        tabs = tabs
+                        tabs = tabs,
+                        onlyScreen = backStack.lastOrNull() == Main,
+                        notice = orderNotice,
+                        orderPlaced = orderPlaced,
+                        onNoticeShown = { orderNotice = null }
                     )
                 }
                 entry<AddDesign> {
@@ -210,7 +250,12 @@ fun MainNavigation() {
                     NewOrderScreen(
                         orderId = key.orderId,
                         repeatOf = key.repeatOf,
-                        onBack = { backStack.removeLastOrNull() }
+                        onBack = { backStack.removeLastOrNull() },
+                        onDone = { message, placed ->
+                            orderNotice = message
+                            orderPlaced = placed
+                            backStack.removeLastOrNull()
+                        }
                     )
                 }
                 entry<Profile> {
@@ -307,7 +352,16 @@ fun MainNavigation() {
                         onBack = { backStack.removeLastOrNull() },
                         onOpenDesign = { id -> backStack.add(DesignDetail(id, startEditing = true)) },
                         onViewDesign = { openOnce(DesignDetail(it)) },
-                        notice = key.notice
+                        notice = key.notice,
+                        nextDesign = nextDesign?.designId?.takeIf { key == backStack.lastOrNull() },
+                        onNextDesign = { leave ->
+                            val next = nextDesign
+                            nextDesign = null
+                            if (leave && next != null) {
+                                backStack.removeLastOrNull()
+                                openOnce(next)
+                            }
+                        }
                     )
                 }
             }
@@ -320,10 +374,10 @@ fun MainNavigation() {
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun paneDirective(): PaneScaffoldDirective {
+private fun paneDirective(maxPanes: Int = Int.MAX_VALUE): PaneScaffoldDirective {
     val default = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     return PaneScaffoldDirective(
-        maxHorizontalPartitions = default.maxHorizontalPartitions,
+        maxHorizontalPartitions = default.maxHorizontalPartitions.coerceAtMost(maxPanes),
         horizontalPartitionSpacerSize = default.horizontalPartitionSpacerSize,
         maxVerticalPartitions = default.maxVerticalPartitions,
         verticalPartitionSpacerSize = default.verticalPartitionSpacerSize,

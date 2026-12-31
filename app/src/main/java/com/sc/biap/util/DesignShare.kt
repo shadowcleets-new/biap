@@ -36,12 +36,14 @@ import kotlinx.coroutines.withContext
 data class ShareOptions(val prices: Boolean = true, val stockCounts: Boolean = false)
 
 object DesignShare {
+    private const val MAX_FILE_NAME = 80
 
     // #region Pure text rules
+
     /** "L 8 · XL 6 · 3XL 4" - only sizes with stock, smallest first. Empty when nothing is in stock. */
     fun sizesInStock(design: Design, withCounts: Boolean = true): String = design.sizeInventories
         .filter { it.stock > 0 }
-        .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
+        .let { inStock -> SizeUtils.bySize(inStock) { it.size } }
         .joinToString(" · ") { if (withCounts) "${SizeUtils.label(it.size)} ${it.stock}" else SizeUtils.label(it.size) }
 
     /** "₹1,150" or "₹1,150 – ₹1,275", over sizes in stock; null when none is priced. */
@@ -59,6 +61,9 @@ object DesignShare {
         sizesInStock(design, options.stockCounts).ifBlank { "Currently out of stock" }.let { add("Sizes: $it") }
         if (options.prices) priceRange(design)?.let { add("Price: $it") }
     }.joinToString("\n")
+
+    /** A name the person who gets the file can recognise, without what a file name cannot hold. */
+    fun fileName(name: String, extension: String): String = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").trim().take(MAX_FILE_NAME).trim().ifEmpty { "BIAP" } + "." + extension
     // #endregion
 
     // #region Photo + card rendering
@@ -147,7 +152,7 @@ object DesignShare {
     suspend fun cardFile(context: Context, design: Design, options: ShareOptions): File = withContext(Dispatchers.IO) {
         val photo = coverFile(context, design)?.let { decode(it, 1080) }
         val card = renderCard(design, photo, options)
-        shareDir(context).resolve("design-card.png").also { out ->
+        shareDir(context).resolve(fileName(design.name, "png")).also { out ->
             out.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }

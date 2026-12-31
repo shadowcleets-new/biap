@@ -8,7 +8,6 @@ package com.sc.biap.ui.main
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -57,20 +57,21 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -93,8 +94,9 @@ import com.sc.biap.Settings
 import com.sc.biap.WorkManagement
 import com.sc.biap.data.AccessLevel
 import com.sc.biap.data.DefaultDataRepository
+import com.sc.biap.data.Design
 import com.sc.biap.data.SyncStatus
-import com.sc.biap.data.company.CompanyRoot
+import com.sc.biap.reminders.LaunchLink
 import com.sc.biap.reminders.WeeklyReminder
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
@@ -106,15 +108,26 @@ import com.sc.biap.ui.buyer.rememberShelf
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.ErrorState
 import com.sc.biap.ui.components.FabClearance
+import com.sc.biap.ui.components.ListMaxWidth
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.contentWidth
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.showUndo
 import com.sc.biap.ui.components.showsNavigationRail
 import com.sc.biap.ui.hub.BusinessHubScreen
 import com.sc.biap.ui.orders.OrderRequests
 import com.sc.biap.ui.orders.OrdersEmptyState
 import com.sc.biap.ui.orders.OrdersList
+import com.sc.biap.ui.orders.cancelledMessage
+import com.sc.biap.ui.orders.rememberSupplierRequests
+import com.sc.biap.update.HoldUpdate
 import com.sc.biap.util.CataloguePdf
 import com.sc.biap.util.DesignShare
+import com.sc.biap.util.scanLabel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -127,49 +140,29 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
-    // THE BAR FLOATS OVER THE CATALOGUE RATHER THAN CARVING A STRIP OUT OF IT.
-    //
-    // An opaque bar costs a band of screen permanently, on a list whose whole job is to show
-    // as many designs at once as it can. Transparent, the designs run to the bottom edge and
-    // scroll out underneath it.
-    //
-    // The gradient is what makes that readable. A label sitting directly on a scrolling
-    // photograph is unreadable at exactly the wrong moments, so the content fades into the
-    // surface colour as it passes behind: solid where the labels are, nothing at the top
-    // edge, so there is no visible line across the screen either.
-    val scheme = MaterialTheme.colorScheme
+private fun MainNavigationBar(
+    selected: MainTab,
+    onSelect: (MainTab) -> Unit,
+    /** Order requests waiting for a decision, counted on the Orders tab. */
+    waiting: Int
+) {
     val windowSize = currentWindowAdaptiveInfoV2().windowSizeClass
     // Icon beside label on a medium window. Not above it: there the list sits in a narrow pane.
     val horizontal = windowSize.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
         !windowSize.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    Box(
-        modifier = Modifier.background(
-            Brush.verticalGradient(
-                // Clear at the top so there is no line across the screen, and fully solid by
-                // the time the labels start. The first attempt faded to 93% and a design
-                // card read straight through the words - which looks like a bug, not like
-                // space. The fade has to finish ABOVE the text, not behind it.
-                0f to Color.Transparent,
-                0.30f to scheme.surface.copy(alpha = 0.75f),
-                0.52f to scheme.surface,
-                1f to scheme.surface
-            )
-        )
+    ShortNavigationBar(
+        // Solid: designs scrolling behind the labels made them hard to read.
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        arrangement = if (horizontal) ShortNavigationBarArrangement.Centered else ShortNavigationBarArrangement.EqualWeight
     ) {
-        ShortNavigationBar(
-            containerColor = Color.Transparent,
-            arrangement = if (horizontal) ShortNavigationBarArrangement.Centered else ShortNavigationBarArrangement.EqualWeight
-        ) {
-            visibleTabs().forEach { tab ->
-                ShortNavigationBarItem(
-                    selected = selected == tab,
-                    onClick = { onSelect(tab) },
-                    icon = { Icon(if (selected == tab) tab.selectedIcon else tab.icon, contentDescription = null) },
-                    label = { Text(tab.title, maxLines = 1) },
-                    iconPosition = if (horizontal) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top
-                )
-            }
+        visibleTabs().forEach { tab ->
+            ShortNavigationBarItem(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                icon = { TabIcon(tab, selected == tab, waiting) },
+                label = { Text(tab.title, maxLines = 1) },
+                iconPosition = if (horizontal) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top
+            )
         }
     }
 }
@@ -177,12 +170,16 @@ private fun MainNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
 @Composable
 fun defaultMainScreenViewModel(): MainScreenViewModel {
     val context = LocalContext.current.applicationContext
-    return viewModel { MainScreenViewModel(DefaultDataRepository.getInstance(context)) }
+    return viewModel {
+        val repository = DefaultDataRepository.getInstance(context)
+        MainScreenViewModel(repository) { repository.arrivedStock }
+    }
 }
 
 // Component metrics: intrinsic sizes, deliberately off the AtelierSpacing scale, which
 // governs layout rhythm rather than component size.
 private const val SEARCH_FOCUS_DELAY_MS = 600L
+private const val NEW_ORDER_WAIT_MS = 1_500L
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -190,7 +187,14 @@ fun MainScreen(
     onItemClick: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MainScreenViewModel = defaultMainScreenViewModel(),
-    tabs: MainTabState = rememberMainTabState()
+    tabs: MainTabState = rememberMainTabState(),
+    /** Said once, after an order was placed, changed or cancelled on its own screen. */
+    notice: String? = null,
+    /** With [notice]: it was a new order, so the list goes to the top where its card is. */
+    orderPlaced: Boolean = false,
+    onNoticeShown: () -> Unit = {},
+    /** False on a wide window while a design or another screen is open beside this one. */
+    onlyScreen: Boolean = true
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     if (state !is MainScreenUiState.Loading) FirstContent.Ready()
@@ -202,7 +206,8 @@ fun MainScreen(
     // App identity, shown when there is no Google account to describe the user.
     val appIdentityLabel = remember {
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-            ?.let { it.phoneNumber ?: it.email ?: it.displayName }
+            // Firebase gives "", not null, for a number or email the account does not have.
+            ?.let { user -> listOf(user.phoneNumber, user.email, user.displayName).firstOrNull { !it.isNullOrBlank() } }
     }
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -214,6 +219,18 @@ fun MainScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // When a sync last failed, for the header: the message about it goes away by itself.
+    var syncFailedAt by rememberSaveable { mutableLongStateOf(0L) }
+
+    var showNewest by remember { mutableStateOf(false) }
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        // Not in this effect, which ends as the notice is cleared.
+        scope.launch { snackbarHostState.showSnackbar(notice) }
+        if (orderPlaced) showNewest = true
+        onNoticeShown()
+    }
 
     // Sync stopped for want of the passphrase that unwraps the sync key. Handled with a
     // dialog rather than a snackbar because it is a question, not a notification.
@@ -227,16 +244,19 @@ fun MainScreen(
             }
 
             is SyncStatus.Success -> {
+                syncFailedAt = 0L
                 snackbarHostState.showSnackbar(status.message)
                 viewModel.resetSyncStatus()
             }
 
             is SyncStatus.Error -> {
+                syncFailedAt = System.currentTimeMillis()
+                // Not Indefinite: every later message would wait behind it. The header keeps saying so.
                 val result = snackbarHostState.showSnackbar(
                     message = status.message,
-                    actionLabel = "Retry",
+                    actionLabel = "Try again",
                     withDismissAction = true,
-                    duration = SnackbarDuration.Indefinite
+                    duration = SnackbarDuration.Long
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     viewModel.syncWithGoogleDrive()
@@ -291,8 +311,17 @@ fun MainScreen(
         }
     }
 
-    // Scanning is finding by photo now; that screen also reads printed QR labels.
-    fun scanLabel() = onItemClick(com.sc.biap.FindByPhoto)
+    fun openScanner() = scanLabel(
+        activityContext,
+        onFound = { id, size ->
+            if ((state as? MainScreenUiState.Success)?.all?.any { it.id == id } == true) {
+                onItemClick(DesignDetail(id, openSize = size))
+            } else {
+                scope.launch { snackbarHostState.showSnackbar("The design on that label is not in Inventory") }
+            }
+        },
+        onProblem = { scope.launch { snackbarHostState.showSnackbar(it) } }
+    )
 
     // The weekly stock reminder is on by default, so ask once for permission to show it -
     // the first time something is actually low, and saying why before Android asks.
@@ -305,14 +334,21 @@ fun MainScreen(
     }
     val somethingLow = (state as? MainScreenUiState.Success)?.summary?.isClear == false
     var explainReminders by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(somethingLow) {
-        if (somethingLow && android.os.Build.VERSION.SDK_INT >= 33 && WeeklyReminder.isOn(activityContext) &&
+    // Never over a design being read or edited beside the list, or over another tab.
+    val mayAsk = onlyScreen && tabs.tab == MainTab.INVENTORY
+    LaunchedEffect(somethingLow, mayAsk) {
+        if (somethingLow && mayAsk && android.os.Build.VERSION.SDK_INT >= 33 && WeeklyReminder.isOn(activityContext) &&
             !reminderPrefs.getBoolean("asked_notifications", false)
         ) {
-            explainReminders = true
+            // Not over the very first look at Inventory: the next time it opens.
+            if (reminderPrefs.getBoolean("seen_low_stock", false)) {
+                explainReminders = true
+            } else {
+                reminderPrefs.edit().putBoolean("seen_low_stock", true).apply()
+            }
         }
     }
-    if (explainReminders) {
+    if (explainReminders && mayAsk) {
         val answered = {
             explainReminders = false
             reminderPrefs.edit().putBoolean("asked_notifications", true).apply()
@@ -320,7 +356,7 @@ fun MainScreen(
         AlertDialog(
             onDismissRequest = answered,
             title = { Text("Get low stock reminders?") },
-            text = { Text("BIAP can tell you on Mondays which designs are running low or out of stock") },
+            text = { Text("BIAP can tell you every Monday at 10 am how many designs are running low or out of stock. You can change this later in Settings.") },
             confirmButton = {
                 TextButton(
                     shapes = ButtonDefaults.shapes(),
@@ -344,7 +380,14 @@ fun MainScreen(
     // Long-pressed size: design id and size. The count shown is read live from the data,
     // so each -1 / +1 is visible the moment it is saved.
     var nudging by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(viewModel) { viewModel.moved.collect { snackbarHostState.showSnackbar(it) } }
+
+    // The dialog would cover a snackbar, so its messages wait until it is closed.
+    suspend fun sayAfterNudging(message: String) {
+        snapshotFlow { nudging }.first { it == null }
+        snackbarHostState.showSnackbar(message)
+    }
+    LaunchedEffect(viewModel) { viewModel.moved.collectLatest { sayAfterNudging(it) } }
+    LaunchedEffect(viewModel) { viewModel.cancelled.collect { snackbarHostState.showSnackbar(it) } }
     nudging?.let { (designId, size) ->
         val design = (state as? MainScreenUiState.Success)?.all?.firstOrNull { it.id == designId }
         val inventory = design?.sizeInventories?.firstOrNull { it.size == size }
@@ -357,7 +400,7 @@ fun MainScreen(
                 stock = inventory.stock,
                 onNudge = { delta ->
                     scope.launch {
-                        viewModel.nudgeStock(designId, size, delta)?.let { snackbarHostState.showSnackbar(it) }
+                        viewModel.nudgeStock(designId, size, delta)?.let { sayAfterNudging(it) }
                     }
                 },
                 onDismiss = { nudging = null }
@@ -365,14 +408,16 @@ fun MainScreen(
         }
     }
 
-    var exportingCatalogue by remember { mutableStateOf(false) }
-    if (exportingCatalogue) {
-        val all = (state as? MainScreenUiState.Success)?.matching.orEmpty()
+    var exportingCatalogue by rememberSaveable { mutableStateOf(false) }
+    val exportable = (state as? MainScreenUiState.Success)?.matching
+    if (exportingCatalogue && exportable != null) {
+        val all: List<Design> = exportable
         val inStock = remember(all) { CataloguePdf.designsFor(all) }
         if (inStock.isEmpty()) {
             LaunchedEffect(Unit) {
                 exportingCatalogue = false
-                snackbarHostState.showSnackbar("No designs in stock to put in a catalogue")
+                // Not in this effect, which ends with the line above.
+                scope.launch { snackbarHostState.showSnackbar("No designs in stock to put in a catalogue") }
             }
         } else {
             CatalogueExportSheet(
@@ -383,9 +428,18 @@ fun MainScreen(
                     scope.launch {
                         // Photos may need fetching from Drive, so say something is happening.
                         val note = launch { snackbarHostState.showSnackbar("Preparing catalogue of ${designs.size} designs…") }
-                        val pdf = CataloguePdf.build(activityContext, designs, options)
-                        note.cancel()
-                        DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
+                        try {
+                            val pdf = CataloguePdf.build(activityContext, designs, options)
+                            DesignShare.share(activityContext, pdf, "application/pdf", title = "Share catalogue")
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("MainScreen", "catalogue not shared", e)
+                            note.cancel()
+                            snackbarHostState.showSnackbar("The catalogue could not be made. Check the space on this phone and try again.")
+                        } finally {
+                            note.cancel()
+                        }
                     }
                 }
             )
@@ -393,6 +447,7 @@ fun MainScreen(
     }
 
     passphrasePrompt?.let { prompt ->
+        HoldUpdate()
         SyncPassphraseDialog(
             isNewPassphrase = prompt.isNewPassphrase,
             onConfirm = { entered ->
@@ -453,10 +508,11 @@ fun MainScreen(
                             if (piecesWithKarigars > 0) " · $piecesWithKarigars with karigars" else ""
                         // A photo not yet in Drive outranks the sync time: it is the one thing
                         // here that can still be lost.
-                        val tail = when (photosNotBackedUp) {
-                            0 -> syncStamp(syncedAt, System.currentTimeMillis(), use24Hour)
-                            1 -> "1 photo not backed up"
-                            else -> "$photosNotBackedUp photos not backed up"
+                        val tail = when {
+                            photosNotBackedUp == 1 -> "1 photo not backed up"
+                            photosNotBackedUp > 1 -> "$photosNotBackedUp photos not backed up"
+                            syncFailedAt > syncedAt -> "Could not sync. Pull down to try again"
+                            else -> syncStamp(syncedAt, System.currentTimeMillis(), use24Hour)
                         }
                         "$designs$withKarigars · $tail"
                     }
@@ -464,7 +520,12 @@ fun MainScreen(
             }
         }
     }
-    // Followed here rather than in the tab, so switching tabs does not load it again.
+    // Followed here rather than in the tabs, so switching tabs does not load them again.
+    val requests = rememberSupplierRequests()
+    SideEffect { tabs.waiting = requests?.waiting.orEmpty().size }
+    val requestsById = remember(requests) { requests?.all.orEmpty().associateBy { it.id } }
+    // The request a tapped notification is about, until its tab has shown it.
+    var openRequest by rememberSaveable { mutableStateOf<String?>(null) }
     val shelf = if (com.sc.biap.ui.isShop()) rememberShelf() else null
     val supplierStatusLine = when (shelf) {
         is Shelf.Ready -> shelf.supplier.ifBlank { "Your supplier" } +
@@ -501,6 +562,16 @@ fun MainScreen(
     val tabStates = rememberSaveableStateHolder()
     val ordersListState = rememberLazyListState()
     val supplierListState = rememberLazyListState()
+    var openedOrders by rememberSaveable { mutableStateOf<List<String>>(ArrayList()) }
+    val ordersAtTop by remember { derivedStateOf { !ordersListState.canScrollBackward } }
+    // The new card can arrive a moment after the screen, above whatever was at the top: so once
+    // now, and again if the first order changes.
+    LaunchedEffect(showNewest, orders.firstOrNull()?.id) {
+        if (!showNewest) return@LaunchedEffect
+        ordersListState.scrollToItem(0)
+        delay(NEW_ORDER_WAIT_MS)
+        showNewest = false
+    }
 
     // Re-tapping the current tab goes back to the top.
     LaunchedEffect(tabs) {
@@ -523,6 +594,8 @@ fun MainScreen(
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val launchLink by com.sc.biap.reminders.LaunchLink.pending.collectAsStateWithLifecycle()
     val locked by AppLock.isLocked.collectAsStateWithLifecycle()
+    val shop = com.sc.biap.ui.isShop()
+    val canEdit = com.sc.biap.ui.editsCatalogue()
     LaunchedEffect(launchLink, locked, state is MainScreenUiState.Success) {
         val link = launchLink ?: return@LaunchedEffect
         val loaded = state as? MainScreenUiState.Success ?: return@LaunchedEffect
@@ -534,15 +607,24 @@ fun MainScreen(
                     ?.takeIf { id -> loaded.all.any { it.id == id } }
                     ?.let { onItemClick(DesignDetail(it)) }
 
+            LaunchLink.REQUEST_HOST -> LaunchLink.requestId(link.lastPathSegment)?.let {
+                tabs.select(if (shop) MainTab.SUPPLIER else MainTab.ORDERS)
+                openRequest = it
+            }
+
             else -> when (link.lastPathSegment) {
                 "attention" -> {
                     tabs.select(MainTab.INVENTORY)
                     viewModel.showAttention()
                 }
 
-                "scan" -> scanLabel()
+                "scan" -> openScanner()
 
-                // "add" and "order" are opened by MainNavigation, from whatever screen is showing.
+                // MainNavigation opens these, from whatever screen is showing, for those who may.
+                "add", "order" -> if (!canEdit) {
+                    scope.launch { snackbarHostState.showSnackbar("Your role can look at designs and orders, but not add them") }
+                }
+
                 "search" -> {
                     tabs.select(MainTab.INVENTORY)
                     // The field is composed with the tab, and the window only takes the
@@ -550,7 +632,7 @@ fun MainScreen(
                     // own coroutine: clearing the link above restarts this effect, which
                     // would cancel a wait made here before it finished.
                     scope.launch {
-                        kotlinx.coroutines.delay(SEARCH_FOCUS_DELAY_MS)
+                        delay(SEARCH_FOCUS_DELAY_MS)
                         runCatching { searchFocus.requestFocus() }
                         keyboard?.show()
                     }
@@ -570,7 +652,7 @@ fun MainScreen(
                 message = "Google Drive needs re-approval to back up your data",
                 actionLabel = "Approve",
                 withDismissAction = true,
-                duration = SnackbarDuration.Indefinite
+                duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
                 AppLock.beginTrustedFlow()
@@ -679,6 +761,11 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
                         ) {
+                            if (tab == MainTab.INVENTORY) {
+                                CircleAction(onClick = { onItemClick(com.sc.biap.FindByPhoto) }) {
+                                    Icon(Icons.Default.ImageSearch, contentDescription = "Find by photo")
+                                }
+                            }
                             // Sharing the catalogue is something you do FROM the catalogue, so it
                             // sits on it rather than in the account menu.
                             if (tab == MainTab.INVENTORY && com.sc.biap.ui.canShare()) {
@@ -707,7 +794,7 @@ fun MainScreen(
                                     onDismiss = { showMenu = false },
                                     accountLabel = currentUser?.email
                                         ?: appIdentityLabel
-                                        ?: "Signed in",
+                                        ?: "your BIAP account",
                                     isSyncing = isSyncing,
                                     canManageAccess = myAccessLevel.canManageAccess,
                                     canSeeWorkshop = com.sc.biap.ui.seesWorkshop(),
@@ -756,7 +843,10 @@ fun MainScreen(
             // Shrinks to a round "+" once the catalogue is scrolled, so it stops sitting over
             // every row's sizes; back at the top it says what it adds again.
             val label = if (tab == MainTab.INVENTORY) "Add design" else "New order"
-            val expanded = tab != MainTab.INVENTORY || catalogueAtTop
+            // The same once an order is open, so it does not sit over the order's own buttons.
+            // And always on a phone on its side, where the label would cover the first design.
+            val expanded = !isShortWindow() &&
+                if (tab == MainTab.INVENTORY) catalogueAtTop else ordersAtTop && orders.none { it.id in openedOrders }
             MediumExtendedFloatingActionButton(
                 onClick = {
                     onItemClick(if (tab == MainTab.INVENTORY) AddDesign else NewOrder())
@@ -768,7 +858,7 @@ fun MainScreen(
         },
         bottomBar = {
             // A wide window has the rail instead, outside this screen.
-            if (!showsNavigationRail()) MainNavigationBar(selected = tab, onSelect = tabs::select)
+            if (!showsNavigationRail()) MainNavigationBar(selected = tab, onSelect = tabs::select, waiting = tabs.waiting)
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
@@ -816,32 +906,23 @@ fun MainScreen(
                                     state = viewModel.searchField,
                                     modifier = Modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro),
                                     fieldModifier = Modifier.focusRequester(searchFocus),
-                                    onScan = { scanLabel() }
+                                    onScan = { openScanner() }
                                 )
 
                                 val hasDesigns = success.totalCount + success.archivedCount > 0
-                                // Needs attention is its own list across the views, so no switcher then.
-                                if (hasDesigns && !success.filters.attentionOnly) {
+                                if (hasDesigns) {
                                     StockViewSwitcher(
                                         selected = success.filters.view,
                                         counts = success.viewCounts,
                                         onSelect = { viewModel.showView(it) },
                                         modifier = Modifier.padding(horizontal = AtelierSpacing.Base)
                                     )
-                                } else if (success.filters.attentionOnly) {
-                                    TextButton(shapes = ButtonDefaults.shapes(), onClick = { viewModel.toggleAttentionFilter() }) {
-                                        Text("Back to ${success.filters.view.label}")
-                                    }
                                 }
 
                                 CatalogueMatchCount(
                                     count = data.designs.size,
                                     // "Showing X of Y" is within the open view.
-                                    totalCount = if (success.filters.attentionOnly) {
-                                        success.totalCount
-                                    } else {
-                                        success.viewCounts[success.filters.view] ?: 0
-                                    },
+                                    totalCount = success.viewTotal,
                                     query = searchQuery,
                                     filters = success.filters
                                 )
@@ -850,7 +931,6 @@ fun MainScreen(
                                     CatalogueEmptyState(
                                         query = searchQuery,
                                         filters = success.filters,
-                                        onAddDesign = { onItemClick(AddDesign) },
                                         onClearFilters = { viewModel.clearFilters() },
                                         onClearSearch = { viewModel.updateSearchQuery("") },
                                         hasDesigns = hasDesigns,
@@ -876,11 +956,14 @@ fun MainScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)) {
-                                            AttentionBand(
-                                                summary = success.summary,
-                                                isActive = success.filters.attentionOnly,
-                                                onClick = { viewModel.toggleAttentionFilter() }
-                                            )
+                                            // It counts the whole of Inventory, so only over the whole list.
+                                            if (searchQuery.isBlank() && success.filters.view == StockView.IN_STOCK && success.filters.category == null) {
+                                                AttentionBand(
+                                                    summary = success.summary,
+                                                    isActive = success.filters.attentionOnly,
+                                                    onClick = { viewModel.toggleAttentionFilter() }
+                                                )
+                                            }
                                             CatalogueFilterRow(
                                                 filters = success.filters,
                                                 categories = success.categories,
@@ -897,18 +980,29 @@ fun MainScreen(
                                 onKarigarsAndActivities = { onItemClick(KarigarActivities) },
                                 onWorkManagement = { onItemClick(WorkManagement) },
                                 onSettings = { onItemClick(com.sc.biap.HubSettings) },
-                                modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
+                                modifier = Modifier.contentWidth(ListMaxWidth).padding(bottom = paddingValues.calculateBottomPadding())
                             )
 
                             MainTab.SUPPLIER -> shelf?.let {
-                                SupplierTab(it, bottomClearance = paddingValues.calculateBottomPadding(), listState = supplierListState)
+                                SupplierTab(
+                                    it,
+                                    bottomClearance = paddingValues.calculateBottomPadding(),
+                                    modifier = Modifier.contentWidth(ListMaxWidth),
+                                    listState = supplierListState,
+                                    openRequest = openRequest,
+                                    onRequestOpened = { openRequest = null }
+                                )
                             }
 
-                            MainTab.ORDERS -> Column(Modifier.fillMaxSize()) {
+                            MainTab.ORDERS -> Column(Modifier.fillMaxSize().contentWidth(ListMaxWidth)) {
                                 // The supplier decides buyers' requests; a shop's tab is its own sales.
-                                val companyPrefix by CompanyRoot.prefix.collectAsStateWithLifecycle()
-                                if (!com.sc.biap.ui.isShop() && com.sc.biap.ui.canShare() && companyPrefix == "${CompanyRoot.MOVED_TO}/") {
-                                    OrderRequests(CompanyRoot.CID, onMessage = { scope.launch { snackbarHostState.showSnackbar(it) } })
+                                if (requests != null) {
+                                    OrderRequests(
+                                        requests,
+                                        openId = openRequest,
+                                        onOpened = { openRequest = null },
+                                        onMessage = { scope.launch { snackbarHostState.showSnackbar(it) } }
+                                    )
                                 }
                                 Box(Modifier.weight(1f)) {
                                     if (loadedOrders == null) {
@@ -919,7 +1013,6 @@ fun MainScreen(
                                             // there is anything to order has nothing to do with what the
                                             // Inventory tab is currently narrowed to.
                                             hasDesigns = success.totalCount + success.archivedCount > 0,
-                                            onNewOrder = { onItemClick(NewOrder()) },
                                             modifier = Modifier
                                                 .padding(bottom = paddingValues.calculateBottomPadding())
                                                 .consumeWindowInsets(
@@ -934,9 +1027,12 @@ fun MainScreen(
                                                 paddingValues.calculateBottomPadding() + FabClearance,
                                             orders = orders,
                                             designs = designsById,
+                                            requests = requestsById,
+                                            opened = openedOrders,
+                                            onOpened = { openedOrders = it },
                                             onEdit = { onItemClick(NewOrder(orderId = it.id)) },
                                             onRepeat = { onItemClick(NewOrder(repeatOf = it.id)) },
-                                            onCancel = { viewModel.cancelOrder(it.id) }
+                                            onCancel = { viewModel.cancelOrder(it.id, cancelledMessage(it.pieces)) }
                                         )
                                     }
                                 }

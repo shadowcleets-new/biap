@@ -43,7 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 data class AddDesignUiState(
     val name: String = "",
-    val category: String = AddDesignViewModel.DEFAULT_CATEGORY,
+    val category: String = "",
     /**
      * Local paths of the photographs chosen so far, cover first, capped at
      * [Design.MAX_PHOTOS].
@@ -83,13 +83,19 @@ data class DuplicatePrompt(val matches: List<Design>, val fromSave: Boolean, val
 
 data class Reused(val designId: String, val notice: String)
 
+private const val MAX_CATEGORIES_OFFERED = 6
+
+/** The categories on [designs], most used first. */
+internal fun usedCategories(designs: List<Design>): List<String> = designs.map { it.category.trim() }.filter { it.isNotEmpty() }
+    .groupingBy { it }.eachCount().entries
+    .sortedByDescending { it.value }.map { it.key }.take(MAX_CATEGORIES_OFFERED)
+
 class AddDesignViewModel(
     private val repository: DataRepository,
     private val photos: PhotoSearch? = null,
     private val thresholds: () -> PhotoThresholds? = { null }
 ) : ViewModel() {
     companion object {
-        const val DEFAULT_CATEGORY = "Salwar Kameez"
         private const val SAVE_WAIT_MS = 2_000L
         private const val SPINNER_AFTER_MS = 200L
     }
@@ -104,7 +110,9 @@ class AddDesignViewModel(
 
     /** The name and category fields' own text; [uiState] mirrors them. */
     val nameField = TextFieldState()
-    val categoryField = TextFieldState(DEFAULT_CATEGORY)
+
+    /** Starts empty: a category filled in for you is easily left wrong. [categories] are one tap. */
+    val categoryField = TextFieldState()
     private val sizeCache = mutableMapOf<String, SizeInventory>()
 
     /** Matches already shown, so leaving the name field again does not reopen the sheet. */
@@ -198,6 +206,10 @@ class AddDesignViewModel(
         refreshPhotos()
     }
 
+    fun makeCover(index: Int) {
+        _uiState.update { it.copy(photoPaths = it.photoPaths.withCover(index)) }
+    }
+
     fun restoreCustomField(key: String, value: String, index: Int) {
         _uiState.update { it.copy(customFields = it.customFields.withFieldAt(key, value, index)) }
     }
@@ -244,6 +256,12 @@ class AddDesignViewModel(
         .map { attributeVocabulary(it.designs) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Categories already used, most used first, to pick instead of retype. */
+    val categories: StateFlow<List<String>> = repository.biData
+        .map { usedCategories(it.designs) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun updateCustomFieldValue(key: String, value: String) {
         _uiState.update { current ->

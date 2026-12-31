@@ -6,10 +6,10 @@
  * the title and its status line, the search field, the attention band, the filter chips, the
  * scrolling list, and the three different kinds of nothing the screen can show.
  *
- * THE ONE SATURATED MOMENT:
- *   Only the attention band uses a fully saturated role, and only when something is actually
- *   wrong. When every size is stocked it drops to a tonal container and says so. That is the
- *   whole discipline - if a red screen is normal, a red screen means nothing.
+ * THE ONE WARNING:
+ *   Only the attention band uses an error role, and only when something is actually wrong. When
+ *   every size is stocked it drops to a quiet container and says so. It is the error container,
+ *   not the full error colour, which in dark is a pale pink that glares over the designs.
  *
  * FILLED, NEVER OUTLINED:
  *   The chips drop their border and the search field is built by hand, because the stock
@@ -21,15 +21,19 @@ package com.sc.biap.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,7 +42,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -64,6 +67,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -88,6 +92,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -106,7 +111,7 @@ import com.sc.biap.ui.rememberDesignImage
 import com.sc.biap.ui.rememberPerformanceProfile
 import com.sc.biap.util.SizeUtils
 
-private val BadgeSize = 52.dp
+private val BadgeSize = 36.dp
 
 /**
  * Every control in the header row is this size.
@@ -220,7 +225,9 @@ fun CatalogueSearchField(
                 Text(
                     placeholder ?: "Name, fabric, colour, size",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             BasicTextField(
@@ -266,7 +273,7 @@ fun CatalogueMatchCount(
     if (!searching && !filters.isAny) return
 
     val matches = "$count ${if (count == 1) "match" else "matches"}"
-    val where = if (filters.attentionOnly) "" else " in ${filters.view.label}"
+    val where = " in ${filters.view.label}"
     val label = when {
         searching && filters.isAny -> "$matches$where · filtered"
         searching -> "$matches$where"
@@ -277,10 +284,14 @@ fun CatalogueMatchCount(
         text = label,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Micro)
+        modifier = modifier.padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact)
     )
 }
 
+/**
+ * How many designs want looking at; a tap lists them. Gone once that list is showing: the ticked
+ * "Needs attention" filter says the same, and unticking it brings everything back.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AttentionBand(
@@ -289,23 +300,24 @@ fun AttentionBand(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (isActive) return
     val scheme = MaterialTheme.colorScheme
     val clear = summary.isClear
 
-    val container = if (clear) scheme.secondaryContainer else scheme.error
-    val content = if (clear) scheme.onSecondaryContainer else scheme.onError
+    val container = if (clear) scheme.secondaryContainer else scheme.errorContainer
+    val content = if (clear) scheme.onSecondaryContainer else scheme.onErrorContainer
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(AtelierShapes.CornerLarge)
+            .clip(AtelierShapes.CornerMedium)
             .background(container)
             .then(
-                if (clear) Modifier else Modifier.toggleable(value = isActive, role = Role.Button, onValueChange = { onClick() })
+                if (clear) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Show only these", onClick = onClick)
             )
-            .padding(AtelierSpacing.Base),
+            .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)
+        horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
     ) {
         Box(
             modifier = Modifier
@@ -319,7 +331,7 @@ fun AttentionBand(
             } else {
                 Text(
                     text = summary.designsNeedingAttention.toString(),
-                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                     color = content
                 )
             }
@@ -333,7 +345,7 @@ fun AttentionBand(
                         (if (summary.designsNeedingAttention == 1) "design needs" else "designs need") +
                         " attention"
                 },
-                style = MaterialTheme.typography.titleMediumEmphasized,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 color = content
             )
             Text(
@@ -344,10 +356,9 @@ fun AttentionBand(
                     buildList {
                         if (summary.designsOut > 0) add("${summary.designsOut} out of stock")
                         if (summary.designsLow > 0) add("${summary.designsLow} running low")
-                        if (isActive) add("showing only these")
                     }.joinToString(" · ")
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = content
             )
         }
@@ -365,7 +376,11 @@ fun StockViewSwitcher(
     onSelect: (StockView) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    // As tall as the tallest, so a label that wraps at large text does not leave them uneven.
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
         StockView.entries.forEachIndexed { index, view ->
             ToggleButton(
                 checked = view == selected,
@@ -376,7 +391,7 @@ fun StockViewSwitcher(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 contentPadding = PaddingValues(horizontal = AtelierSpacing.Micro, vertical = AtelierSpacing.Micro),
-                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
+                modifier = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.RadioButton }
             ) {
                 Text("${view.label}\n${counts[view] ?: 0}", textAlign = TextAlign.Center)
             }
@@ -478,33 +493,37 @@ fun CatalogueList(
     val profile = rememberPerformanceProfile()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = AtelierSpacing.Base,
-            end = AtelierSpacing.Base,
-            top = AtelierSpacing.Micro,
-            bottom = bottomClearance
-        ),
-        verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
-    ) {
-        item(key = "header") { header() }
-        // contentType tells LazyColumn every row is the same shape, so a row scrolling in
-        // reuses the slot of one scrolling out rather than being built from nothing.
-        items(designs, key = { it.id }, contentType = { "design" }) { design ->
-            CatalogueRow(
-                design = design,
-                onClick = { onOpenDesign(design) },
-                onSizeClick = { size -> onOpenSize(design, size) },
-                onSizeLongPress = { size -> onNudgeSize(design, size) },
-                modifier = if (profile == PerformanceProfile.HIGH_FIDELITY) {
-                    Modifier.animateItem(fadeInSpec = fade, placementSpec = move, fadeOutSpec = fade)
-                } else {
-                    Modifier
-                }
-            ) { size -> DesignThumbnail(design, size) }
+    Box(modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = AtelierSpacing.Base,
+                end = AtelierSpacing.Base,
+                top = AtelierSpacing.Micro,
+                bottom = bottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
+        ) {
+            item(key = "header") { header() }
+            // contentType tells LazyColumn every row is the same shape, so a row scrolling in
+            // reuses the slot of one scrolling out rather than being built from nothing.
+            items(designs, key = { it.id }, contentType = { "design" }) { design ->
+                CatalogueRow(
+                    design = design,
+                    onClick = { onOpenDesign(design) },
+                    onSizeClick = { size -> onOpenSize(design, size) },
+                    onSizeLongPress = { size -> onNudgeSize(design, size) },
+                    modifier = if (profile == PerformanceProfile.HIGH_FIDELITY) {
+                        Modifier.animateItem(fadeInSpec = fade, placementSpec = move, fadeOutSpec = fade)
+                    } else {
+                        Modifier
+                    }
+                ) { size -> DesignThumbnail(design, size) }
+            }
         }
+        // Something is scrolled away under the views above, so it does not look cut off.
+        if (listState.canScrollBackward) HorizontalDivider()
     }
 }
 
@@ -570,7 +589,6 @@ fun DesignThumbnail(design: Design, size: Dp) {
 fun CatalogueEmptyState(
     query: String,
     filters: CatalogueFilters,
-    onAddDesign: () -> Unit,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
     onClearSearch: () -> Unit = {},
@@ -592,7 +610,7 @@ fun CatalogueEmptyState(
     EmptyState(
         icon = if (searching) Icons.Default.SearchOff else Icons.Default.Checkroom,
         title = when {
-            searching -> if (filters.attentionOnly) "No matches" else "No matches in ${filters.view.label}"
+            searching -> "No matches in ${filters.view.label}"
             filtered -> "Nothing to show"
             !hasDesigns -> "No designs yet"
             filters.view == StockView.ARCHIVED -> "Nothing archived"
@@ -602,25 +620,20 @@ fun CatalogueEmptyState(
         body = when {
             searching && filtered -> "Nothing matches \"$query\" with these filters. Try a $searchBy."
             searching -> "Nothing here matches \"$query\". Check the other views above, or try a $searchBy."
-            filtered -> "No design fits the filters you have on"
+            filtered -> "No design in ${filters.view.label} fits the filters you have on"
             hasDesigns && filters.view == StockView.ARCHIVED -> "Designs you archive are kept here"
             hasDesigns && filters.view == StockView.OUT_OF_STOCK -> "A design with no pieces left in any size is listed here"
             hasDesigns -> "Designs with no pieces left are under Out of stock"
-            edits -> "Inventory is empty. Add a design with its $withWhat to start tracking stock."
+            edits -> "Tap Add design to enter one with its $withWhat and start tracking stock."
             else -> "Designs appear here once someone adds them"
         },
         modifier = modifier.fillMaxSize(),
         actionLabel = when {
             searching -> "Clear search"
             filtered -> "Clear filters"
-            edits && !hasDesigns -> "Add first design"
             else -> null
         },
-        onAction = when {
-            searching -> onClearSearch
-            filtered -> onClearFilters
-            else -> onAddDesign
-        }
+        onAction = if (searching) onClearSearch else onClearFilters
     )
 }
 

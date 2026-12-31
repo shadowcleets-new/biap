@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil3.compose.AsyncImage
 import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierShapes
@@ -84,19 +87,44 @@ import kotlinx.coroutines.withContext
 
 // #endregion
 
+/** The microphone while a note is recorded. A form holds one, so saving can [stop] it and attach the note. */
+class VoiceRecording {
+    internal var recorder by mutableStateOf<MediaRecorder?>(null)
+    internal var file: File? = null
+
+    val active: Boolean get() = recorder != null
+
+    /** Ends the recording: the note's path, or null when none was running or nothing was heard. */
+    fun stop(): String? {
+        val rec = recorder ?: return null
+        // stop() throws when nothing was captured - a tap-and-immediately-stop. Treat that
+        // as "no note" rather than as a crash.
+        val captured = runCatching { rec.stop() }.isSuccess
+        runCatching { rec.release() }
+        recorder = null
+        val note = file
+        file = null
+        if (captured && note != null && note.length() > 0L) return note.absolutePath
+        note?.delete()
+        return null
+    }
+}
+
 @Composable
 fun MediaAttachments(
     photoPath: String?,
     voicePath: String?,
     onPhotoChange: (String?) -> Unit,
     onVoiceChange: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recording: VoiceRecording = remember { VoiceRecording() }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
 
-    var tempPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    // Kept while the camera is open, which can turn the screen.
+    var tempPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     // The file stays on disk, so removing can be undone while the form is open.
     var removedPhoto by remember { mutableStateOf<String?>(null) }
 
@@ -186,7 +214,8 @@ fun MediaAttachments(
 
         VoiceNoteControl(
             voicePath = voicePath,
-            onVoiceChange = onVoiceChange
+            onVoiceChange = onVoiceChange,
+            recording = recording
         )
     }
 }
@@ -203,13 +232,12 @@ fun MediaAttachments(
 @Composable
 private fun VoiceNoteControl(
     voicePath: String?,
-    onVoiceChange: (String?) -> Unit
+    onVoiceChange: (String?) -> Unit,
+    recording: VoiceRecording
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
 
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var recordingFile by remember { mutableStateOf<File?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
@@ -219,24 +247,6 @@ private fun VoiceNoteControl(
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var explainingMic by remember { mutableStateOf(false) }
-
-    val recording = recorder != null
-
-    fun stopRecording(keep: Boolean) {
-        val rec = recorder ?: return
-        // stop() throws when nothing was captured - a tap-and-immediately-stop. Treat that
-        // as "no note" rather than as a crash.
-        val captured = runCatching { rec.stop() }.isSuccess
-        runCatching { rec.release() }
-        recorder = null
-        val file = recordingFile
-        recordingFile = null
-        if (keep && captured && file != null && file.length() > 0L) {
-            onVoiceChange(file.absolutePath)
-        } else {
-            file?.delete()
-        }
-    }
 
     val askMic = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -250,8 +260,8 @@ private fun VoiceNoteControl(
                     start()
                 }
             }.onSuccess {
-                recorder = it
-                recordingFile = file
+                recording.recorder = it
+                recording.file = file
                 seconds = 0
                 failure = ""
             }.onFailure {
@@ -269,18 +279,22 @@ private fun VoiceNoteControl(
     }
 
     // Ticks the counter while recording, and stops it running once it is not.
-    LaunchedEffect(recording) {
-        while (recording) {
+    LaunchedEffect(recording.active) {
+        while (recording.active) {
             delay(1000)
             seconds++
         }
     }
 
+    // Leaving the app, locking the phone or turning it ends the recording but keeps the note: this
+    // runs before the form's contents are saved.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { recording.stop()?.let(onVoiceChange) }
+
     // A recorder left running when the screen goes away keeps the microphone open.
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { recorder?.stop() }
-            runCatching { recorder?.release() }
+            // Nothing is left to attach it to.
+            recording.stop()?.let { VoiceNotes.delete(context, it) }
             runCatching { player?.release() }
             removed?.let { VoiceNotes.delete(context, it) }
         }
@@ -305,8 +319,8 @@ private fun VoiceNoteControl(
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         when {
-            recording -> {
-                SmallAction(label = "Stop  ${seconds}s", icon = Icons.Default.Stop, onClick = { stopRecording(keep = true) })
+            recording.active -> {
+                SmallAction(label = "Stop  ${seconds}s", icon = Icons.Default.Stop, onClick = { recording.stop()?.let(onVoiceChange) })
                 Text(
                     "Recording",
                     style = MaterialTheme.typography.bodySmall,

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -52,9 +51,9 @@ fun ChangePassphraseDialog(
     error: String? = null,
     busy: Boolean = false
 ) {
-    val currentField = rememberTextFieldState()
-    val nextField = rememberTextFieldState()
-    val confirmField = rememberTextFieldState()
+    val currentField = rememberPassphrase()
+    val nextField = rememberPassphrase()
+    val confirmField = rememberPassphrase()
     val current = currentField.text.toString()
     val next = nextField.text.toString()
     val confirm = confirmField.text.toString()
@@ -65,7 +64,7 @@ fun ChangePassphraseDialog(
 
     PassphraseSheet(
         title = "Change backup passphrase",
-        body = "Your backup stays readable - only the passphrase protecting it changes",
+        body = "Your backup stays as it is. Only the secret words that open it change.",
         busy = busy,
         dirty = current.isNotEmpty() || next.isNotEmpty() || confirm.isNotEmpty(),
         onDismiss = onDismiss
@@ -121,8 +120,8 @@ fun ResetPassphraseDialog(
         return
     }
 
-    val nextField = rememberTextFieldState()
-    val confirmField = rememberTextFieldState()
+    val nextField = rememberPassphrase()
+    val confirmField = rememberPassphrase()
     val next = nextField.text.toString()
     val confirm = confirmField.text.toString()
     var asking by remember { mutableStateOf(false) }
@@ -134,12 +133,8 @@ fun ResetPassphraseDialog(
 
     PassphraseSheet(
         title = "Start the backup over",
-        body = "A forgotten passphrase cannot be recovered - the backup in Drive is " +
-            "encrypted with it and cannot be opened without it, by anyone.\n\n" +
-            "This replaces that unreadable backup with a fresh one made from the " +
-            "$designs on this phone. Your designs are not affected. Other devices will " +
-            "need the new passphrase, and will merge their designs back in " +
-            "when they next sync.",
+        body = "Nobody can open the old backup without its passphrase. This replaces it with a new " +
+            "one made from the $designs on this phone. Your other phones will ask for the new passphrase.",
         busy = busy,
         dirty = next.isNotEmpty() || confirm.isNotEmpty(),
         onDismiss = onDismiss
@@ -185,8 +180,8 @@ fun BackupFilePassphraseDialog(
     error: String? = null,
     busy: Boolean = false
 ) {
-    val first = rememberTextFieldState()
-    val second = rememberTextFieldState()
+    val first = rememberPassphrase()
+    val second = rememberPassphrase()
     val a = first.text.toString()
     val b = second.text.toString()
     val tooShort = a.isNotEmpty() && a.length < SyncPassphrase.MIN_LENGTH
@@ -196,11 +191,11 @@ fun BackupFilePassphraseDialog(
     PassphraseSheet(
         title = if (saving) "Save backup file" else "Restore from file",
         body = if (saving) {
-            "Choose a passphrase for this file. Without it the file cannot be " +
-                "opened by anyone, including you - write it down somewhere safe."
+            "Choose a passphrase for this file. Nobody can open the file without it, not even " +
+                "you, so write it down somewhere safe."
         } else {
-            "Enter the passphrase the file was saved with. Its designs are merged " +
-                "into this phone; nothing here is deleted."
+            "Type the passphrase the file was saved with. Its designs are added to " +
+                "this phone. Nothing here is deleted."
         },
         busy = busy,
         dirty = a.isNotEmpty() || b.isNotEmpty(),
@@ -234,7 +229,7 @@ private fun PassphraseSheet(
     dirty: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    AtelierSheet(onDismiss, busy = busy, dirty = dirty) {
+    AtelierSheet(onDismiss, openFully = true, busy = busy, dirty = dirty) {
         Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
@@ -249,6 +244,10 @@ private fun Fields(content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large), content = content)
 }
 
+/** Not rememberTextFieldState: that one is saved with the screen, and a passphrase must not be. */
+@Composable
+private fun rememberPassphrase(): TextFieldState = remember { TextFieldState() }
+
 @Composable
 private fun PassphraseField(state: TextFieldState, label: String, isError: Boolean = false, last: Boolean = false) {
     AuthField(
@@ -257,6 +256,7 @@ private fun PassphraseField(state: TextFieldState, label: String, isError: Boole
         required = true,
         modifier = Modifier.fillMaxWidth(),
         isError = isError,
+        errorText = if (label.startsWith("Repeat")) "The two passphrases do not match" else TOO_SHORT,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (last) ImeAction.Done else ImeAction.Next),
         secure = true,
         container = MaterialTheme.colorScheme.surfaceContainerHighest

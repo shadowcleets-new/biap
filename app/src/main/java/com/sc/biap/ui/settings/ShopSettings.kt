@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,13 +40,15 @@ import com.sc.biap.ui.components.LeaveShopDialog
 import com.sc.biap.util.SizeUtils
 // #endregion
 
+private const val NAME_LINES = 3
+
 // #region Section
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ShopSettings(onSizes: () -> Unit) {
     val shop = remember { FirebaseFirestore.getInstance().document(CompanyRoot.companyDoc()) }
     var saved by remember { mutableStateOf("") }
-    var typed by remember { mutableStateOf<String?>(null) }
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
     DisposableEffect(shop) {
         val listener = shop.addSnapshotListener { s, _ -> saved = s?.getString("name") ?: saved }
         onDispose { listener.remove() }
@@ -59,9 +62,11 @@ internal fun ShopSettings(onSizes: () -> Unit) {
         if (LocalRole.current == AccessLevel.OWNER) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                 AuthField(
-                    rememberBoundFieldState(name) { typed = it },
+                    rememberBoundFieldState(name) { typed = it.replace('\n', ' ') },
                     "Shop name",
                     modifier = Modifier.weight(1f),
+                    // Wraps, so a long name or large text is never cut.
+                    maxLines = NAME_LINES,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                 )
                 Button(
@@ -81,7 +86,7 @@ internal fun ShopSettings(onSizes: () -> Unit) {
         }
         AuthErrorLine(failed)
         FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = onSizes, modifier = Modifier.fillMaxWidth()) {
-            Text("Sizes you make: " + HouseSizes.sizes.joinToString(", ") { SizeUtils.label(it) })
+            Text("Sizes you stock: " + HouseSizes.sizes.joinToString(", ") { SizeUtils.label(it) })
         }
     }
 }

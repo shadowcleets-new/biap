@@ -2,6 +2,7 @@ package com.sc.biap.ui
 
 import com.sc.biap.data.Design
 import com.sc.biap.data.SizeInventory
+import com.sc.biap.ui.main.MoveWatch
 import com.sc.biap.ui.main.StockView
 import com.sc.biap.ui.main.movedMessage
 import com.sc.biap.ui.main.stockView
@@ -36,5 +37,24 @@ class StockViewTest {
         assertEquals("Red is under Out of stock", movedMessage(listOf(a), emptyMap(), out))
         assertNull(movedMessage(listOf(a), out, out))
         assertNull(movedMessage(listOf(a), mapOf("a" to StockView.ARCHIVED), out))
+    }
+
+    @Test fun onlyThisPhonesOwnChangesAreAnnounced() {
+        val sold = design(0)
+        val stocked = design(3)
+        val soldStock = mapOf("d" to mapOf("S0" to 0))
+        val watch = MoveWatch()
+
+        // First sign-in: an empty phone, then the company's records.
+        assertNull(watch.next(emptyList(), emptyMap()))
+        assertNull(watch.next(listOf(sold), soldStock))
+        // Restocked and sold out again here, back to exactly what had arrived.
+        assertEquals("d moved to In stock", watch.next(listOf(stocked), soldStock))
+        assertEquals("d moved to Out of stock", watch.next(listOf(sold), soldStock))
+        // Another phone restocks it.
+        assertNull(watch.next(listOf(stocked), mapOf("d" to mapOf("S0" to 3))))
+        // Another account: nothing to compare with.
+        assertNull(watch.next(null, emptyMap()))
+        assertNull(watch.next(listOf(sold), emptyMap()))
     }
 }

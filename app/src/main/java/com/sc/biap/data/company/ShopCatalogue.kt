@@ -27,6 +27,7 @@ import com.google.firebase.firestore.Source
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.storageMetadata
+import com.sc.biap.data.Bin
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.Design
 import com.sc.biap.util.DriveImageStore
@@ -35,15 +36,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 // #endregion
 
 object ShopCatalogue {
@@ -51,6 +56,8 @@ object ShopCatalogue {
     data class Buyer(val cid: String, val name: String, val active: Boolean)
 
     private const val TAG = "ShopCatalogue"
+    private const val SHARE_AGAIN_WAIT_MS = 60_000L
+    private const val SERVER_CHECK_MS = 1_000L
     private val root = CompanyRoot.MOVED_TO
     private val db get() = FirebaseFirestore.getInstance()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -61,6 +68,9 @@ object ShopCatalogue {
 
     private val _buyers = MutableStateFlow<List<Buyer>>(emptyList())
     val buyers: StateFlow<List<Buyer>> = _buyers.asStateFlow()
+
+    /** Designs an Undo is putting back in front of buyers, and who saw them before. */
+    private val sharingAgain = MutableStateFlow<Map<String, Visibility>>(emptyMap())
 
     private var listeners = listOf<ListenerRegistration>()
     private var job: Job? = null
@@ -115,7 +125,7 @@ object ShopCatalogue {
                 .collect { picture ->
                     val (designs, current, binnedAt) = picture ?: return@collect
                     // A failed write is tried again at the next change; it must not end this job.
-                    runCatching { write(context, plan(designs, current, activeBuyers(), binnedAt), current) }
+                    runCatching { write(context, plan(designs, current, activeBuyers(), binnedAt), current, background = true) }
                         .onFailure { Log.w(TAG, "copies not updated: ${it.message}") }
                 }
         }
@@ -130,6 +140,7 @@ object ShopCatalogue {
         _entries.value = emptyMap()
         _buyers.value = emptyList()
         loaded.value = emptySet()
+        sharingAgain.value = emptyMap()
     }
     // #endregion
 
@@ -137,13 +148,90 @@ object ShopCatalogue {
 
     /** "Who can see this" on a design. Null on success, else a reason to show. */
     suspend fun setVisibility(context: Context, design: Design, v: Visibility): String? = attempt {
+        // A choice made by hand outranks an Undo still on its way.
+        sharingAgain.update { it - design.id }
         write(context, listOf(ShopPlan.set(design, v, activeBuyers())), _entries.value)
     }
 
     /** "Designs this buyer sees". Null on success, else a reason to show. */
     suspend fun setBuyerDesigns(context: Context, buyer: String, shown: Set<String>, designs: List<Design>): String? = attempt {
-        write(context, ShopPlan.forBuyer(buyer, shown, designs, _entries.value, activeBuyers()), _entries.value)
+        val changes = ShopPlan.forBuyer(buyer, shown, designs, _entries.value, activeBuyers())
+        sharingAgain.update { it - changes.map { c -> c.designId }.toSet() }
+        write(context, changes, _entries.value)
     }
+
+    /** Who sees [designId] now, to remember before it is binned or archived. Null when nobody does. */
+    fun sharedWith(designId: String): Visibility? = (sharingAgain.value[designId] ?: _entries.value[designId]?.visibility)?.takeUnless { it.isNobody }
+
+    /**
+     * Undo of a move to the bin or of archiving: shares the design with exactly who saw it
+     * [before]. Only for that Undo; a design restored later is shared again by hand.
+     *
+     * It waits until the server has the design back. A copy written earlier would be removed
+     * again: by this phone, as older than the bin entry, or by one that still sees the design
+     * binned or archived. Runs on when the screen is left. Null on success, or when something
+     * newer replaced it; else a reason to show.
+     */
+    suspend fun shareAgain(context: Context, designId: String, before: Visibility): String? = scope.async {
+        sharingAgain.update { it + (designId to before) }
+        fun wanted() = sharingAgain.value[designId] == before
+        try {
+            val repo = DefaultDataRepository.getInstance(context)
+            var design: Design? = null
+            withTimeoutOrNull(SHARE_AGAIN_WAIT_MS) {
+                while (design == null && wanted()) {
+                    design = if (loaded.value.size == 2) settledOnServer(repo, designId) else null
+                    if (design == null) delay(SERVER_CHECK_MS)
+                }
+            }
+            val live = design
+            when {
+                // Shared by hand meanwhile, or signed out.
+                !wanted() -> null
+
+                live != null -> attempt {
+                    // As if there were no copy: its photos may be gone, and it needs a newer time.
+                    write(context, listOf(ShopPlan.set(live, before, activeBuyers())), emptyMap())
+                }?.let { NOT_SHARED_AGAIN }
+
+                // Binned or archived once more: nothing to share.
+                repo.biData.value.designs.none { it.id == designId && !it.isArchived } -> null
+
+                else -> NOT_SHARED_AGAIN
+            }
+        } finally {
+            sharingAgain.update { if (it[designId] == before) it - designId else it }
+        }
+    }.await()
+
+    private const val NOT_SHARED_AGAIN = "The design is back, but your buyers cannot see it. Open Who can see on its page to share it again."
+
+    /** The design, once the server has it live with its bin entry closed and dated; null until then. */
+    private suspend fun settledOnServer(repo: DefaultDataRepository, designId: String): Design? = runCatching {
+        val data = repo.biData.value
+        val design = data.designs.firstOrNull { it.id == designId && !it.isArchived } ?: return@runCatching null
+        val doc = db.document("$root/designs/$designId").get(Source.SERVER).await()
+        val live = doc.exists() && !doc.metadata.hasPendingWrites() &&
+            (doc.getLong("deletedAt") ?: 0L) == 0L &&
+            (doc.getLong("archivedAt") ?: 0L) == 0L &&
+            (doc.getLong("archiveUpdatedAt") ?: 0L) >= design.archiveUpdatedAt
+        val entry = data.bin.firstOrNull { it.id == Bin.itemEntryId(designId) }
+        when {
+            !live -> null
+
+            entry == null -> design
+
+            entry.serverAt <= 0L -> null
+
+            else -> {
+                val bin = db.document("$root/catalogue/${entry.id}").get(Source.SERVER).await()
+                val closed = !bin.metadata.hasPendingWrites() &&
+                    (bin.getLong("binnedAt") ?: 0L) == 0L &&
+                    (bin.getLong("restoredAt") ?: 0L) >= entry.restoredAt
+                design.takeIf { closed }
+            }
+        }
+    }.getOrNull()
 
     /**
      * Stop sharing with a shop: its link becomes "removed", and it is taken out of every
@@ -188,9 +276,17 @@ object ShopCatalogue {
         doc.exists() && (doc.getLong("deletedAt") ?: 0L) == 0L
     }.getOrDefault(true)
 
-    private suspend fun write(context: Context, changes: List<ShopChange>, current: Map<String, ShopEntry>) = writing.withLock {
+    private suspend fun write(
+        context: Context,
+        changes: List<ShopChange>,
+        current: Map<String, ShopEntry>,
+        background: Boolean = false
+    ) = writing.withLock {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@withLock
         for (c in changes) {
+            // Worked out before waiting for the lock: a copy written since must not be undone by
+            // it. That write brings a fresh round of its own.
+            if (background && _entries.value[c.designId] != current[c.designId]) continue
             val before = current[c.designId]?.photos.orEmpty()
             when (c) {
                 is ShopChange.Put -> {

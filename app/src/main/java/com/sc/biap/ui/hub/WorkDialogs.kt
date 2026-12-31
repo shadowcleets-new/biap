@@ -3,10 +3,10 @@
  * @description Putting work in, and taking it back out.
  *
  * THE ADDING FLOW IS A QUESTION, NOT A FORM:
- *   It opens by asking which of three things is happening, in the workshop's own words -
- *   a new design, making more, or pieces to be fixed - and only then shows the fields that
- *   question needs. A single form carrying every field for all three would make everybody
- *   read past two thirds of it every time, and it is the people who do not use the app all
+ *   It opens by asking which of four things is happening, in the workshop's own words -
+ *   a new design, making more, pieces to be fixed or sent out - and only then shows the fields that
+ *   question needs. A single form carrying every field for all of them would make everybody
+ *   read past most of it every time, and it is the people who do not use the app all
  *   day who would pay for that.
  */
 package com.sc.biap.ui.hub
@@ -33,10 +33,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -49,10 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sc.biap.data.Design
+import com.sc.biap.data.JobWork
+import com.sc.biap.data.Karigar
 import com.sc.biap.data.WorkKind
 import com.sc.biap.data.WorkLot
 import com.sc.biap.data.label
@@ -81,11 +85,13 @@ import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.ChoiceList
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.DesignRow
+import com.sc.biap.ui.components.DialogSystemBars
 import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.InputFilters
 import com.sc.biap.ui.components.MediaAttachments
 import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.VoiceRecording
 import com.sc.biap.ui.components.contentWidth
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.design.DiscardChangesDialog
@@ -108,7 +114,8 @@ private enum class AddStep(val title: String) {
     CHOOSE("Add work"),
     SAMPLE("A new design"),
     PRODUCTION("Make more"),
-    ALTERATION("Pieces to be fixed")
+    ALTERATION("Pieces to be fixed"),
+    SEND_OUT("Printing, dyeing or other work")
 }
 
 /** A full screen rather than a sheet: the forms are long, typed, and reached in two steps. */
@@ -141,9 +148,18 @@ internal fun AddWorkScreen(
         note: String,
         photo: String?,
         voice: String?
-    ) -> String?
+    ) -> String?,
+    onSendOut: suspend (
+        designId: String,
+        size: String,
+        karigar: String,
+        activity: String,
+        qty: Int,
+        note: String
+    ) -> String?,
+    onAddKarigar: suspend (name: String) -> String?
 ) {
-    var step by remember { mutableStateOf(AddStep.CHOOSE) }
+    var step by rememberSaveable { mutableStateOf(AddStep.CHOOSE) }
     var dirty by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -178,6 +194,7 @@ internal fun AddWorkScreen(
         onDismissRequest = back,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)
     ) {
+        DialogSystemBars()
         Scaffold(
             topBar = { TopAppBar(title = { Text(step.title) }, navigationIcon = { AuthBackButton(back) }) },
             contentWindowInsets = WindowInsets.safeDrawing
@@ -194,16 +211,20 @@ internal fun AddWorkScreen(
                 when (step) {
                     AddStep.CHOOSE -> Choices { step = it }
 
-                    AddStep.SAMPLE -> SampleForm(state, { dirty = it }, busy) { name, karigar, activity, note, photo, voice ->
+                    AddStep.SAMPLE -> SampleForm(state, { dirty = it }, busy, onAddKarigar) { name, karigar, activity, note, photo, voice ->
                         save { onSample(name, karigar, activity, note, photo, voice) }
                     }
 
-                    AddStep.PRODUCTION -> ProductionForm(state, { dirty = it }, busy) { designId, karigar, activity, quantities, batch, note ->
+                    AddStep.PRODUCTION -> ProductionForm(state, { dirty = it }, busy, onAddKarigar) { designId, karigar, activity, quantities, batch, note ->
                         save { onProduction(designId, karigar, activity, quantities, batch, note) }
                     }
 
-                    AddStep.ALTERATION -> AlterationForm(state, { dirty = it }, busy) { designId, size, karigar, qty, note, photo, voice ->
-                        save { onAlteration(designId, size, karigar, qty, note, photo, voice) }
+                    AddStep.ALTERATION -> StockWorkForm(state, false, { dirty = it }, busy, onAddKarigar) { work ->
+                        save { onAlteration(work.designId, work.size, work.karigar, work.qty, work.note, work.photo, work.voice) }
+                    }
+
+                    AddStep.SEND_OUT -> StockWorkForm(state, true, { dirty = it }, busy, onAddKarigar) { work ->
+                        save { onSendOut(work.designId, work.size, work.karigar, work.activity, work.qty, work.note) }
                     }
                 }
             }
@@ -228,7 +249,8 @@ private fun Choices(onChoose: (AddStep) -> Unit) {
     val choices = listOf(
         Choice(Icons.Default.Lightbulb, "A new design", "A karigar is making one sample for you to look at", AddStep.SAMPLE),
         Choice(Icons.Default.LocalShipping, "Make more of a design", "A run of pieces for something already in your catalogue", AddStep.PRODUCTION),
-        Choice(Icons.Default.Build, "Pieces to be fixed", "A few pieces going back to be altered or replaced", AddStep.ALTERATION)
+        Choice(Icons.Default.Build, "Pieces to be fixed", "A few pieces going back to be altered or replaced", AddStep.ALTERATION),
+        Choice(Icons.Default.Palette, "Printing, dyeing or other work", "Finished pieces going out for more work, then back into stock", AddStep.SEND_OUT)
     )
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         choices.forEachIndexed { i, choice ->
@@ -242,7 +264,6 @@ private fun Choices(onChoose: (AddStep) -> Unit) {
             ) { Text(choice.title, style = MaterialTheme.typography.titleMediumEmphasized) }
         }
     }
-    Hint("To send finished pieces out for printing or dyeing, open a design and tap a size")
 }
 
 private class Choice(val icon: ImageVector, val title: String, val body: String, val step: AddStep)
@@ -252,6 +273,7 @@ private fun SampleForm(
     state: WorkUiState,
     onDirty: (Boolean) -> Unit,
     busy: Boolean,
+    onAddKarigar: suspend (String) -> String?,
     onConfirm: (
         name: String,
         karigar: String,
@@ -261,14 +283,15 @@ private fun SampleForm(
         voice: String?
     ) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf<String?>(null) }
-    var voice by remember { mutableStateOf<String?>(null) }
-    var karigar by remember { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
-    var activity by remember { mutableStateOf(state.activities.firstOrNull().orEmpty()) }
-    var note by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    var voice by rememberSaveable { mutableStateOf<String?>(null) }
+    var karigar by rememberSaveable { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
+    var activity by rememberSaveable { mutableStateOf(state.activities.firstOrNull().orEmpty()) }
+    var note by rememberSaveable { mutableStateOf("") }
+    val recording = remember { VoiceRecording() }
 
-    val entered = name.isNotEmpty() || note.isNotEmpty() || photo != null || voice != null
+    val entered = name.isNotEmpty() || note.isNotEmpty() || photo != null || voice != null || recording.active
     LaunchedEffect(entered) { onDirty(entered) }
 
     Hint(
@@ -282,22 +305,27 @@ private fun SampleForm(
         inputTransformation = InputTransformation.maxLength(MAX_NAME),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next)
     )
-    Group("Who is making it") { NamePicker(state.karigars.map { it.name }, karigar) { karigar = it } }
-    Group("What work") { NamePicker(state.activities, activity) { activity = it } }
+    KarigarGroup("Who is making it", state.karigars, karigar, onAddKarigar) { karigar = it }
+    ActivityGroup(state.activities, activity) { activity = it }
     NoteField(note, "Note") { note = it }
     Group("A picture or a spoken note") {
         MediaAttachments(
             photoPath = photo,
             voicePath = voice,
             onPhotoChange = { photo = it },
-            onVoiceChange = { voice = it }
+            onVoiceChange = { voice = it },
+            recording = recording
         )
     }
     ConfirmButton(
         text = "Ask for the sample",
         busy = busy,
         enabled = name.isNotBlank() && karigar.isNotBlank(),
-        onClick = { onConfirm(name, karigar, activity, note, photo, voice) }
+        onClick = {
+            // Still recording: stop, and attach what was said.
+            recording.stop()?.let { voice = it }
+            onConfirm(name, karigar, activity, note, photo, voice)
+        }
     )
 }
 
@@ -306,6 +334,7 @@ private fun ProductionForm(
     state: WorkUiState,
     onDirty: (Boolean) -> Unit,
     busy: Boolean,
+    onAddKarigar: suspend (String) -> String?,
     onConfirm: (
         designId: String,
         karigar: String,
@@ -315,35 +344,29 @@ private fun ProductionForm(
         note: String
     ) -> Unit
 ) {
-    var design by remember { mutableStateOf<Design?>(null) }
-    var karigar by remember { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
-    var activity by remember { mutableStateOf(state.activities.firstOrNull().orEmpty()) }
-    var note by remember { mutableStateOf("") }
-    val quantities = remember { mutableStateMapOf<String, String>() }
+    var designId by rememberSaveable { mutableStateOf<String?>(null) }
+    var karigar by rememberSaveable { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
+    var activity by rememberSaveable { mutableStateOf(state.activities.firstOrNull().orEmpty()) }
+    var note by rememberSaveable { mutableStateOf("") }
+    // By size, and empty again for each design chosen.
+    var quantities by rememberSaveable(designId) { mutableStateOf(emptyMap<String, String>()) }
 
     val entered = note.isNotEmpty() || quantities.values.any { it.isNotEmpty() }
     LaunchedEffect(entered) { onDirty(entered) }
 
-    val chosen = design
+    val chosen = state.designs.firstOrNull { it.id == designId }
     if (chosen == null) {
-        DesignPicker(state.designs) { design = it }
+        DesignPicker(state.designs, "No designs yet. Add one in Inventory first.") { designId = it.id }
         return
     }
 
-    DesignChosen(chosen) { design = null }
-
-    // Pre-filled from how the sizes actually sold. The owner edits or accepts; either way
-    // they are not starting from five of everything.
-    LaunchedEffect(chosen.id) {
-        quantities.clear()
-        chosen.sizeInventories.forEach { quantities[it.size] = "" }
-    }
+    DesignChosen(chosen) { designId = null }
 
     Group("How many of each size") {
-        chosen.sizeInventories.forEach { inv ->
+        SizeUtils.bySize(chosen.sizeInventories) { it.size }.forEach { inv ->
             key(chosen.id, inv.size) {
                 AuthField(
-                    state = rememberBoundFieldState(quantities[inv.size].orEmpty()) { quantities[inv.size] = it },
+                    state = rememberBoundFieldState(quantities[inv.size].orEmpty()) { quantities = quantities + (inv.size to it) },
                     label = "Size ${SizeUtils.label(inv.size)} · ${inv.stock} in stock",
                     suffix = "pieces",
                     inputTransformation = filterInput { InputFilters.digitsUpTo(it, MAX_RUN_DIGITS) },
@@ -353,8 +376,8 @@ private fun ProductionForm(
         }
     }
 
-    Group("Who is making them") { NamePicker(state.karigars.map { it.name }, karigar) { karigar = it } }
-    Group("What work") { NamePicker(state.activities, activity) { activity = it } }
+    KarigarGroup("Who is making them", state.karigars, karigar, onAddKarigar) { karigar = it }
+    ActivityGroup(state.activities, activity) { activity = it }
     NoteField(note, "Note") { note = it }
 
     val parsed = quantities.mapValues { it.value.toIntOrNull() ?: 0 }.filterValues { it > 0 }
@@ -366,50 +389,70 @@ private fun ProductionForm(
     )
 }
 
+/** What [StockWorkForm] asks for. [activity] is only asked when sending out; a photo and note only for a fault. */
+private class StockWork(
+    val designId: String,
+    val size: String,
+    val karigar: String,
+    val activity: String,
+    val qty: Int,
+    val note: String,
+    val photo: String?,
+    val voice: String?
+)
+
+/** Pieces leaving the shelf: to be fixed, or ([sendOut]) for printing, dyeing and other further work. */
 @Composable
-private fun AlterationForm(
+private fun StockWorkForm(
     state: WorkUiState,
+    sendOut: Boolean,
     onDirty: (Boolean) -> Unit,
     busy: Boolean,
-    onConfirm: (
-        designId: String,
-        size: String,
-        karigar: String,
-        qty: Int,
-        note: String,
-        photo: String?,
-        voice: String?
-    ) -> Unit
+    onAddKarigar: suspend (String) -> String?,
+    onConfirm: (StockWork) -> Unit
 ) {
-    var design by remember { mutableStateOf<Design?>(null) }
-    var photo by remember { mutableStateOf<String?>(null) }
-    var voice by remember { mutableStateOf<String?>(null) }
-    var size by remember { mutableStateOf("") }
-    var karigar by remember { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
-    var qty by remember { mutableStateOf("1") }
-    var note by remember { mutableStateOf("") }
+    var designId by rememberSaveable { mutableStateOf<String?>(null) }
+    var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    var voice by rememberSaveable { mutableStateOf<String?>(null) }
+    var size by rememberSaveable { mutableStateOf("") }
+    var karigar by rememberSaveable { mutableStateOf(state.karigars.firstOrNull()?.name.orEmpty()) }
+    var activity by rememberSaveable { mutableStateOf("") }
+    var qty by rememberSaveable { mutableStateOf("1") }
+    var note by rememberSaveable { mutableStateOf("") }
+    val recording = remember { VoiceRecording() }
 
-    val entered = note.isNotEmpty() || photo != null || voice != null || qty != "1"
+    val entered = note.isNotEmpty() || photo != null || voice != null || qty != "1" || recording.active
     LaunchedEffect(entered) { onDirty(entered) }
 
-    val chosen = design
-    if (chosen == null) {
-        DesignPicker(state.designs) {
-            design = it
-            size = it.sizeInventories.firstOrNull { inv -> inv.stock > 0 }?.size.orEmpty()
+    // Only what is on the shelf can leave it.
+    val chosen = state.designs.firstOrNull { it.id == designId }
+    val sizes = SizeUtils.bySize(chosen?.sizeInventories.orEmpty().filter { it.stock > 0 }) { it.size }
+    if (chosen == null || sizes.isEmpty()) {
+        DesignPicker(
+            state.designs.filter { d -> d.sizeInventories.any { it.stock > 0 } },
+            "No design has pieces in stock, so there is nothing to send"
+        ) { picked ->
+            designId = picked.id
+            size = SizeUtils.bySize(picked.sizeInventories.filter { it.stock > 0 }) { it.size }.firstOrNull()?.size.orEmpty()
         }
         return
     }
 
-    DesignChosen(chosen) { design = null }
+    DesignChosen(chosen) {
+        recording.stop()?.let { voice = it }
+        designId = null
+    }
 
-    Group("Which size") { NamePicker(chosen.sizeInventories.map { it.size }, size, SizeUtils::label) { size = it } }
-    val inStock = chosen.sizeInventories.firstOrNull { it.size == size }?.stock ?: 0
+    Group("Which size") { ChoiceList(sizes.map { it.size }, size, { size = it }, SizeUtils::label) }
+    val inStock = sizes.firstOrNull { it.size == size }?.stock ?: 0
 
-    Group("Who is fixing them") { NamePicker(state.karigars.map { it.name }, karigar) { karigar = it } }
+    KarigarGroup(if (sendOut) "Who is doing the work" else "Who is fixing them", state.karigars, karigar, onAddKarigar) { karigar = it }
+    if (sendOut) ActivityGroup(state.activities, activity) { activity = it }
 
     val count = qty.toIntOrNull() ?: 0
-    val tooMany = count > inStock
+    // Only once a size is chosen: with none, there is no stock to compare with.
+    val tooMany = inStock in 1 until count
+    val problem = "Only $inStock in stock for ${SizeUtils.label(size)}. Enter $inStock or fewer."
     Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
         AuthField(
             state = rememberBoundFieldState(qty) { qty = it },
@@ -417,29 +460,42 @@ private fun AlterationForm(
             required = true,
             suffix = "pieces",
             isError = tooMany,
-            supportingText = "$inStock in stock",
+            errorText = problem,
+            supportingText = if (inStock > 0) "$inStock in stock" else "Choose a size first",
             inputTransformation = filterInput { InputFilters.digitsUpTo(it, MAX_FIX_DIGITS) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
         )
-        if (tooMany) AuthErrorLine("Only $inStock in stock for ${SizeUtils.label(size)}. Enter $inStock or fewer.")
+        if (tooMany) AuthErrorLine(problem)
     }
-    NoteField(note, "What is wrong with them?") { note = it }
-    // The reason this screen exists. A photograph of the fault and four spoken seconds
-    // about it beat any field asking somebody to write it down, and are far likelier to
-    // actually get filled in.
-    Group("Show what is wrong") {
-        MediaAttachments(
-            photoPath = photo,
-            voicePath = voice,
-            onPhotoChange = { photo = it },
-            onVoiceChange = { voice = it }
-        )
+    NoteField(note, if (sendOut) "Note" else "What is wrong with them?") { note = it }
+    if (!sendOut) {
+        // The reason this form exists. A photograph of the fault and four spoken seconds
+        // about it beat any field asking somebody to write it down, and are far likelier to
+        // actually get filled in.
+        Group("Show what is wrong") {
+            MediaAttachments(
+                photoPath = photo,
+                voicePath = voice,
+                onPhotoChange = { photo = it },
+                onVoiceChange = { voice = it },
+                recording = recording
+            )
+        }
     }
+    val needsActivity = sendOut && activity.isBlank() && state.activities.isNotEmpty()
     ConfirmButton(
-        text = "Send for alteration",
+        text = when {
+            needsActivity -> "Choose the work"
+            sendOut -> "Send out"
+            else -> "Send for alteration"
+        },
         busy = busy,
-        enabled = count > 0 && !tooMany && size.isNotBlank() && karigar.isNotBlank(),
-        onClick = { onConfirm(chosen.id, size, karigar, count, note, photo, voice) }
+        enabled = count in 1..inStock && karigar.isNotBlank() && !needsActivity,
+        onClick = {
+            // Still recording: stop, and attach what was said.
+            recording.stop()?.let { voice = it }
+            onConfirm(StockWork(chosen.id, size, karigar, activity, count, note, photo, voice))
+        }
     )
 }
 // #endregion
@@ -450,52 +506,121 @@ private fun AlterationForm(
  * Taking a lot back.
  *
  * Whole-lot first, because that is how most of them arrive and making the common case one
- * tap is worth more than making the rare one short. Sizes are listed underneath for the
- * delivery that comes in parts.
+ * tap is worth more than making the rare one short. Tapping a size, or a lot of one size,
+ * asks how many came: the rest stays out until it does.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ReceiveLotSheet(
-    lot: WorkLot,
-    onConfirmWhole: () -> Unit,
-    onConfirmRow: (rowId: String, qty: Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AtelierSheet(onDismiss) {
+internal fun ReceiveLotSheet(lot: WorkLot, onReceive: suspend (Map<String, Int>) -> String?, onDismiss: () -> Unit) {
+    val rows = SizeUtils.bySize(lot.rows.filter { it.outstanding > 0 }) { it.size }
+    var partId by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val part = rows.singleOrNull() ?: rows.firstOrNull { it.id == partId }
+
+    fun receive(pieces: Map<String, Int>) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val problem = onReceive(pieces)
+            busy = false
+            if (problem == null) onDismiss() else failure = problem
+        }
+    }
+
+    AtelierSheet(onDismiss, openFully = true, busy = busy) {
         Text(
             "Back from ${lot.karigar}",
             style = MaterialTheme.typography.headlineSmallEmphasized,
             modifier = Modifier.semantics { heading() }
         )
-        Hint(if (lot.kind == WorkKind.PRODUCTION) "These go into stock as a new batch" else "These go back into stock")
-        if (lot.rows.size > 1) {
-            Hint("If only some sizes have come, tap just those")
-            val rows = lot.rows.filter { it.outstanding > 0 }
+        Hint(
+            when (lot.kind) {
+                WorkKind.PRODUCTION -> "These go into stock as a new batch"
+                WorkKind.SAMPLE -> "A sample does not go into stock. You approve or reject it next."
+                else -> "These go back into stock"
+            }
+        )
+        if (part != null) {
+            key(part.id) { PartBack(part, busy) { receive(mapOf(part.id to it)) } }
+            if (rows.size > 1) {
+                TextButton(
+                    onClick = { partId = null },
+                    enabled = !busy,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) { Text("All sizes") }
+            }
+        } else {
+            Hint("If only some have come, tap a size to say how many")
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 rows.forEachIndexed { i, row ->
                     SegmentedListItem(
-                        onClick = { onConfirmRow(row.id, row.outstanding) },
+                        onClick = { partId = row.id },
+                        enabled = !busy,
                         shapes = ListItemDefaults.segmentedShapes(i, rows.size),
                         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                         supportingContent = { Text("${row.outstanding} still out") }
                     ) { Text("Size ${SizeUtils.label(row.size)}", style = MaterialTheme.typography.titleMediumEmphasized) }
                 }
             }
+            ConfirmButton(
+                text = "Receive all ${lot.outstanding}",
+                busy = busy,
+                enabled = true,
+                onClick = { receive(rows.associate { it.id to it.outstanding }) }
+            )
         }
-        ConfirmButton(text = "Receive all ${lot.outstanding}", enabled = true, onClick = onConfirmWhole)
     }
+    failure?.let { SaveFailedDialog(it, { failure = null }, title = "Not received") }
+}
+
+/** How many of one size came back. Starts at everything still out, since that is the usual return. */
+@Composable
+private fun PartBack(row: JobWork, busy: Boolean, onReceive: (Int) -> Unit) {
+    val quantity = rememberTextFieldState(row.outstanding.toString())
+    val count = quantity.text.toString().toIntOrNull() ?: 0
+    val tooMany = count > row.outstanding
+    val problem = "Only ${row.outstanding} are out. Enter ${row.outstanding} or fewer."
+    // One piece needs no counting.
+    if (row.sentQuantity > 1) {
+        AuthField(
+            state = quantity,
+            label = "How many came back",
+            required = true,
+            suffix = "pieces",
+            isError = tooMany,
+            errorText = problem,
+            supportingText = listOfNotNull(
+                row.size.takeIf { it.isNotBlank() }?.let { "Size ${SizeUtils.label(it)}" },
+                "${row.outstanding} still out"
+            ).joinToString(" · "),
+            inputTransformation = filterInput { InputFilters.digitsUpTo(it, MAX_RUN_DIGITS) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            container = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+        if (tooMany) AuthErrorLine(problem)
+    }
+    ConfirmButton(
+        text = if (count == 1) "Receive 1 piece" else "Receive $count pieces",
+        busy = busy,
+        enabled = count in 1..row.outstanding,
+        onClick = { onReceive(count) }
+    )
 }
 
 /** Finishing a lot, with the missing pieces named rather than quietly dropped. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FinishLotDialog(lot: WorkLot, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val title = "Finish this ${lot.kind.label.lowercase()}?"
+    val title = if (lot.kind == WorkKind.OUTWORK) "Finish this work?" else "Finish this ${lot.kind.label.lowercase()}?"
     if (lot.outstanding > 0) {
         DangerDialog(
             title = title,
             body = "${lot.outstanding} of ${lot.sent} never came back. They are not put into " +
-                "stock. They stay on the record as missing, so you can see it later.",
+                "stock. You can see them later under Finished, counted as missing.",
             verb = "Finish",
             onDismiss = onDismiss,
             onConfirm = onConfirm
@@ -544,20 +669,58 @@ private fun NoteField(value: String, label: String, onChange: (String) -> Unit) 
     )
 }
 
-/** Picked, never typed, so names stay the one name the Workshop made them. */
+/** Picked, never typed, so names stay the one name the Workshop made them. The first one is added here. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NamePicker(
-    options: List<String>,
+private fun KarigarGroup(
+    title: String,
+    karigars: List<Karigar>,
     selected: String,
-    display: (String) -> String = { it },
+    onAdd: suspend (String) -> String?,
     onSelect: (String) -> Unit
 ) {
-    ChoiceList(options, selected, onSelect, display)
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Group(title) {
+        if (karigars.isEmpty()) {
+            Hint("No karigars yet. Add the person who will do this work.")
+            FilledTonalButton(onClick = { adding = true }, shapes = ButtonDefaults.shapes()) { Text("Add karigar") }
+        } else {
+            ChoiceList(karigars.map { it.name }, selected, onSelect)
+        }
+    }
+    if (adding) {
+        NameDialog(
+            title = "Add karigar",
+            label = "Name",
+            confirmLabel = "Add",
+            error = problem,
+            onConfirm = { name ->
+                scope.launch {
+                    problem = onAdd(name)
+                    if (problem == null) {
+                        adding = false
+                        onSelect(name.trim())
+                    }
+                }
+            },
+            onDismiss = {
+                adding = false
+                problem = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ActivityGroup(activities: List<String>, selected: String, onSelect: (String) -> Unit) {
+    if (activities.isNotEmpty()) Group("What work") { ChoiceList(activities, selected, onSelect) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DesignPicker(designs: List<Design>, onPick: (Design) -> Unit) {
+private fun DesignPicker(designs: List<Design>, whenNone: String, onPick: (Design) -> Unit) {
     val search = rememberTextFieldState()
     val query = search.text.toString().trim()
     val active = designs.filter { it.archivedAt == 0L }
@@ -566,7 +729,7 @@ private fun DesignPicker(designs: List<Design>, onPick: (Design) -> Unit) {
     Group("Which design?") {
         CatalogueSearchField(search, placeholder = "Search designs by name")
         if (shown.isEmpty()) {
-            Hint(if (active.isEmpty()) "No designs yet. Add one in Inventory first." else "No design is called \"$query\"")
+            Hint(if (active.isEmpty()) whenNone else "No design is called \"$query\"")
         }
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             shown.forEachIndexed { i, d ->

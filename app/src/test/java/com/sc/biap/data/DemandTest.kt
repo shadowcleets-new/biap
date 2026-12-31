@@ -107,6 +107,24 @@ class DemandTest {
         assertTrue(d.any { it.size == "XXL" && it.sold == 2 })
     }
 
+    @Test
+    fun `sizes come out in size order, however the design lists them`() {
+        val d = sizeDemand(design("3XL" to 1, "L" to 1, "M" to 1, "XXL" to 1), emptyList(), listOf(order(now, "S" to 2)))
+        assertEquals(listOf("S", "M", "L", "XXL", "3XL"), d.map { it.size })
+        assertEquals(listOf("S", "M", "L", "XXL", "3XL"), suggestCut(d, 10).map { it.size })
+    }
+
+    @Test
+    fun `stock typed in by hand is what no batch accounts for`() {
+        val made = listOf(batch("L", 10, now, remaining = 8), batch("XL", 5, now, remaining = 5))
+        assertEquals(0, stockOutsideBatches(design("L" to 8, "XL" to 5), made))
+        assertEquals(2, stockOutsideBatches(design("L" to 10, "XL" to 5), made))
+        assertEquals(-3, stockOutsideBatches(design("L" to 5, "XL" to 5), made))
+        // A size taken off the design, and a design with no batches, say nothing.
+        assertEquals(0, stockOutsideBatches(design("L" to 8), made))
+        assertEquals(0, stockOutsideBatches(design("L" to 8), emptyList()))
+    }
+
     // --- the cut suggestion ---
 
     @Test

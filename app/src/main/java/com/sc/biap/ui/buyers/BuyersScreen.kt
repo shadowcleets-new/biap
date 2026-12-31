@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,7 @@ import com.sc.biap.ui.components.FabClearance
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.util.isOnline
 import kotlinx.coroutines.launch
@@ -92,10 +94,11 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val data by DefaultDataRepository.getInstance(context).biData.collectAsStateWithLifecycle()
     // Null until the first read answers, so "No buyers yet" never flashes first.
     var invites by remember { mutableStateOf<List<InviteStore.Invite>?>(null) }
-    var inviting by remember { mutableStateOf(false) }
-    var choosing by remember { mutableStateOf<ShopCatalogue.Buyer?>(null) }
-    var removing by remember { mutableStateOf<ShopCatalogue.Buyer?>(null) }
-    var withdrawing by remember { mutableStateOf<InviteStore.Invite?>(null) }
+    var inviting by rememberSaveable { mutableStateOf(false) }
+    // Held by id, so an open sheet or question survives turning the phone.
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawing by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbars = remember { SnackbarHostState() }
     fun report(failure: String?) {
         if (!failure.isNullOrEmpty()) scope.launch { snackbars.showSnackbar(failure) }
@@ -110,6 +113,7 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     val listState = rememberLazyListState()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val short = isShortWindow()
 
     ScreenScaffold(
         title = "Buyers",
@@ -117,7 +121,7 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         floatingActionButton = {
             MediumExtendedFloatingActionButton(
                 onClick = { inviting = true },
-                expanded = atTop,
+                expanded = atTop && !short,
                 icon = { Icon(Icons.Default.AddBusiness, contentDescription = "Invite a shop") },
                 text = { Text("Invite a shop") }
             )
@@ -139,6 +143,7 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             return@ScreenScaffold
         }
+        val (active, stopped) = buyers.partition { it.active }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -158,15 +163,15 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(bottom = AtelierSpacing.Compact)
                 )
             }
-            itemsIndexed(buyers, key = { _, it -> it.cid }) { i, b ->
+            itemsIndexed(active, key = { _, it -> it.cid }) { i, b ->
                 BuyerRow(
                     modifier = itemMotion(),
                     buyer = b,
                     index = i,
-                    count = buyers.size,
+                    count = active.size,
                     sees = entries.values.count { b.cid in it.visibleTo },
-                    onChoose = { choosing = b },
-                    onRemove = { removing = b }
+                    onChoose = { choosing = b.cid },
+                    onRemove = { removing = b.cid }
                 )
             }
             if (!waiting.isNullOrEmpty()) {
@@ -178,9 +183,20 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                         supportingContent = { Text(invite.contact) },
                         trailingContent = {
-                            TextButton(shapes = ButtonDefaults.shapes(), onClick = { withdrawing = invite }) { Text("Withdraw") }
+                            TextButton(shapes = ButtonDefaults.shapes(), onClick = { withdrawing = invite.key }) { Text("Withdraw") }
                         }
                     ) { Text(invite.buyerShopName.orEmpty(), style = MaterialTheme.typography.titleMediumEmphasized) }
+                }
+            }
+            if (stopped.isNotEmpty()) {
+                item { SectionHeader("No longer sharing") }
+                itemsIndexed(stopped, key = { _, it -> it.cid }) { i, b ->
+                    SegmentedListItem(
+                        modifier = itemMotion(),
+                        shapes = ListItemDefaults.segmentedShapes(i, stopped.size),
+                        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        supportingContent = { Text("Sees none of your designs. Invite them to share again.") }
+                    ) { Text(b.name, style = MaterialTheme.typography.titleMediumEmphasized) }
                 }
             }
         }
@@ -201,15 +217,16 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         )
     }
-    choosing?.let { b ->
+    buyers.firstOrNull { it.cid == choosing }?.let { b ->
         ChooseDesignsSheet(
             buyer = b,
             designs = data.designs.filter { !it.isArchived }.sortedBy { it.name.lowercase() },
-            shownNow = entries.filterValues { b.cid in it.visibleTo }.keys,
+            // A plain set, which can be kept while the phone turns.
+            shownNow = entries.filterValues { b.cid in it.visibleTo }.keys.toSet(),
             onDismiss = { choosing = null }
         )
     }
-    removing?.let { b ->
+    buyers.firstOrNull { it.cid == removing }?.let { b ->
         DangerDialog(
             title = "Stop sharing with ${b.name}?",
             body = "They can no longer see any of your designs, straight away. You can invite them again later.",
@@ -221,7 +238,7 @@ fun BuyersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         )
     }
-    withdrawing?.let { invite ->
+    invites?.firstOrNull { it.key == withdrawing }?.let { invite ->
         DangerDialog(
             title = "Withdraw this invite?",
             body = "${invite.contact} can no longer join with it. You can invite them again",
@@ -256,8 +273,9 @@ private fun BuyerRow(
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         supportingContent = {
-            Text(if (buyer.active) "Sees $sees design${if (sees == 1) "" else "s"}" else "Not sharing any more")
-            if (buyer.active) {
+            // The slot lays its children over each other, so they need a column of their own.
+            Column {
+                Text("Sees $sees design${if (sees == 1) "" else "s"}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                     FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = onChoose) { Text("Choose designs") }
                     TextButton(shapes = ButtonDefaults.shapes(), onClick = onRemove) { Text("Stop sharing") }
@@ -276,7 +294,7 @@ private fun InviteShopSheet(onDismiss: () -> Unit, onInvited: (String) -> Unit) 
     val contact = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    AtelierSheet(onDismiss, busy = busy, dirty = shop.text.isNotEmpty() || contact.text.isNotEmpty()) {
+    AtelierSheet(onDismiss, openFully = true, busy = busy, dirty = shop.text.isNotEmpty() || contact.text.isNotEmpty()) {
         Text("Invite a shop", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
             AuthField(
@@ -291,6 +309,8 @@ private fun InviteShopSheet(onDismiss: () -> Unit, onInvited: (String) -> Unit) 
                 contact,
                 "Phone number or Google email",
                 required = true,
+                isError = error.isNotEmpty(),
+                errorText = error,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
                 supportingText = "The buyer's, for example 98765 43210 or name@gmail.com",
                 container = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -347,11 +367,11 @@ private fun InviteShopSheet(onDismiss: () -> Unit, onInvited: (String) -> Unit) 
 private fun ChooseDesignsSheet(buyer: ShopCatalogue.Buyer, designs: List<Design>, shownNow: Set<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var shown by remember { mutableStateOf(shownNow) }
+    var shown by rememberSaveable(buyer.cid) { mutableStateOf(shownNow) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val count = designs.count { it.id in shown }
-    AtelierSheet(onDismiss, scrollable = false, busy = busy, dirty = shown != shownNow) {
+    AtelierSheet(onDismiss, scrollable = false, openFully = true, busy = busy, dirty = shown != shownNow) {
         Text("Designs ${buyer.name} sees", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$count of ${designs.size} chosen", style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))

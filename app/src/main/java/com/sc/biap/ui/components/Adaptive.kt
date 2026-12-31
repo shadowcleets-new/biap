@@ -34,4 +34,9 @@ fun Modifier.contentWidth(max: Dp): Modifier = fillMaxWidth().wrapContentWidth(A
 @Composable
 fun showsNavigationRail(): Boolean = currentWindowAdaptiveInfoV2().windowSizeClass
     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+
+/** A phone on its side, under 480dp tall: no room for a large title or a wide floating button. */
+@Composable
+fun isShortWindow(): Boolean = !currentWindowAdaptiveInfoV2().windowSizeClass
+    .isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 // #endregion

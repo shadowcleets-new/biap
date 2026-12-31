@@ -108,7 +108,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(horizontal = AtelierSpacing.Base, vertical = AtelierSpacing.Compact),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
-            HubSectionHeading("Sizes you make", hint = "New design offers these, smallest first. Tap one to remove it.")
+            HubSectionHeading(if (com.sc.biap.ui.isShop()) "Sizes you stock" else "Sizes you make", hint = "You pick from these when you add a design. Tap one to remove it.")
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                 sizes.forEach { size ->
@@ -144,6 +144,7 @@ fun HubSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 label = "Other size",
                 supportingText = "For example 42 or Free",
                 isError = duplicate,
+                errorText = "Already in your sizes",
                 inputTransformation = InputTransformation.maxLength(MAX_LABEL),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
                 onKeyboardAction = { if (canAdd) add(typed) }

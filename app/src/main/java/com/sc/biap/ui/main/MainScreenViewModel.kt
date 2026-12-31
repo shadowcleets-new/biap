@@ -34,7 +34,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class MainScreenViewModel(private val dataRepository: DataRepository) : ViewModel() {
+class MainScreenViewModel(
+    private val dataRepository: DataRepository,
+    /** The stock the company sync last wrote on this phone. */
+    private val arrivedStock: () -> Map<String, Map<String, Int>> = { emptyMap() }
+) : ViewModel() {
     /** The search field's own text. The field edits it; [searchQuery] follows it. */
     val searchField = TextFieldState()
     private val _searchQuery = MutableStateFlow("")
@@ -113,9 +117,7 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         val found = (searched as? Success)?.data?.designs.orEmpty()
         val visible = found
             .filter { design ->
-                // "Needs attention" cuts across In stock and Out of stock: a sold-out design is
-                // exactly what it is for.
-                val viewOk = if (filters.attentionOnly) !design.isArchived else design.stockView() == filters.view
+                val viewOk = design.stockView() == filters.view
                 val attentionOk = !filters.attentionOnly ||
                     statsById[design.id]?.needsAttention == true
                 val categoryOk = filters.category == null || design.category == filters.category
@@ -135,9 +137,9 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         val out: MainScreenUiState = Success(
             data = data.copy(designs = visible),
             summary = summary,
-            // Only the categories the open view (or the attention list) actually holds.
+            // Only the categories the open view actually holds.
             categories = data.designs
-                .filter { if (filters.attentionOnly) !it.isArchived else it.stockView() == filters.view }
+                .filter { it.stockView() == filters.view }
                 .map { it.category }.filter { it.isNotBlank() }.distinct().sorted(),
             // Whatever view is open: the quick stock change, the widget's links and the
             // catalogue PDF must still find a design that sits in another one.
@@ -146,7 +148,12 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
             filters = filters,
             archivedCount = data.designs.count { it.isArchived },
             // Counted after the search, so a match sitting in another view is never invisible.
-            viewCounts = found.groupingBy { it.stockView() }.eachCount(),
+            // With "Needs attention" on, In stock and Out of stock count only those, so the ones in
+            // the other view are seen too. Archived is never part of it.
+            viewCounts = found
+                .filter { !filters.attentionOnly || it.isArchived || statsById[it.id]?.needsAttention == true }
+                .groupingBy { it.stockView() }.eachCount(),
+            viewTotal = found.count { it.stockView() == filters.view },
             // The size of the whole active catalogue, NOT of the filtered view. The header reads
             // this, and a count that shrinks when you tap a filter looks exactly like designs
             // going missing.
@@ -177,20 +184,14 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
 
     private val _moved = Channel<String>(Channel.CONFLATED)
 
-    /** Says where a design went when its stock took it between In stock and Out of stock. */
+    /** Says where a design went when this person's change took it between In stock and Out of stock. */
     val moved = _moved.receiveAsFlow()
 
     init {
         viewModelScope.launch {
-            var before: Map<String, StockView>? = null
+            val watch = MoveWatch()
             combine(dataRepository.biData, dataRepository.isDatabaseReady) { data, ready -> data.designs.takeIf { ready } }
-                .collect { designs ->
-                    val now = designs?.associate { it.id to it.stockView() }
-                    val was = before
-                    if (designs != null && now != null && was != null) movedMessage(designs, was, now)?.let { _moved.trySend(it) }
-                    // Closed database (another account or company): start again.
-                    before = now
-                }
+                .collect { designs -> watch.next(designs, arrivedStock())?.let { _moved.trySend(it) } }
         }
     }
 
@@ -201,15 +202,28 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     /** From a widget: the catalogue narrowed to what needs attention, search cleared. */
     fun showAttention() {
         searchField.clearText()
-        _filters.update { it.copy(attentionOnly = true, category = null) }
+        _filters.value = CatalogueFilters(attentionOnly = true, view = attentionView())
     }
 
     fun toggleAttentionFilter() {
-        _filters.update { it.copy(attentionOnly = !it.attentionOnly) }
+        _filters.update {
+            when {
+                it.attentionOnly -> it.copy(attentionOnly = false)
+                it.view == StockView.OUT_OF_STOCK -> it.copy(attentionOnly = true)
+                else -> it.copy(attentionOnly = true, view = attentionView())
+            }
+        }
     }
 
+    /** Where "Needs attention" opens: In stock, unless everything that needs it is sold out. */
+    private fun attentionView(): StockView {
+        val views = dataRepository.biData.value.designs.filter { !it.isArchived && it.stats().needsAttention }.map { it.stockView() }
+        return if (views.isNotEmpty() && StockView.IN_STOCK !in views) StockView.OUT_OF_STOCK else StockView.IN_STOCK
+    }
+
+    /** "Needs attention" stays on between In stock and Out of stock; an archived design never needs it. */
     fun showView(view: StockView) {
-        _filters.value = CatalogueFilters(view = view)
+        _filters.update { CatalogueFilters(view = view, attentionOnly = it.attentionOnly && view != StockView.ARCHIVED) }
     }
 
     fun selectCategory(category: String?) {
@@ -280,9 +294,15 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** Cancel an order, returning its pieces to stock. */
-    fun cancelOrder(orderId: String) {
-        viewModelScope.launch { dataRepository.cancelOrder(orderId)?.let { _moved.trySend(it) } }
+    // Its own channel: the stock coming back sends a "moved to In stock" that would replace it.
+    private val _cancelled = Channel<String>(Channel.CONFLATED)
+
+    /** How cancelling an order went. */
+    val cancelled = _cancelled.receiveAsFlow()
+
+    /** Cancel an order, returning its pieces to stock. [done] is said once it has worked. */
+    fun cancelOrder(orderId: String, done: String) {
+        viewModelScope.launch { _cancelled.trySend(dataRepository.cancelOrder(orderId) ?: done) }
     }
 
     /** Retire a design, or bring it back. Replaces deletion as the ordinary action. */
@@ -323,6 +343,34 @@ class MainScreenViewModel(private val dataRepository: DataRepository) : ViewMode
     suspend fun discardGuestData(): String? = dataRepository.discardGuestData()
 
     suspend fun undoDiscard(file: String): Boolean = dataRepository.undoDiscard(file)
+}
+
+/**
+ * Follows the designs and says where one went, but only for a change made on this phone. A first
+ * sync, and other phones' sales, arrive through the company sync and stay silent.
+ */
+internal class MoveWatch {
+    private var before: Map<String, StockView>? = null
+    private var arrival: Map<String, Map<String, Int>> = emptyMap()
+
+    // Designs of this arrival already seen: the same stock again later is this person's own doing.
+    private val seen = mutableSetOf<String>()
+
+    /** [designs] is null while the database is closed (another account or company): start again. */
+    fun next(designs: List<com.sc.biap.data.Design>?, arrived: Map<String, Map<String, Int>>): String? {
+        if (arrived !== arrival) {
+            arrival = arrived
+            seen.clear()
+        }
+        val was = before
+        val now = designs?.associate { it.id to it.stockView() }
+        before = now
+        if (designs == null || now == null) return null
+        val here = designs.filterNot { d ->
+            d.id !in seen && arrived[d.id] == d.sizeInventories.associate { it.size to it.stock } && seen.add(d.id)
+        }
+        return was?.let { movedMessage(here, it, now) }
+    }
 }
 
 /**
@@ -383,6 +431,8 @@ sealed interface MainScreenUiState {
         val filters: CatalogueFilters = CatalogueFilters(),
         val archivedCount: Int = 0,
         val viewCounts: Map<StockView, Int> = emptyMap(),
+        /** Designs in the open view before "Needs attention" or a category narrows it. */
+        val viewTotal: Int = 0,
         val all: List<com.sc.biap.data.Design> = emptyList(),
         val matching: List<com.sc.biap.data.Design> = emptyList(),
         /** Every active design, regardless of the filters currently applied. */

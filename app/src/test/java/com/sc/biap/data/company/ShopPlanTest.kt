@@ -57,6 +57,18 @@ class ShopPlanTest {
         assertEquals(listOf(ShopChange.Delete("d1")), ShopPlan.reconcile(listOf(design("d1")), current, setOf("a")))
     }
 
+    @Test fun undoOfTheBinPutsBackExactlyWhoSawItAndOnlyANewerCopyStays() {
+        for (before in listOf(Visibility(true, emptySet()), Visibility(false, setOf("b")))) {
+            val old = ShopPlan.entryFor(design("d1"), before, all).copy(updatedAt = 50L)
+            val binnedAt = mapOf("d1" to 100L)
+            // The copy from before the bin goes even though the design is back.
+            assertEquals(listOf(ShopChange.Delete("d1")), ShopPlan.reconcile(listOf(design("d1")), mapOf("d1" to old), all, binnedAt))
+            val again = (ShopPlan.set(design("d1"), old.visibility, all) as ShopChange.Put).entry
+            assertEquals(old.toMap(), again.toMap())
+            assertTrue(ShopPlan.reconcile(listOf(design("d1")), mapOf("d1" to again.copy(updatedAt = 150L)), all, binnedAt).isEmpty())
+        }
+    }
+
     @Test fun nothingChangesWhenAllIsInStep() {
         val current = mapOf("d1" to ShopPlan.entryFor(design("d1"), Visibility(false, setOf("a")), all))
         assertTrue(ShopPlan.reconcile(listOf(design("d1")), current, all).isEmpty())

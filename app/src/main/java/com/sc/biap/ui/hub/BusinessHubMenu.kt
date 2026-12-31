@@ -163,7 +163,7 @@ fun BusinessHubScreen(
                 count = rows,
                 icon = Icons.Default.Tune,
                 title = "Sizes",
-                body = "The sizes New design offers",
+                body = "The sizes you pick from when you add a design",
                 status = com.sc.biap.data.HouseSizes.sizes.joinToString(", ") { com.sc.biap.util.SizeUtils.label(it) },
                 onClick = onSettings
             )

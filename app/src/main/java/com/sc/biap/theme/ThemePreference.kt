@@ -19,11 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class ThemeMode(val label: String, val description: String) {
     AUTO(
         "Auto",
-        "Follows your phone, and switches to AMOLED Black while battery saver is on"
+        "Follows your phone, and switches to Black while battery saver is on"
     ),
     LIGHT("Light", "Always light"),
     DARK("Dark", "Always dark"),
-    AMOLED("AMOLED Black", "True black, which costs an OLED screen almost no power")
+    AMOLED("Black", "Pure black background, which saves battery on most phones")
 }
 
 object ThemePreference {

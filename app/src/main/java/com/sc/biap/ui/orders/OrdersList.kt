@@ -10,7 +10,8 @@
  * 5. THE EMPTY STATE
  *
  * DELIBERATELY NOT AN ORDER BOOK:
- *   No statuses, no customers, no invoices. An order here is a timestamped list of pieces
+ *   No statuses, no invoices, and a shop's name only when the order came from its request
+ *   (the order then has the request's id). An order here is a timestamped list of pieces
  *   that left, and the only thing that can happen to it afterwards is being cancelled -
  *   which puts the pieces back. Everything past that is a decision still to be made.
  *
@@ -62,30 +63,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sc.biap.data.Bin
 import com.sc.biap.data.Design
 import com.sc.biap.data.Order
+import com.sc.biap.data.company.OrderRequest
 import com.sc.biap.data.orderedSizeLabel
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.EmptyState
+import com.sc.biap.ui.components.FabClearance
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.main.DesignThumbnail
 import com.sc.biap.ui.main.rupees
+import com.sc.biap.util.SizeUtils
 import com.sc.biap.util.dateTimeText
+import kotlin.math.roundToInt
 
 // #region 1. Local constants & config
 
@@ -109,10 +117,18 @@ private val TabBarClearance = 96.dp
 
 // #region 2. The list
 
+/** "1 piece", "12 pieces". */
+internal fun pieceCount(n: Int) = "$n ${if (n == 1) "piece" else "pieces"}"
+
 @Composable
 fun OrdersList(
     orders: List<Order>,
     designs: Map<String, Design>,
+    /** The buyers' requests by id. An accepted one has the id of its order. */
+    requests: Map<String, OrderRequest>,
+    /** The ids of the cards showing their pieces. */
+    opened: List<String>,
+    onOpened: (List<String>) -> Unit,
     onEdit: (Order) -> Unit,
     onRepeat: (Order) -> Unit = {},
     onCancel: (Order) -> Unit,
@@ -121,12 +137,15 @@ fun OrdersList(
     bottomClearance: Dp = TabBarClearance,
     listState: LazyListState = rememberLazyListState()
 ) {
+    // On a phone on its side the first card already reaches the New order button, which covered
+    // the total: the cards end before it.
+    val besideButton = isShortWindow() && com.sc.biap.ui.editsCatalogue()
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = AtelierSpacing.Base,
-            end = AtelierSpacing.Base,
+            end = if (besideButton) FabClearance else AtelierSpacing.Base,
             top = AtelierSpacing.Micro,
             bottom = bottomClearance
         ),
@@ -137,6 +156,9 @@ fun OrdersList(
                 OrderCard(
                     order = order,
                     designs = designs,
+                    request = requests[order.id],
+                    expanded = order.id in opened,
+                    onExpanded = { onOpened(if (it) opened + order.id else opened - order.id) },
                     onEdit = { onEdit(order) },
                     onRepeat = { onRepeat(order) },
                     onCancel = { onCancel(order) }
@@ -162,17 +184,21 @@ fun OrdersList(
 private fun OrderCard(
     order: Order,
     designs: Map<String, Design>,
+    /** The buyer's request this order came from, if it did. */
+    request: OrderRequest?,
+    expanded: Boolean,
+    onExpanded: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onRepeat: () -> Unit = {},
     onCancel: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    var expanded by rememberSaveable(order.id) { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val stamp = remember(order.createdAt) {
-        dateTimeText(context, order.createdAt)
+        // Breaks only between the date and the time, never inside either.
+        dateTimeText(context, order.createdAt).split(" · ").joinToString(" · ") { it.replace(' ', '\u00A0') }
     }
 
     Column(
@@ -180,7 +206,7 @@ private fun OrderCard(
             .fillMaxWidth()
             .clip(AtelierShapes.CornerLarge)
             .background(scheme.surfaceContainerHigh)
-            .clickable(onClickLabel = if (expanded) "Hide pieces" else "Show pieces", role = Role.Button) { expanded = !expanded }
+            .clickable(onClickLabel = if (expanded) "Hide pieces" else "Show pieces", role = Role.Button) { onExpanded(!expanded) }
             .padding(vertical = AtelierSpacing.Base)
     ) {
         OrderCarousel(order = order, designs = designs)
@@ -207,13 +233,17 @@ private fun OrderCard(
             Spacer(Modifier.width(AtelierSpacing.Base))
 
             Column(modifier = Modifier.weight(1f)) {
+                val shop = request?.shopName.orEmpty()
                 Text(
-                    text = if (order.pieces == 1) "1 piece" else "${order.pieces} pieces",
+                    text = shop.ifBlank { pieceCount(order.pieces) },
                     style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = scheme.onSurface
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = buildList {
+                        if (shop.isNotBlank()) add(pieceCount(order.pieces))
                         add(
                             if (order.designCount == 1) {
                                 "1 design"
@@ -221,7 +251,6 @@ private fun OrderCard(
                                 "${order.designCount} designs"
                             }
                         )
-                        add(stamp)
                         // Says so rather than hiding it. An order whose contents changed after
                         // the fact is still a record, but not the one originally written, and
                         // the date beside it is the date it was placed rather than touched.
@@ -230,6 +259,7 @@ private fun OrderCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant
                 )
+                Text(stamp, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
 
             if (com.sc.biap.ui.seesPrices()) {
@@ -259,9 +289,21 @@ private fun OrderCard(
             )
         }
 
+        val note = request?.note.orEmpty()
+        if (note.isNotBlank()) {
+            Text(
+                text = "Note: $note",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = AtelierSpacing.Base, end = AtelierSpacing.Base, top = AtelierSpacing.Compact)
+            )
+        }
+
         if (expanded) {
             Spacer(Modifier.height(AtelierSpacing.Base))
-            order.lines.forEach { line ->
+            order.linesByDesign().values.flatMap { sizes -> SizeUtils.bySize(sizes) { it.size } }.forEach { line ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -278,13 +320,14 @@ private fun OrderCard(
                         Text(
                             // A design deleted after the order was placed still has to name
                             // itself somehow, hence the fallback rather than a blank row.
-                            text = designs[line.designId]?.name ?: "Design no longer in catalogue",
+                            text = designs[line.designId]?.name ?: "Design no longer in Inventory",
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurface,
-                            maxLines = 1
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Size ${com.sc.biap.util.SizeUtils.label(line.size)}",
+                            text = "Size ${SizeUtils.label(line.size)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant
                         )
@@ -352,7 +395,7 @@ private fun OrderCard(
 }
 
 /**
- * The photos across the top of an order, one card per design, sizes written across the bottom.
+ * The photos across the top of an order, one card per design, name and sizes across the bottom.
  *
  * ONE CARD PER DESIGN, NOT PER LINE. Three sizes of one design is one garment that went out in
  * three sizes, not three separate things - so the sizes collapse onto a single card. That is
@@ -387,7 +430,7 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
         val (designId, lines) = grouped[index]
         val design = designs[designId]
         val label = remember(lines, design) {
-            com.sc.biap.util.SizeUtils.labels(
+            SizeUtils.labels(
                 orderedSizeLabel(
                     orderedSizes = lines.map { it.size },
                     designSizes = design?.sizeInventories?.map { it.size }.orEmpty()
@@ -407,7 +450,7 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
             } else {
                 Icon(
                     Icons.Default.Inventory,
-                    contentDescription = "Design no longer in catalogue",
+                    contentDescription = "Design no longer in Inventory",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(CarouselItemWidth / 3)
                 )
@@ -415,9 +458,11 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
 
             // Hoisted out of the modifier: the gradient is constant, so rebuilding it on
             // every composition of every carousel item was pure allocation.
-            val scrim = remember {
+            // Large text reaches further up the photo, so the shade does too.
+            val shadeFrom = if (LocalDensity.current.fontScale >= 1.5f) 0.1f else 0.45f
+            val scrim = remember(shadeFrom) {
                 Brush.verticalGradient(
-                    0.45f to Color.Transparent,
+                    shadeFrom to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.65f)
                 )
             }
@@ -427,16 +472,38 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
                     .background(scrim)
             )
 
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    // A narrow photo is a full-width one masked at both sides, which cut the start
+                    // off its name: laid out inside the part that shows instead.
+                    .layout { measurable, constraints ->
+                        val shown = carouselItemDrawInfo.maskRect
+                        val width = shown.width.roundToInt().takeIf { it > 0 } ?: constraints.maxWidth
+                        val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width.coerceAtMost(constraints.maxWidth)))
+                        layout(constraints.maxWidth, placeable.height) { placeable.place(shown.left.roundToInt(), 0) }
+                    }
                     .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact)
-            )
+            ) {
+                if (design != null) {
+                    Text(
+                        text = design.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        // The photo is already read out by this name.
+                        modifier = Modifier.clearAndSetSemantics { }
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -449,15 +516,17 @@ private fun OrderCarousel(order: Order, designs: Map<String, Design>) {
 internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DangerDialog(
         title = "Cancel this order?",
-        body = "The $pieces ${if (pieces == 1) "piece" else "pieces"} on it " +
-            "${if (pieces == 1) "goes" else "go"} back into stock. You can restore the order from the bin for ${Bin.KEEP_DAYS} days.",
+        body = "The ${pieceCount(pieces)} on it ${if (pieces == 1) "goes" else "go"} back into stock. " +
+            "You can bring the order back for ${Bin.KEEP_DAYS} days: open Settings, then Bin.",
         verb = "Cancel order",
         // "Cancel" would read as the action itself here.
-        dismissLabel = "Keep it",
+        dismissLabel = "Keep order",
         onDismiss = onDismiss,
         onConfirm = onConfirm
     )
 }
+
+internal fun cancelledMessage(pieces: Int) = "Order cancelled · ${pieceCount(pieces)} back in stock. To undo, open Settings, then Bin."
 
 // #endregion
 
@@ -466,22 +535,20 @@ internal fun CancelOrderDialog(pieces: Int, onDismiss: () -> Unit, onConfirm: ()
 @Composable
 fun OrdersEmptyState(
     hasDesigns: Boolean,
-    onNewOrder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     EmptyState(
         icon = Icons.Default.LocalShipping,
         title = "Nothing has gone out yet",
-        body = if (hasDesigns) {
-            "Make an order to pick pieces off your catalogue. Whatever you pick comes " +
-                "straight out of the stock in Inventory."
-        } else {
-            "There is nothing to order yet. Add a design with its sizes and stock in the " +
-                "Inventory tab first."
+        body = when {
+            // A role that only looks has no New order button.
+            !com.sc.biap.ui.editsCatalogue() -> "Orders are listed here once someone places one"
+
+            hasDesigns -> "Tap New order to pick pieces from Inventory. Whatever you pick comes straight out of stock."
+
+            else -> "There is nothing to order yet. Add a design with its sizes and stock in the Inventory tab first."
         },
-        modifier = modifier.fillMaxSize(),
-        actionLabel = if (hasDesigns) "Make first order" else null,
-        onAction = onNewOrder
+        modifier = modifier.fillMaxSize()
     )
 }
 

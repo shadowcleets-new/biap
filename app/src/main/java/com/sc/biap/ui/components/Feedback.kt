@@ -14,6 +14,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -70,7 +71,9 @@ fun ChoiceList(
                 colors = ListItemDefaults.segmentedColors(
                     containerColor = container,
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
+                ),
+                // Told by more than the row's colour.
+                trailingContent = { RadioButton(selected = option == selected, onClick = null) }
             ) { Text(display(option), style = MaterialTheme.typography.titleMediumEmphasized) }
         }
     }

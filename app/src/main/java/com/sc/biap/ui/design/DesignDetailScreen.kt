@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
@@ -65,10 +63,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -83,6 +85,8 @@ import com.sc.biap.data.DuplicateCheck
 import com.sc.biap.data.GarmentPieces
 import com.sc.biap.data.Lookalikes
 import com.sc.biap.data.SizeInventory
+import com.sc.biap.data.company.ShopCatalogue
+import com.sc.biap.data.company.Visibility
 import com.sc.biap.data.stats
 import com.sc.biap.data.suggestValues
 import com.sc.biap.scan.DuplicateMemory
@@ -97,13 +101,13 @@ import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
-import com.sc.biap.ui.components.ShareOptionsDialog
 import com.sc.biap.ui.components.contentWidth
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.ui.components.showUndo
-import com.sc.biap.util.DesignShare
+import com.sc.biap.ui.main.rupees
+import com.sc.biap.update.HoldUpdate
 import com.sc.biap.util.FileUtils
-import com.sc.biap.util.QrLabels
 import com.sc.biap.util.SizeUtils
 import com.sc.biap.util.dateText
 import com.sc.biap.util.dateTimeText
@@ -142,6 +146,10 @@ fun DesignDetailScreen(
     onViewDesign: (String) -> Unit = {},
     /** Said once on arrival, such as what a reused design gained. */
     notice: String? = null,
+    /** On a wide window: the design just tapped in the list beside this one, waiting for its place. */
+    nextDesign: String? = null,
+    /** True to give it the place, false to stay here. */
+    onNextDesign: (leave: Boolean) -> Unit = {},
     viewModel: DesignDetailViewModel = defaultDesignDetailViewModel(designId)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -149,68 +157,84 @@ fun DesignDetailScreen(
 
     // Moved to the bin from here: offer Undo until it is answered.
     var movedHere by rememberSaveable { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(startEditing || viewModel.stash != null) }
+    // Binning takes the design away from buyers; Undo gives it back to exactly these.
+    var sharedBefore by rememberSaveable { mutableStateOf<Visibility?>(null) }
+    fun binHere() {
+        sharedBefore = ShopCatalogue.sharedWith(designId)
+        viewModel.moveToBin()
+        movedHere = true
+    }
+    // Everything typed lives in the view model, so it survives rotation and a theme change.
+    val edit = viewModel.edit
+    // A fresh copy opens already being edited, once only.
+    var openedForEditing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (startEditing && !openedForEditing) {
+            openedForEditing = true
+            edit.isEditing = true
+        }
+    }
+    val isEditing = edit.isEditing
+    // Installing an update closes the app, so it waits for the edit; only reading holds nothing up.
+    if (isEditing) HoldUpdate()
     // An Accountant edits prices only; everything else on the design stays as it is.
     val canEditDetails = com.sc.biap.ui.editsCatalogue()
-    var sharing by remember { mutableStateOf(false) }
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    var labelling by rememberSaveable { mutableStateOf(false) }
 
     // Stages 2 and 3: which buyer shops see this design (Owner, Admin, Manager; after the move).
     val shopEntries by com.sc.biap.data.company.ShopCatalogue.entries.collectAsStateWithLifecycle()
     val shopBuyers by com.sc.biap.data.company.ShopCatalogue.buyers.collectAsStateWithLifecycle()
     val companyPrefix by com.sc.biap.data.company.CompanyRoot.prefix.collectAsStateWithLifecycle()
-    var showWhoCanSee by remember { mutableStateOf(false) }
+    var showWhoCanSee by rememberSaveable { mutableStateOf(false) }
 
-    // Edit states
-    val editName = rememberTextFieldState()
-    val editCategory = rememberTextFieldState()
-    // The whole set of photographs being edited, cover first. Was a single path; a design
-    // may now hold up to Design.MAX_PHOTOS.
-    var editPhotos by remember { mutableStateOf<List<DesignPhoto>>(emptyList()) }
-    var photoPage by remember { mutableIntStateOf(0) }
-    var editSizes by remember { mutableStateOf<List<SizeInventory>>(emptyList()) }
-    var editCustomFields by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var editKarigars by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showEditKarigarsDialog by remember { mutableStateOf(false) }
+    var photoPage by rememberSaveable { mutableIntStateOf(0) }
+    var viewingPhoto by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showEditKarigarsDialog by rememberSaveable { mutableStateOf(false) }
 
-    var showSourceSelector by remember { mutableStateOf(false) }
+    // Edit mode opens at the top, or at the sizes when a size or a missing price led here.
+    val scroll = rememberScrollState()
+    var sizesTop by remember { mutableIntStateOf(0) }
+    var openAtSizes by remember { mutableStateOf(false) }
+    val editSizes = {
+        openAtSizes = true
+        edit.isEditing = true
+    }
+    var nameMissing by rememberSaveable { mutableStateOf(false) }
+    val nameFocus = remember { FocusRequester() }
+
+    var showSourceSelector by rememberSaveable { mutableStateOf(false) }
     var tempPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
     val tempPhotoUri = remember(tempPhotoUriString) {
         tempPhotoUriString?.let { Uri.parse(it) }
     }
-    var editBaseUpdatedAt by rememberSaveable { mutableStateOf(0L) }
-    var showConflictDialog by remember { mutableStateOf(false) }
+    var showConflictDialog by rememberSaveable { mutableStateOf(false) }
 
-    // The size whose batch sheet is open, and the number to pre-fill in it. The number is
-    // fetched when the sheet opens rather than held for every size, because it is a database
-    // read and only one sheet is ever open.
-    var sheetSize by remember { mutableStateOf<SizeInventory?>(null) }
+    // The size whose sheet is open, by name, so a half-filled form comes back after a rotation.
+    var sheetSize by rememberSaveable { mutableStateOf<String?>(null) }
     // Once only, so closing the sheet does not reopen it on the next recomposition.
     var openedScannedSize by rememberSaveable { mutableStateOf(false) }
     // A scanned size label means "I am at the rack with new pieces": open on Add batch.
-    var scannedToRestock by remember { mutableStateOf(false) }
+    var scannedToRestock by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) {
         val design = (state as? DesignDetailUiState.Success)?.design ?: return@LaunchedEffect
         if (openSize != null && !openedScannedSize) {
             openedScannedSize = true
-            sheetSize = design.sizeInventories.firstOrNull { it.size.equals(openSize, ignoreCase = true) }
+            sheetSize = design.sizeInventories.firstOrNull { it.size.equals(openSize, ignoreCase = true) }?.size
             scannedToRestock = sheetSize != null
         }
     }
-    var suggestedBatchNumber by remember { mutableStateOf(1) }
-    var confirmingResetAll by remember { mutableStateOf(false) }
+    var confirmingResetAll by rememberSaveable { mutableStateOf(false) }
 
     val batchesBySize by viewModel.batchesBySize.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val vocabulary by viewModel.vocabulary.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val jobsBySize by viewModel.jobsBySize.collectAsStateWithLifecycle()
     val hubActivities by viewModel.hubActivities.collectAsStateWithLifecycle()
     val hubKarigars by viewModel.hubKarigars.collectAsStateWithLifecycle()
     val detailMessage by viewModel.message.collectAsStateWithLifecycle()
-
-    LaunchedEffect(sheetSize?.size) {
-        sheetSize?.let { suggestedBatchNumber = viewModel.suggestBatchNumber(it.size) }
-    }
 
     // Automatic assignment from the Business Hub.
     //
@@ -222,10 +246,12 @@ fun DesignDetailScreen(
     // anybody: somebody put there by hand is a deliberate act, and "this is no longer block
     // printing" is not a statement that the person who was doing it has stopped. Taking
     // someone off stays a manual decision, which is what the chips in the dialog are for.
-    LaunchedEffect(editCustomFields, hubKarigars, isEditing) {
-        if (!isEditing) return@LaunchedEffect
-        val implied = viewModel.impliedKarigars(editCustomFields, editKarigars)
-        if (implied.isNotEmpty()) editKarigars = editKarigars + implied
+    LaunchedEffect(edit.customFields, hubKarigars, edit.loaded) {
+        val now = edit.customFields to hubKarigars
+        if (!edit.loaded || edit.impliedFrom == now) return@LaunchedEffect
+        edit.impliedFrom = now
+        val implied = viewModel.impliedKarigars(edit.customFields, edit.karigars)
+        if (implied.isNotEmpty()) edit.karigars = edit.karigars + implied
     }
 
     // A refused batch, job or reset: a failed save, so it is said in a dialog (the size sheet
@@ -246,6 +272,8 @@ fun DesignDetailScreen(
 
     // Archive and restore are reversible, so they act at once and offer Undo.
     fun setArchivedWithUndo(archived: Boolean) {
+        // Archiving takes it away from buyers as well.
+        val before = if (archived) ShopCatalogue.sharedWith(designId) else null
         viewModel.setArchived(archived)
         scope.launch {
             snackbars.currentSnackbarData?.dismiss()
@@ -256,7 +284,11 @@ fun DesignDetailScreen(
                 duration = SnackbarDuration.Indefinite
             )
             when (result) {
-                SnackbarResult.ActionPerformed -> viewModel.setArchived(!archived)
+                SnackbarResult.ActionPerformed -> {
+                    viewModel.setArchived(!archived)
+                    before?.let { viewModel.shareAgain(context, it) }
+                }
+
                 SnackbarResult.Dismissed -> Unit
             }
         }
@@ -270,32 +302,39 @@ fun DesignDetailScreen(
         }
     }
 
-    // Designs a newly added photo may belong to, and those said to be different.
-    var duplicates by remember { mutableStateOf<List<Design>>(emptyList()) }
+    // Designs said to be different from this one.
     var keptApart by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var pickedSimilar by remember { mutableStateOf(false) }
     val similar by viewModel.similar.collectAsStateWithLifecycle()
     val catalogue by viewModel.catalogue.collectAsStateWithLifecycle()
+
+    fun say(message: String) {
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(message)
+        }
+    }
 
     // Every new photo goes through crop / rotate before it is kept.
     val cropPhoto = rememberPhotoCropper { cropped ->
         scope.launch {
             val localPath = FileUtils.copyUriToInternalStorage(context, cropped)
-            if (localPath != null && editPhotos.size < Design.MAX_PHOTOS) {
-                editPhotos = editPhotos + DesignPhoto(localPath = localPath)
+            if (localPath == null) {
+                say(PHOTO_NOT_ADDED)
+            } else if (edit.photos.size < Design.MAX_PHOTOS) {
+                edit.photos = edit.photos + DesignPhoto(localPath = localPath)
                 // The name answers at once; the photo may take a while.
-                val named = viewModel.lookAlikes(editName.text.toString(), emptyList(), keptApart).prompt
-                pickedSimilar = false
-                duplicates = named
-                val found = viewModel.lookAlikes(editName.text.toString(), listOf(localPath), keptApart)
+                val named = viewModel.lookAlikes(edit.name.text.toString(), emptyList(), keptApart).prompt
+                edit.picked = false
+                edit.duplicates = named
+                val found = viewModel.lookAlikes(edit.name.text.toString(), listOf(localPath), keptApart)
                 // Saved or left while comparing: nothing to ask any more.
-                if (isEditing) {
+                if (edit.isEditing) {
                     // The sheet may have been answered while comparing.
-                    val now = found.afterAnswers(keptApart.toSet(), named.map { it.id }.toSet(), duplicates.map { it.id }.toSet())
+                    val now = found.afterAnswers(keptApart.toSet(), named.map { it.id }.toSet(), edit.duplicates.map { it.id }.toSet())
                     viewModel.similar.value = now
                     if (now.prompt.isNotEmpty()) {
-                        pickedSimilar = false
-                        duplicates = now.prompt
+                        edit.picked = false
+                        edit.duplicates = now.prompt
                     }
                 }
             }
@@ -317,17 +356,15 @@ fun DesignDetailScreen(
         if (success && captured != null) cropPhoto(captured)
     }
 
-    sheetSize?.let { inventory ->
-        // Re-read from the design rather than using the captured copy, so stock and price in
-        // the sheet follow a batch being added instead of freezing at the moment it opened.
-        val live = (state as? DesignDetailUiState.Success)
-            ?.design?.sizeInventories?.firstOrNull { it.size == inventory.size }
-            ?: inventory
+    // Read from the design each time, so stock and price in the sheet follow a batch being added.
+    val sheetInventory = (state as? DesignDetailUiState.Success)
+        ?.design?.sizeInventories?.firstOrNull { it.size == sheetSize }
+    sheetInventory?.let { live ->
         SizeBatchSheet(
             designName = (state as? DesignDetailUiState.Success)?.design?.name.orEmpty(),
             inventory = live,
             batches = batchesBySize[live.size].orEmpty(),
-            suggestedNumber = suggestedBatchNumber,
+            suggestNumber = { viewModel.suggestBatchNumber(live.size) },
             jobs = if (com.sc.biap.ui.isShop()) emptyList() else jobsBySize[live.size].orEmpty(),
             karigars = hubKarigars.map { it.name },
             activities = hubActivities,
@@ -345,7 +382,7 @@ fun DesignDetailScreen(
             onResetSize = { viewModel.resetSize(live.size) },
             onEditSizes = {
                 sheetSize = null
-                isEditing = true
+                editSizes()
             },
             onDismiss = {
                 sheetSize = null
@@ -356,13 +393,11 @@ fun DesignDetailScreen(
     }
 
     if (confirmingResetAll) {
-        val design = (state as? DesignDetailUiState.Success)?.design
         val kept = if (com.sc.biap.ui.isShop()) "Prices" else "Prices, karigars"
         ResetConfirmation(
             title = "Reset all stock to 0?",
-            body = "Every size of " + (design?.name ?: "this design") + " goes to 0. $kept, " +
-                "photographs and every other detail stay exactly as they are, and " +
-                "the batch history is kept - each batch just shows nothing left.",
+            body = "Every size of this design goes to 0, and you would have to type the stock in again. " +
+                "$kept, photos and the batch history stay.",
             onConfirm = {
                 viewModel.resetWholeDesign()
                 confirmingResetAll = false
@@ -381,7 +416,7 @@ fun DesignDetailScreen(
     // Leaving edit mode with changes asks first, from Back and from the discard button alike.
     // Compared after the same trimming and blank-key filtering Save applies, so an untouched
     // edit never prompts.
-    var confirmingDiscard by remember { mutableStateOf(false) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
 
     // Evaluated when Back or discard is pressed, so it always sees the latest edit buffer.
     fun hasUnsavedEdits(): Boolean {
@@ -389,32 +424,49 @@ fun DesignDetailScreen(
         // The Hub may or may not have added its automatic karigars yet (it does so on the
         // first entry only); either list counts as untouched.
         val withImplied = design.karigars +
-            viewModel.impliedKarigars(editCustomFields, design.karigars)
-        return isEditing && (
-            editName.text.toString().trim() != design.name.trim() ||
-                editCategory.text.toString().trim() != design.category.trim() ||
-                editPhotos != design.photos ||
-                editSizes != design.sizeInventories ||
-                editCustomFields.filterKeys { it.isNotBlank() } != design.customFields ||
-                (editKarigars != design.karigars && editKarigars != withImplied)
+            viewModel.impliedKarigars(edit.customFields, design.karigars)
+        return edit.isEditing && edit.loaded && (
+            edit.name.text.toString().trim() != design.name.trim() ||
+                edit.category.text.toString().trim() != design.category.trim() ||
+                edit.photos != design.photos ||
+                edit.sizes != design.sizeInventories ||
+                edit.customFields.filterKeys { it.isNotBlank() } != design.customFields ||
+                (edit.karigars != design.karigars && edit.karigars != withImplied)
             )
     }
     // A duplicate is saved the moment it is made. Leaving it without ever saving an edit
     // would leave a stray "(copy)" in the catalogue, so that exit asks first.
     var unsavedCopy by rememberSaveable { mutableStateOf(startEditing) }
-    var askingKeepCopy by remember { mutableStateOf(false) }
+    var askingKeepCopy by rememberSaveable { mutableStateOf(false) }
     val leaveEditMode = {
         when {
             hasUnsavedEdits() -> confirmingDiscard = true
             unsavedCopy -> askingKeepCopy = true
-            else -> isEditing = false
+            else -> edit.end()
+        }
+    }
+
+    // The same questions as Back. Runs again once the edit has ended, and then makes way.
+    LaunchedEffect(nextDesign, isEditing) {
+        when {
+            nextDesign == null -> Unit
+
+            !isEditing -> onNextDesign(true)
+
+            // Its own row tapped: the edit is already on screen.
+            nextDesign == designId -> onNextDesign(false)
+
+            else -> leaveEditMode()
         }
     }
 
     if (askingKeepCopy) {
         // A choice, not a warning: the bin gives the copy back for 30 days.
         AlertDialog(
-            onDismissRequest = { askingKeepCopy = false },
+            onDismissRequest = {
+                askingKeepCopy = false
+                onNextDesign(false)
+            },
             title = { Text("Keep this copy?") },
             text = { Text("You have not changed the copy yet") },
             confirmButton = {
@@ -423,7 +475,7 @@ fun DesignDetailScreen(
                     onClick = {
                         askingKeepCopy = false
                         unsavedCopy = false
-                        isEditing = false
+                        edit.end()
                     }
                 ) { Text("Keep") }
             },
@@ -433,9 +485,8 @@ fun DesignDetailScreen(
                     onClick = {
                         askingKeepCopy = false
                         unsavedCopy = false
-                        isEditing = false
-                        viewModel.moveToBin()
-                        movedHere = true
+                        edit.end()
+                        binHere()
                     }
                 ) { Text("Move to bin") }
             }
@@ -448,9 +499,12 @@ fun DesignDetailScreen(
             onDiscard = {
                 confirmingDiscard = false
                 // Discarding edits to a never-saved copy still leaves the copy; ask about it.
-                if (unsavedCopy) askingKeepCopy = true else isEditing = false
+                if (unsavedCopy) askingKeepCopy = true else edit.end()
             },
-            onKeepEditing = { confirmingDiscard = false }
+            onKeepEditing = {
+                confirmingDiscard = false
+                onNextDesign(false)
+            }
         )
     }
 
@@ -459,16 +513,15 @@ fun DesignDetailScreen(
     var restoredHere by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(restoredHere) {
         if (!restoredHere) return@LaunchedEffect
-        snackbars.showUndo("Restored from the bin") {
-            viewModel.moveToBin()
-            movedHere = true
-        }
+        snackbars.showUndo("Restored from the bin") { binHere() }
         restoredHere = false
     }
 
     LaunchedEffect(movedHere) {
         if (!movedHere) return@LaunchedEffect
-        snackbars.showUndo("Moved to bin") { viewModel.restoreFromBin() }
+        snackbars.showUndo("Moved to bin") {
+            viewModel.restoreFromBin { sharedBefore?.let { viewModel.shareAgain(context, it) } }
+        }
         movedHere = false
     }
 
@@ -482,7 +535,7 @@ fun DesignDetailScreen(
         DesignDetailUiState.NotFound -> {
             val inBin = catalogue.binned.firstOrNull { it.id == designId }
             DetailStatusScaffold(
-                title = if (inBin == null) "Not found" else "Design",
+                title = inBin?.name ?: "Not found",
                 onBack = onBack,
                 modifier = modifier,
                 snackbarHost = { SnackbarHost(snackbars) }
@@ -493,7 +546,7 @@ fun DesignDetailScreen(
                     EmptyState(
                         Icons.Default.Delete,
                         "In the bin",
-                        "${inBin.name} is deleted forever after ${Bin.KEEP_DAYS} days in the bin. Restore it from here or from Settings, Bin.",
+                        "This design is deleted forever after ${Bin.KEEP_DAYS} days in the bin. Restore it from here or from Settings, Bin.",
                         actionLabel = "Restore".takeIf { canEditDetails },
                         onAction = {
                             movedHere = false
@@ -507,61 +560,50 @@ fun DesignDetailScreen(
         is DesignDetailUiState.Success -> {
             val design = uiState.design
 
-            // Sync with actual design when edit mode is activated
+            // Entering edit mode takes a copy of the design; coming back to one keeps what was typed.
+            var wasEditing by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(isEditing) {
                 if (!isEditing) viewModel.similar.value = Lookalikes()
                 if (!isEditing) snackbars.currentSnackbarData?.takeIf { it.visuals.message.endsWith(" removed") }?.dismiss()
-                val stash = viewModel.stash
-                if (isEditing && stash != null) {
-                    viewModel.stash = null
-                    editBaseUpdatedAt = stash.baseUpdatedAt
-                    editName.setTextAndPlaceCursorAtEnd(stash.name)
-                    editCategory.setTextAndPlaceCursorAtEnd(stash.category)
-                    editPhotos = stash.photos
-                    editSizes = stash.sizes
-                    editCustomFields = stash.customFields
-                    editKarigars = stash.karigars
-                } else if (isEditing) {
-                    editBaseUpdatedAt = design.updatedAt
-                    editName.setTextAndPlaceCursorAtEnd(design.name)
-                    editCategory.setTextAndPlaceCursorAtEnd(design.category)
-                    editPhotos = design.photos
-                    editSizes = design.sizeInventories
-                    editCustomFields = design.customFields
-                    editKarigars = design.karigars
-                }
+                if (isEditing && !edit.loaded) edit.load(design)
+                if (isEditing == wasEditing) return@LaunchedEffect
+                wasEditing = isEditing
+                nameMissing = false
+                val atSizes = isEditing && openAtSizes
+                openAtSizes = false
+                // Two frames: the form has to be laid out before it knows where the sizes are.
+                if (atSizes) repeat(2) { withFrameNanos { } }
+                scroll.scrollTo(if (atSizes) sizesTop else 0)
             }
 
-            val asking = DuplicateCheck.current(duplicates, catalogue.withBinned)
+            val asking = DuplicateCheck.current(edit.duplicates, catalogue.withBinned)
             if (asking.isNotEmpty()) {
                 DuplicateSheet(
                     matches = asking,
                     draft = null,
                     createLabel = "Keep here",
-                    picked = pickedSimilar,
+                    picked = edit.picked,
                     binnedIds = catalogue.binned.map { it.id }.toSet(),
                     onRestore = { viewModel.restoreFromBin(it) },
                     onUndoRestore = viewModel::undoRestoreMatch,
-                    onDismiss = { duplicates = emptyList() },
+                    onDismiss = { edit.duplicates = emptyList() },
                     onCreate = {
-                        keptApart = keptApart + duplicates.map { it.id }
+                        keptApart = keptApart + edit.duplicates.map { it.id }
                         viewModel.similar.value = Lookalikes(similar = viewModel.similar.value.similar.filterNot { it.id in keptApart })
-                        duplicates = emptyList()
+                        edit.duplicates = emptyList()
                     },
                     onOpen = { id ->
-                        duplicates = emptyList()
-                        viewModel.stash = EditStash(
-                            name = editName.text.toString(),
-                            category = editCategory.text.toString(),
-                            photos = editPhotos,
-                            sizes = editSizes,
-                            customFields = editCustomFields,
-                            karigars = editKarigars,
-                            baseUpdatedAt = editBaseUpdatedAt
-                        )
+                        edit.duplicates = emptyList()
                         onViewDesign(id)
                     }
                 )
+            }
+
+            val save = {
+                viewModel.updateDesign(edit.applyTo(design))
+                unsavedCopy = false
+                edit.end()
+                say("Changes saved")
             }
 
             if (showConflictDialog) {
@@ -569,21 +611,16 @@ fun DesignDetailScreen(
                     onDismiss = { showConflictDialog = false },
                     onOverwrite = {
                         showConflictDialog = false
-                        val updated = design.copy(
-                            name = editName.text.toString().trim(),
-                            category = editCategory.text.toString().trim(),
-                            sizeInventories = editSizes,
-                            customFields = editCustomFields.filterKeys { it.isNotBlank() },
-                            karigars = editKarigars
-                        ).withPhotos(editPhotos)
-                        viewModel.updateDesign(updated)
-                        unsavedCopy = false
-                        isEditing = false
+                        save()
                     }
                 )
             }
 
-            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+            val scrollBehavior = if (isShortWindow()) {
+                TopAppBarDefaults.pinnedScrollBehavior()
+            } else {
+                TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+            }
             Scaffold(
                 topBar = {
                     if (isEditing) {
@@ -593,29 +630,18 @@ fun DesignDetailScreen(
                         // with primaryContainer, back becomes discard, and Save is the only
                         // saturated thing on the screen.
                         EditingTopBar(
+                            name = design.name,
                             dirty = hasUnsavedEdits(),
-                            canSave = editName.text.isNotBlank(),
                             onDiscard = leaveEditMode,
                             onSave = {
-                                if (editName.text.isNotBlank()) {
-                                    if (design.updatedAt != editBaseUpdatedAt) {
-                                        showConflictDialog = true
-                                    } else {
-                                        val updated = design.copy(
-                                            name = editName.text.toString().trim(),
-                                            category = editCategory.text.toString().trim(),
-                                            sizeInventories = editSizes,
-                                            customFields = editCustomFields.filterKeys { it.isNotBlank() },
-                                            karigars = editKarigars
-                                            // withPhotos carries each photo's own ref, so a
-                                            // newly picked one arrives with a null ref and is
-                                            // marked for upload while the previous object
-                                            // stays intact until the new bytes land.
-                                        ).withPhotos(editPhotos)
-                                        viewModel.updateDesign(updated)
-                                        unsavedCopy = false
-                                        isEditing = false
-                                    }
+                                if (edit.name.text.isBlank()) {
+                                    nameMissing = true
+                                    // Brings the field into view, with its message under it.
+                                    runCatching { nameFocus.requestFocus() }
+                                } else if (design.updatedAt != edit.baseUpdatedAt) {
+                                    showConflictDialog = true
+                                } else {
+                                    save()
                                 }
                             }
                         )
@@ -626,13 +652,10 @@ fun DesignDetailScreen(
                             canEditPrices = com.sc.biap.ui.seesPrices(),
                             archived = design.isArchived,
                             onBack = onBack,
-                            onEdit = { isEditing = true },
+                            onEdit = { edit.isEditing = true },
                             onArchive = { setArchivedWithUndo(true) },
                             onRestore = { setArchivedWithUndo(false) },
-                            onDelete = {
-                                viewModel.moveToBin()
-                                movedHere = true
-                            },
+                            onDelete = { binHere() },
                             onResetStock = { confirmingResetAll = true },
                             onDuplicate = { viewModel.duplicate()?.let(onOpenDesign) }
                         )
@@ -646,64 +669,91 @@ fun DesignDetailScreen(
                     modifier = Modifier
                         .padding(paddingValues)
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .contentWidth(FormMaxWidth)
                         .padding(AtelierSpacing.Base),
                     verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
                 ) {
-                    DesignImageCard(
-                        design = design,
-                        isEditing = isEditing && canEditDetails,
-                        editPhotos = editPhotos,
-                        page = photoPage,
-                        onPageChange = { photoPage = it },
-                        onPickImage = { showSourceSelector = true },
-                        onRemovePhoto = { index ->
-                            val removed = editPhotos[index]
-                            viewModel.similar.value = Lookalikes()
-                            editPhotos = editPhotos.filterIndexed { i, _ -> i != index }
-                            photoPage = photoPage.coerceAtMost(maxOf(0, editPhotos.size - 1))
-                            scope.launch {
-                                snackbars.showUndo("Photo removed") {
-                                    editPhotos = editPhotos.toMutableList().apply { add(index.coerceAtMost(size), removed) }
+                    val photoCard: @Composable () -> Unit = {
+                        DesignImageCard(
+                            design = design,
+                            isEditing = isEditing && canEditDetails,
+                            editPhotos = edit.photos,
+                            page = photoPage,
+                            onPageChange = { photoPage = it },
+                            onPickImage = { showSourceSelector = true },
+                            onRemovePhoto = { index ->
+                                val removed = edit.photos[index]
+                                viewModel.similar.value = Lookalikes()
+                                edit.photos = edit.photos.filterIndexed { i, _ -> i != index }
+                                photoPage = photoPage.coerceAtMost(maxOf(0, edit.photos.size - 1))
+                                scope.launch {
+                                    snackbars.showUndo("Photo removed") {
+                                        edit.photos = edit.photos.toMutableList().apply { add(index.coerceAtMost(size), removed) }
+                                    }
                                 }
-                            }
-                        }
-                    )
-                    if (isEditing) {
-                        SimilarList(
-                            DuplicateCheck.current(similar.similar, catalogue.withBinned),
-                            similar.notCompared,
-                            onPick = {
-                                pickedSimilar = true
-                                duplicates = listOf(it)
                             },
-                            binnedIds = catalogue.binned.map { it.id }.toSet()
+                            onMakeCover = { index ->
+                                edit.photos = edit.photos.withCover(index)
+                                photoPage = 0
+                            },
+                            onOpenPhoto = { viewingPhoto = it }
                         )
                     }
-
-                    TitleCategoryCard(
-                        design = design,
-                        isEditing = isEditing && canEditDetails,
-                        editName = editName,
-                        editCategory = editCategory,
-                        onShare = { sharing = true },
-                        buyersLabel = if (companyPrefix == com.sc.biap.data.company.CompanyRoot.MOVED_TO + "/") {
-                            when (val n = shopEntries[design.id]?.visibleTo?.size ?: 0) {
-                                0 -> "Buyers"
-                                else -> "Seen by $n"
-                            }
-                        } else {
-                            null
-                        },
-                        onBuyers = { showWhoCanSee = true },
-                        onLabels = {
-                            scope.launch {
-                                val sheet = QrLabels.sheetPdf(context, design)
-                                DesignShare.share(context, sheet, "application/pdf", title = "Print or share labels")
-                            }
+                    val titleCard: @Composable () -> Unit = {
+                        TitleCategoryCard(
+                            design = design,
+                            isEditing = isEditing && canEditDetails,
+                            editName = edit.name,
+                            editCategory = edit.category,
+                            nameMissing = nameMissing,
+                            nameFocus = nameFocus,
+                            categories = categories,
+                            onShare = { sharing = true },
+                            buyersLabel = if (companyPrefix == com.sc.biap.data.company.CompanyRoot.MOVED_TO + "/") {
+                                when (val n = shopEntries[design.id]?.visibleTo?.size ?: 0) {
+                                    0 -> "Who can see"
+                                    else -> "Who can see ($n)"
+                                }
+                            } else {
+                                null
+                            },
+                            onBuyers = { showWhoCanSee = true },
+                            onLabels = { labelling = true }
+                        )
+                    }
+                    if (isShortWindow() && !isEditing) {
+                        // A phone on its side: beside the photo, the name and stock are on the first screen.
+                        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Base)) {
+                            Box(Modifier.weight(SHORT_PHOTO_SHARE)) { photoCard() }
+                            Box(Modifier.weight(1f - SHORT_PHOTO_SHARE)) { titleCard() }
                         }
-                    )
+                    } else {
+                        photoCard()
+                        if (isEditing) {
+                            SimilarList(
+                                DuplicateCheck.current(similar.similar, catalogue.withBinned),
+                                similar.notCompared,
+                                onPick = {
+                                    edit.picked = true
+                                    edit.duplicates = listOf(it)
+                                },
+                                binnedIds = catalogue.binned.map { it.id }.toSet()
+                            )
+                        }
+                        titleCard()
+                    }
+                    viewingPhoto?.let { at ->
+                        PhotoViewer(
+                            photos = if (isEditing && canEditDetails) edit.photos else design.photos,
+                            startAt = at,
+                            name = design.name,
+                            onClose = { page ->
+                                photoPage = page
+                                viewingPhoto = null
+                            }
+                        )
+                    }
 
                     if (showWhoCanSee) {
                         com.sc.biap.ui.buyers.WhoCanSeeSheet(
@@ -714,32 +764,17 @@ fun DesignDetailScreen(
                         )
                     }
 
-                    if (sharing) {
-                        ShareOptionsDialog(
-                            title = "Share ${design.name}",
-                            onDismiss = { sharing = false },
-                            onShare = { options ->
-                                sharing = false
-                                scope.launch {
-                                    val card = DesignShare.cardFile(context, design, options)
-                                    DesignShare.share(
-                                        context,
-                                        card,
-                                        "image/png",
-                                        text = DesignShare.caption(design, options),
-                                        title = "Share design"
-                                    )
-                                }
-                            }
-                        )
-                    }
+                    if (sharing) ShareDesignSheet(design, onDismiss = { sharing = false })
+                    if (labelling) QrLabelsSheet(design, onDismiss = { labelling = false })
 
                     // Inventory & Pricing
                     if (isEditing) {
-                        SizeStockPriceEditorCard(
-                            editSizes = editSizes,
-                            onEditSizesChange = { editSizes = it }
-                        )
+                        Box(Modifier.onPlaced { sizesTop = it.positionInParent().y.toInt() }) {
+                            SizeStockPriceEditorCard(
+                                editSizes = edit.sizes,
+                                onEditSizesChange = { edit.sizes = it }
+                            )
+                        }
                     } else {
                         if (design.isArchived) {
                             ArchivedBanner()
@@ -757,16 +792,12 @@ fun DesignDetailScreen(
                                 // batch and resetting that size both live. Editing is one
                                 // button inside the sheet, so the tap gained a destination
                                 // rather than losing the one it had.
-                                onSizeClick = { inventory ->
-                                    if (!design.isArchived) sheetSize = inventory
-                                }
+                                onSizeClick = if (design.isArchived) null else ({ sheetSize = it.size })
                             )
                             if (com.sc.biap.ui.seesPrices()) {
                                 UnpricedBanner(
-                                    sizes = design.sizeInventories
-                                        .filter { it.price <= 0L }
-                                        .sortedBy { SizeUtils.getSizeSortWeight(it.size) }
-                                        .map { it.size }
+                                    sizes = SizeUtils.sortSizes(design.sizeInventories.filter { it.price <= 0L }.map { it.size }),
+                                    onSetPrices = editSizes.takeIf { !design.isArchived }
                                 )
                             }
                         }
@@ -776,7 +807,7 @@ fun DesignDetailScreen(
                         // Karigars are not this role's to see.
                     } else if (isEditing && canEditDetails) {
                         AssignedKarigarsCard(
-                            editKarigars = editKarigars,
+                            editKarigars = edit.karigars,
                             hubKarigars = hubKarigars,
                             onManageKarigars = { showEditKarigarsDialog = true }
                         )
@@ -788,7 +819,7 @@ fun DesignDetailScreen(
                             ) {
                                 SectionHeading("Karigars", modifier = Modifier.weight(1f))
                                 if (!design.isArchived) {
-                                    TextButton(shapes = ButtonDefaults.shapes(), onClick = { isEditing = true }) {
+                                    TextButton(shapes = ButtonDefaults.shapes(), onClick = { edit.isEditing = true }) {
                                         Text("Edit")
                                     }
                                 }
@@ -804,10 +835,10 @@ fun DesignDetailScreen(
 
                     if (showEditKarigarsDialog) {
                         KarigarPickerSheet(
-                            assigned = if (isEditing) editKarigars else design.karigars,
+                            assigned = if (isEditing) edit.karigars else design.karigars,
                             hubKarigars = hubKarigars,
                             onAddToHub = viewModel::addKarigarToHub,
-                            onDone = { if (isEditing) editKarigars = it else viewModel.updateKarigars(it) },
+                            onDone = { if (isEditing) edit.karigars = it else viewModel.updateKarigars(it) },
                             onDismiss = { showEditKarigarsDialog = false }
                         )
                     }
@@ -816,23 +847,22 @@ fun DesignDetailScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
                             SectionHeading("Attributes")
                             AttributesAndCustomFieldsCard(
-                                customFields = editCustomFields,
-                                globalCustomFields = emptySet(),
+                                customFields = edit.customFields,
                                 suggestionsFor = { field, typed -> suggestValues(vocabulary, field, typed) },
-                                onValueChange = { key, value -> editCustomFields = editCustomFields + (key to value) },
+                                onValueChange = { key, value -> edit.customFields = edit.customFields + (key to value) },
                                 onRemoveField = { key ->
-                                    val value = editCustomFields[key].orEmpty()
-                                    val at = editCustomFields.keys.indexOf(key)
-                                    editCustomFields = editCustomFields - key
+                                    val value = edit.customFields[key].orEmpty()
+                                    val at = edit.customFields.keys.indexOf(key)
+                                    edit.customFields = edit.customFields - key
                                     scope.launch {
-                                        snackbars.showUndo("Field removed") { editCustomFields = editCustomFields.withFieldAt(key, value, at) }
+                                        snackbars.showUndo("Field removed") { edit.customFields = edit.customFields.withFieldAt(key, value, at) }
                                     }
                                 },
                                 onAddField = { key, _ ->
-                                    if (key !in editCustomFields) editCustomFields = editCustomFields + (key to "")
+                                    edit.customFields = edit.customFields + (key to "")
                                 },
                                 onTogglePiece = { piece, on ->
-                                    editCustomFields = GarmentPieces.toggle(editCustomFields, piece, on)
+                                    edit.customFields = GarmentPieces.toggle(edit.customFields, piece, on)
                                 },
                                 offerEveryDesign = false,
                                 container = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -866,11 +896,16 @@ fun DesignDetailScreen(
                             onPickFromGallery = {
                                 showSourceSelector = false
                                 AppLock.beginTrustedFlow()
-                                imagePickerLauncher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                runCatching {
+                                    imagePickerLauncher.launch(
+                                        androidx.activity.result.PickVisualMediaRequest(
+                                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        )
                                     )
-                                )
+                                }.onFailure {
+                                    AppLock.endTrustedFlow()
+                                    say(GALLERY_NOT_OPENED)
+                                }
                             },
                             onTakePhoto = {
                                 showSourceSelector = false
@@ -882,6 +917,7 @@ fun DesignDetailScreen(
                                 } catch (e: Exception) {
                                     AppLock.endTrustedFlow()
                                     e.printStackTrace()
+                                    say(CAMERA_NOT_OPENED)
                                 }
                             }
                         )
@@ -962,7 +998,8 @@ private fun SizeStockPriceEditorCard(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)) {
-                    editSizes.sortedBy { SizeUtils.getSizeSortWeight(it.size) }.forEach { inv ->
+                    FillPriceAction(editSizes) { paise -> onEditSizesChange(editSizes.map { if (it.price <= 0L) it.copy(price = paise) else it }) }
+                    SizeUtils.bySize(editSizes) { it.size }.forEach { inv ->
                         key(inv.size) {
                             SizeStockPriceRow(
                                 inventory = inv,
@@ -1015,13 +1052,23 @@ private fun TitleCategoryCard(
     isEditing: Boolean,
     editName: TextFieldState,
     editCategory: TextFieldState,
+    nameMissing: Boolean = false,
+    nameFocus: FocusRequester = remember { FocusRequester() },
+    categories: List<String> = emptyList(),
     onShare: () -> Unit = {},
     onLabels: () -> Unit = {},
     buyersLabel: String? = null,
     onBuyers: () -> Unit = {}
 ) {
     if (isEditing) {
-        BasicDetailsCard(name = editName, category = editCategory, container = MaterialTheme.colorScheme.surfaceContainerHigh)
+        BasicDetailsCard(
+            name = editName,
+            category = editCategory,
+            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+            nameMissing = nameMissing,
+            nameFocus = nameFocus,
+            categories = categories
+        )
     } else {
         // No card around the name. It is the title of the page, not an item on it - boxing it
         // made it read as one more row rather than the thing every row belongs to.
@@ -1032,26 +1079,36 @@ private fun TitleCategoryCard(
         ) {
             Text(
                 text = design.name,
-                style = MaterialTheme.typography.headlineMediumEmphasized,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() }
+            )
+            // The two figures people open a design for, on the first screen.
+            Text(
+                text = buildString {
+                    append("${stats.units} ${if (stats.units == 1) "piece" else "pieces"}")
+                    if (com.sc.biap.ui.seesPrices()) {
+                        append(" · ")
+                        append(
+                            when {
+                                stats.minPrice == null || stats.maxPrice == null -> "No price yet"
+                                stats.minPrice == stats.maxPrice -> rupees(stats.minPrice)
+                                else -> "${rupees(stats.minPrice)} – ${rupees(stats.maxPrice)}"
+                            }
+                        )
+                    }
+                },
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurface
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
                 verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
             ) {
                 if (design.category.isNotBlank()) OutlinePill(design.category)
-                // At most ONE state pill, and the unpriced one wins. A size nobody can quote is
-                // a worse problem than a size running low, and it is the one the catalogue row
-                // has no room to say.
-                when {
-                    stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() -> StatePill(
-                        "${stats.unpricedSizes} size${if (stats.unpricedSizes == 1) "" else "s"} unpriced"
-                    )
-
-                    stats.outSizes > 0 -> StatePill(
-                        "${stats.outSizes} size${if (stats.outSizes == 1) "" else "s"} out of stock"
-                    )
+                // Sizes with no price are said beside the prices, with the way to set them.
+                if (stats.outSizes > 0) {
+                    StatePill("${stats.outSizes} size${if (stats.outSizes == 1) "" else "s"} out of stock")
                 }
             }
             // Things that send this design out of the app, kept apart from the top bar's record
@@ -1097,7 +1154,9 @@ private fun DesignImageCard(
     page: Int,
     onPageChange: (Int) -> Unit,
     onPickImage: () -> Unit,
-    onRemovePhoto: (Int) -> Unit
+    onRemovePhoto: (Int) -> Unit,
+    onMakeCover: (Int) -> Unit,
+    onOpenPhoto: (Int) -> Unit
 ) {
     val photos = if (isEditing) editPhotos else design.photos
 
@@ -1117,6 +1176,7 @@ private fun DesignImageCard(
                 contentDescription = design.name,
                 page = page,
                 onPageChange = onPageChange,
+                onOpen = onOpenPhoto,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1131,7 +1191,8 @@ private fun DesignImageCard(
                 onAdd = onPickImage,
                 onRemove = onRemovePhoto,
                 selected = page,
-                onSelect = onPageChange
+                onSelect = onPageChange,
+                onMakeCover = onMakeCover
             )
         }
     }
@@ -1173,8 +1234,14 @@ private fun DetailStatusScaffold(
     }
 }
 
+// What goes wrong between tapping "Add a photo" and seeing it, said the same on both forms.
+internal const val PHOTO_NOT_ADDED = "That photo could not be added. Try again"
+internal const val CAMERA_NOT_OPENED = "The camera could not be opened. Choose a photo from the gallery instead"
+internal const val GALLERY_NOT_OPENED = "The gallery could not be opened. Take a photo instead"
+
 // #region What the records say
 
+private const val SHORT_PHOTO_SHARE = 0.4f
 private val CutSizeWidth = 56.dp
 private val CutCountWidth = 40.dp
 
@@ -1205,11 +1272,25 @@ private fun LedgerSaysCard(insights: DesignInsights) {
                 Text(
                     buildString {
                         append(if (h.runs == 1) "Made once" else "Made ${h.runs} times")
-                        append(" · ${h.totalMade} pieces in all")
+                        append(" · ${h.totalMade} ${if (h.totalMade == 1) "piece" else "pieces"} in batches")
                         h.lastMadeAt?.let { append("\nLast cut on ${dateText(it)}") }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface
+                )
+            }
+
+            // Stock typed in by hand is in no batch, so the two totals would seem to disagree.
+            val outside = insights.outsideBatches
+            if (outside != 0) {
+                Text(
+                    when {
+                        outside == 1 -> "1 piece in stock was typed in by hand, outside any batch"
+                        outside > 1 -> "$outside pieces in stock were typed in by hand, outside any batch"
+                        else -> "Stock is ${-outside} lower than the batches show, as it was changed by hand"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
                 )
             }
 
@@ -1235,6 +1316,11 @@ private fun LedgerSaysCard(insights: DesignInsights) {
 
             if (insights.suggestedCut.isNotEmpty() && insights.suggestedTotal > 0) {
                 SectionHeader("Next cut of ${insights.suggestedTotal}")
+                Text(
+                    "The size of your last cut, shared out by what each size has sold",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
                 insights.suggestedCut.forEach { c ->
                     val was = insights.demand.firstOrNull { it.size == c.size }
                     Row(

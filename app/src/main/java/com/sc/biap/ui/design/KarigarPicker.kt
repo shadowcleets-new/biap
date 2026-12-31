@@ -92,7 +92,7 @@ internal fun KarigarPickerSheet(
     val rows = hubKarigars.map { it.name to false } + offList.map { it to true }
 
     val changed = tempKarigars != assigned || newName.text.isNotBlank()
-    AtelierSheet(onDismiss, scrollable = false, dirty = changed) {
+    AtelierSheet(onDismiss, scrollable = false, dirty = changed, openFully = true) {
         Text(
             "Assign karigars",
             style = MaterialTheme.typography.headlineSmallEmphasized,

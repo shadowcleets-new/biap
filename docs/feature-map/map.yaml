@@ -548,7 +548,7 @@ nodes:
   ctl.scanLabel:
     kind: control
     name: 'Scan (main screen and widget) -> Find by photo'
-    code: ["app/src/main/java/com/sc/biap/ui/main/MainScreen.kt::fun scanLabel()"]
+    code: ["app/src/main/java/com/sc/biap/util/LabelScanner.kt::scanLabel("]
     links: {sits_on: [screen.catalogue], opens: [screen.findByPhoto]}
   screen.findByPhoto:
     kind: screen

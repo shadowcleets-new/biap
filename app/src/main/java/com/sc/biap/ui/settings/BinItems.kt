@@ -1,7 +1,7 @@
 /**
  * @file BinItems.kt
  * @description What the Bin screen lists: each thing in the bin in words. Pure, so it can be
- * tested. No amounts of money here, so every role may see the same list.
+ * tested. An order's value is only there when asked for, for roles that may see prices.
  */
 package com.sc.biap.ui.settings
 
@@ -12,6 +12,7 @@ import com.sc.biap.data.BusinessIntelligenceData
 import com.sc.biap.data.Design
 import com.sc.biap.data.DiscardedData
 import com.sc.biap.data.Order
+import com.sc.biap.ui.main.rupees
 import com.sc.biap.util.SizeUtils
 import com.sc.biap.util.dateText
 import kotlinx.serialization.json.Json
@@ -46,6 +47,18 @@ fun partLosses(items: List<BinItem>, data: BusinessIntelligenceData): String {
     }
 }
 
+private const val NAMED = 3
+
+/** The first few by name, then a count: "A, B, C and 4 more". */
+fun namesText(names: List<String>): String = when {
+    names.size > NAMED -> names.take(NAMED).joinToString(", ") + " and ${names.size - NAMED} more"
+    names.size > 1 -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    else -> names.joinToString("")
+}
+
+/** What emptying the bin deletes, by name, before what goes with it. */
+fun emptyBinText(items: List<BinItem>): String = (if (items.size == 1) "1 item is" else "${items.size} items are") + " deleted forever: ${namesText(items.map { it.title })}."
+
 data class BinItem(
     val entry: BinEntry,
     val kind: BinKind,
@@ -59,8 +72,11 @@ private val json = Json { ignoreUnknownKeys = true }
 
 fun piecesText(pieces: Int): String = if (pieces == 1) "1 piece" else "$pieces pieces"
 
-/** Newest removal first. Parts of a design that is gone for good are left out. */
-fun binItems(data: BusinessIntelligenceData): List<BinItem> {
+/**
+ * Newest removal first. Parts of a design that is gone for good are left out.
+ * [prices] adds an order's value, only for a role that may see prices.
+ */
+fun binItems(data: BusinessIntelligenceData, prices: Boolean = false): List<BinItem> {
     val binned = data.binned.associateBy { it.id }
     val designs = data.designs.associateBy { it.id } + binned
 
@@ -79,12 +95,16 @@ fun binItems(data: BusinessIntelligenceData): List<BinItem> {
             }
 
             BinType.ORDER -> runCatching { json.decodeFromString(Order.serializer(), e.payload) }.getOrNull().let { order ->
-                val names = order?.lines?.mapNotNull { designs[it.designId]?.name }?.distinct()?.joinToString().orEmpty()
+                val names = order?.lines?.mapNotNull { designs[it.designId]?.name }?.distinct().orEmpty()
                 BinItem(
                     e,
                     BinKind.ORDERS,
                     order?.let { "Order of ${dateText(it.createdAt)}" } ?: "Cancelled order",
-                    listOfNotNull(order?.let { piecesText(it.pieces) }, names.ifEmpty { null }).joinToString(" · ")
+                    listOfNotNull(
+                        order?.let { piecesText(it.pieces) },
+                        order?.total?.takeIf { prices && it > 0 }?.let(::rupees),
+                        namesText(names).ifEmpty { null }
+                    ).joinToString(" · ")
                 )
             }
 

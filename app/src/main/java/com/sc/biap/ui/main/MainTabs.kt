@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +36,16 @@ import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.sc.biap.ui.components.showsNavigationRail
 import com.sc.biap.ui.isShop
 import com.sc.biap.ui.seesWorkshop
@@ -77,6 +83,9 @@ class MainTabState(initial: MainTab = MainTab.INVENTORY) {
     var tab by mutableStateOf(initial)
         private set
 
+    /** Order requests waiting for a decision, counted on the Orders tab. Set by the main screen, which follows them. */
+    var waiting by mutableIntStateOf(0)
+
     private val again = Channel<MainTab>(Channel.CONFLATED)
 
     /** The current tab tapped once more: its list goes back to the top. */
@@ -92,6 +101,20 @@ fun rememberMainTabState(): MainTabState = rememberSaveable(
     saver = Saver(save = { it.tab.name }, restore = { MainTabState(MainTab.valueOf(it)) })
 ) { MainTabState() }
 // #endregion
+
+/** A destination's icon, filled when chosen, with the number of waiting requests on Orders. */
+@Composable
+internal fun TabIcon(tab: MainTab, selected: Boolean, waiting: Int) {
+    BadgedBox(
+        badge = {
+            if (tab == MainTab.ORDERS && waiting > 0) {
+                Badge(Modifier.semantics { contentDescription = if (waiting == 1) "1 request waiting" else "$waiting requests waiting" }) {
+                    Text(waiting.toString(), Modifier.clearAndSetSemantics { })
+                }
+            }
+        }
+    ) { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) }
+}
 
 // #region Rail
 
@@ -116,7 +139,7 @@ fun WithNavigationRail(state: MainTabState, content: @Composable () -> Unit) {
                     WideNavigationRailItem(
                         selected = selected,
                         onClick = { state.select(tab) },
-                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                        icon = { TabIcon(tab, selected, state.waiting) },
                         label = { Text(tab.title, maxLines = 1) },
                         railExpanded = false
                     )

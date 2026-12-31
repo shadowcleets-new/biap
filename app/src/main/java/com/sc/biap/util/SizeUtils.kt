@@ -52,7 +52,11 @@ object SizeUtils {
     }
 
     /**
-     * Sorts a list of size strings logically.
+     * The one order sizes are listed in: XS, S, M, L, XL, 2XL, 3XL..., then numbers going up,
+     * then custom names. For anything that carries a size: `bySize(lines) { it.size }`.
      */
-    fun sortSizes(sizes: List<String>): List<String> = sizes.sortedBy { getSizeSortWeight(it) }
+    fun <T> bySize(items: Iterable<T>, size: (T) -> String): List<T> = items.sortedBy { getSizeSortWeight(size(it)) }
+
+    /** [bySize] for plain size names. */
+    fun sortSizes(sizes: Iterable<String>): List<String> = bySize(sizes) { it }
 }
