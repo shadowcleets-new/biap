@@ -53,7 +53,7 @@ object CataloguePdf {
                     chunk.forEachIndexed { i, design -> cell(context, canvas, i, design, options) }
                 }
             }
-            DesignShare.shareDir(context).resolve("catalogue.pdf").also { out ->
+            DesignShare.shareDir(context).resolve(DesignShare.fileName("Catalogue ${dateText(System.currentTimeMillis())}", "pdf")).also { out ->
                 out.outputStream().use { doc.writeTo(it) }
             }
         } finally {

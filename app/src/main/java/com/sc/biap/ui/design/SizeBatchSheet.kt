@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,7 @@ import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.dropLeadingZerosOnLeave
 import com.sc.biap.ui.components.filterInput
 import com.sc.biap.ui.main.rupees
+import com.sc.biap.update.HoldUpdate
 import com.sc.biap.util.FileUtils
 import com.sc.biap.util.SizeUtils
 import com.sc.biap.util.dateText
@@ -108,7 +110,8 @@ fun SizeBatchSheet(
     designName: String,
     inventory: SizeInventory,
     batches: List<Batch>,
-    suggestedNumber: Int,
+    /** The next free batch number, asked for each time the form opens. */
+    suggestNumber: suspend () -> Int,
     /** Open consignments of THIS size, so the sheet can say where the missing pieces are. */
     jobs: List<JobWork> = emptyList(),
     karigars: List<String> = emptyList(),
@@ -128,13 +131,17 @@ fun SizeBatchSheet(
     var adding by rememberSaveable { mutableStateOf(startAdding) }
     var sending by rememberSaveable { mutableStateOf(false) }
     var makingMore by rememberSaveable { mutableStateOf(false) }
-    var receiving by remember { mutableStateOf<JobWork?>(null) }
-    var closing by remember { mutableStateOf<JobWork?>(null) }
+    // By id, so an open question comes back after a rotation.
+    var receiving by rememberSaveable { mutableStateOf<String?>(null) }
+    var closing by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingReset by rememberSaveable { mutableStateOf(false) }
     val shown = SizeUtils.label(inventory.size)
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // An update must not close the app on a form being filled in.
+    if (adding || sending || makingMore || receiving != null) HoldUpdate()
 
     fun save(close: () -> Unit, add: suspend () -> String?) {
         if (busy) return
@@ -149,7 +156,7 @@ fun SizeBatchSheet(
     when {
         adding -> AddBatchSheet(
             size = inventory.size,
-            suggestedNumber = suggestedNumber,
+            suggestNumber = suggestNumber,
             suggestedPrice = inventory.price,
             busy = busy,
             onConfirm = { number, quantity, price, note ->
@@ -210,8 +217,8 @@ fun SizeBatchSheet(
             if (jobs.isNotEmpty()) {
                 OutWithKarigars(
                     jobs = jobs,
-                    onReceive = { receiving = it },
-                    onClose = { closing = it }
+                    onReceive = { receiving = it.id },
+                    onClose = { closing = it.id }
                 )
             }
 
@@ -264,7 +271,7 @@ fun SizeBatchSheet(
 
     failure?.let { SaveFailedDialog(it, { failure = null }) }
 
-    receiving?.let { job ->
+    jobs.firstOrNull { it.id == receiving }?.let { job ->
         ReceiveBackDialog(
             job = job,
             onConfirm = { quantity ->
@@ -275,7 +282,7 @@ fun SizeBatchSheet(
         )
     }
 
-    closing?.let { job ->
+    jobs.firstOrNull { it.id == closing }?.let { job ->
         DangerDialog(
             title = "Finish this job?",
             body = "${job.outstanding} still out with ${job.karigar} are recorded as missing and do not go back into stock",
@@ -292,9 +299,8 @@ fun SizeBatchSheet(
         val kept = if (com.sc.biap.ui.isShop()) "The price" else "The price, the karigars"
         ResetConfirmation(
             title = "Reset size $shown to 0?",
-            body = "The ${inventory.stock} pieces in stock are cleared. $kept " +
-                "and every other detail stay exactly as they are. The batch " +
-                "history is kept, with nothing left in each batch.",
+            body = "The ${inventory.stock} pieces in stock are cleared, and you would have to type them in again. " +
+                "$kept and the batch history stay.",
             onConfirm = {
                 onResetSize()
                 confirmingReset = false
@@ -416,7 +422,7 @@ private const val MAX_JOB_NOTE = 120
 @Composable
 private fun AddBatchSheet(
     size: String,
-    suggestedNumber: Int,
+    suggestNumber: suspend () -> Int,
     suggestedPrice: Long,
     busy: Boolean,
     onConfirm: (number: Int, quantity: Int, price: Long, note: String) -> Unit,
@@ -425,7 +431,14 @@ private fun AddBatchSheet(
     // Pre-filled, not fixed. The suggestion is one past the highest number this size has
     // used; typing over it is the manual override, which is why this is a text field
     // rather than a label.
-    val number = rememberTextFieldState(suggestedNumber.toString())
+    val number = rememberTextFieldState()
+    var numbered by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (numbered) return@LaunchedEffect
+        val next = suggestNumber()
+        if (number.text.isEmpty()) number.setTextAndPlaceCursorAtEnd(next.toString())
+        numbered = true
+    }
     val quantity = rememberTextFieldState()
     val price = rememberTextFieldState(if (suggestedPrice > 0L) FileUtils.formatPrice(suggestedPrice) else "")
     val note = rememberTextFieldState()

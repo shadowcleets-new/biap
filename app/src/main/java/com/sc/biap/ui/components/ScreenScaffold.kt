@@ -1,6 +1,7 @@
 /**
  * @file ScreenScaffold.kt
- * @description The frame of every pushed screen: a large collapsing title bar with the shared Back.
+ * @description The frame of every pushed screen: a large collapsing title bar with the shared Back,
+ * or a small one on a phone held sideways.
  */
 package com.sc.biap.ui.components
 
@@ -15,10 +16,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sc.biap.ui.auth.AuthBackButton
@@ -47,11 +50,20 @@ fun ScreenScaffold(
     maxContentWidth: Dp = ListMaxWidth,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val short = isShortWindow()
+    val scrollBehavior = if (short) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = if (onBack == null) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            if (onBack != null) {
+            if (onBack != null && short) {
+                // The large title would leave no room for the content under it.
+                TopAppBar(
+                    title = { Text(listOfNotNull(title, subtitle).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { AuthBackButton(onBack) },
+                    actions = actions,
+                    scrollBehavior = scrollBehavior
+                )
+            } else if (onBack != null) {
                 LargeFlexibleTopAppBar(
                     title = { Text(title) },
                     subtitle = subtitle?.let { { Text(it) } },

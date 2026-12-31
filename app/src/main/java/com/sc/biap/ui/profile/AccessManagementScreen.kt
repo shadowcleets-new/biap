@@ -54,6 +54,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,6 +68,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -93,7 +96,6 @@ import com.sc.biap.security.AppLock
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthField
-import com.sc.biap.ui.auth.AuthInfoCard
 import com.sc.biap.ui.auth.AuthPrimaryAction
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.DangerDialog
@@ -103,7 +105,9 @@ import com.sc.biap.ui.components.FabClearance
 import com.sc.biap.ui.components.LoadingState
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
+import com.sc.biap.ui.components.showUndo
 import com.sc.biap.util.dateTimeText
 import com.sc.biap.util.isOnline
 // #endregion
@@ -111,6 +115,9 @@ import com.sc.biap.util.isOnline
 private val RowSpinnerSize = 20.dp
 private val LockedIconSize = 18.dp
 private val AvatarSize = 48.dp
+
+/** Text larger than this leaves no room for the role beside a name. */
+private const val ROLE_BELOW_FONT_SCALE = 1.15f
 
 // #region 2. Screen
 
@@ -127,13 +134,19 @@ fun AccessManagementScreen(
     val companyPrefix by com.sc.biap.data.company.CompanyRoot.prefix.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var showInviteDialog by remember { mutableStateOf(false) }
-    var reinviting by remember { mutableStateOf<OrgMember?>(null) }
+    // People and invites are held by id, so an open sheet or question survives turning the phone.
+    var showInviteDialog by rememberSaveable { mutableStateOf(false) }
+    var reinviting by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.error, state.lastChange) {
         val message = state.error ?: state.lastChange
         if (message != null) {
-            snackbarHostState.showSnackbar(message)
+            val undo = state.undoRole.takeIf { state.error == null }
+            if (undo == null) {
+                snackbarHostState.showSnackbar(message)
+            } else {
+                snackbarHostState.showUndo(message) { viewModel.assign(undo.first, undo.second) }
+            }
             viewModel.clearMessages()
         }
     }
@@ -196,10 +209,11 @@ fun AccessManagementScreen(
         }
     }
 
-    var removing by remember { mutableStateOf<OrgMember?>(null) }
-    var pausing by remember { mutableStateOf<OrgMember?>(null) }
-    var withdrawing by remember { mutableStateOf<InviteStore.Invite?>(null) }
-    var demoting by remember { mutableStateOf<Pair<OrgMember, AccessLevel>?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var pausing by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawing by rememberSaveable { mutableStateOf<String?>(null) }
+    var demoting by rememberSaveable { mutableStateOf<Pair<String, AccessLevel>?>(null) }
+    fun person(uid: String?) = state.members.firstOrNull { it.uid == uid }
 
     if (showInviteDialog) {
         InviteSheet(
@@ -215,7 +229,7 @@ fun AccessManagementScreen(
     }
 
     // Account recovery: the same person, on a new number or Google account, keeping their role.
-    reinviting?.let { member ->
+    person(reinviting)?.let { member ->
         InviteSheet(
             levels = listOf(member.level),
             isSending = state.isInviting,
@@ -232,32 +246,33 @@ fun AccessManagementScreen(
     }
 
     // Held by id and looked up each time, so the sheet never shows a stale copy of someone.
-    var openUid by remember { mutableStateOf<String?>(null) }
-    state.members.firstOrNull { it.uid == openUid }?.let { member ->
+    var openUid by rememberSaveable { mutableStateOf<String?>(null) }
+    val shop = com.sc.biap.ui.isShop()
+    person(openUid)?.let { member ->
         MemberSheet(
             member = member,
             assignable = if (member.status == "active") viewModel.assignableLevels(member) else emptyList(),
             onDismiss = { openUid = null },
             onAssign = {
                 openUid = null
-                if (member.level.losesSomething(it)) demoting = member to it else viewModel.assign(member, it)
+                if (member.level.loses(it, shop).isNotEmpty()) demoting = member.uid to it else viewModel.assign(member, it)
             },
             onStatus = {
                 openUid = null
-                if (it == "suspended") pausing = member else viewModel.setStatus(member, it)
+                if (it == "suspended") pausing = member.uid else viewModel.setStatus(member, it)
             },
             onReinvite = {
                 openUid = null
-                reinviting = member
+                reinviting = member.uid
             },
             onRemove = {
                 openUid = null
-                removing = member
+                removing = member.uid
             }
         )
     }
 
-    removing?.let { member ->
+    person(removing)?.let { member ->
         AlertDialog(
             onDismissRequest = { removing = null },
             icon = { Icon(Icons.Default.PersonRemove, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
@@ -288,7 +303,7 @@ fun AccessManagementScreen(
         )
     }
 
-    pausing?.let { member ->
+    person(pausing)?.let { member ->
         DangerDialog(
             title = "Pause ${member.displayName}'s access?",
             body = "They cannot use the app until you give access again",
@@ -301,10 +316,11 @@ fun AccessManagementScreen(
         )
     }
 
-    demoting?.let { (member, level) ->
+    demoting?.let { (uid, level) ->
+        val member = person(uid) ?: return@let
         DangerDialog(
             title = "Change ${member.displayName} to ${level.label}?",
-            body = "They lose some of what they can do now. ${level.label}: ${level.describe(com.sc.biap.ui.isShop())}",
+            body = member.level.lossText(level, com.sc.biap.ui.isShop()),
             verb = "Change role",
             onDismiss = { demoting = null },
             onConfirm = {
@@ -314,7 +330,7 @@ fun AccessManagementScreen(
         )
     }
 
-    withdrawing?.let { invite ->
+    state.invites.firstOrNull { it.key == withdrawing }?.let { invite ->
         DangerDialog(
             title = "Withdraw this invite?",
             body = "${invite.contact} can no longer join with it. You can invite them again",
@@ -329,6 +345,7 @@ fun AccessManagementScreen(
 
     val listState = rememberLazyListState()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val short = isShortWindow()
 
     ScreenScaffold(
         title = "Team access",
@@ -341,7 +358,7 @@ fun AccessManagementScreen(
             if (state.myLevel.canManageAccess) {
                 MediumExtendedFloatingActionButton(
                     onClick = { showInviteDialog = true },
-                    expanded = atTop,
+                    expanded = atTop && !short,
                     icon = {
                         if (state.isInviting) {
                             LoadingIndicator(Modifier.size(RowSpinnerSize))
@@ -388,16 +405,17 @@ fun AccessManagementScreen(
                     )
 
                     item(key = "role") {
-                        AuthInfoCard(
-                            title = "You are ${state.myLevel.label}",
-                            body = if (com.sc.biap.ui.isShop()) {
-                                "You can invite your employees, choose what each one may do, and pause or remove them"
+                        // Said quietly: the team below is what the screen is opened for.
+                        Text(
+                            "You are ${state.myLevel.label}. " + if (com.sc.biap.ui.isShop()) {
+                                "You can invite your employees, choose what each one may do, and pause or remove them."
                             } else if (state.myLevel == AccessLevel.OWNER) {
-                                "You can set anyone's level, including Owners and Admins"
+                                "You can change anyone's role, including Owners and Admins."
                             } else {
                                 "You can manage everyone below Admin. Only an Owner can appoint or change an Owner or Admin."
                             },
-                            highlighted = state.myLevel == AccessLevel.OWNER,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = AtelierSpacing.Compact)
                         )
                     }
@@ -413,7 +431,7 @@ fun AccessManagementScreen(
                     if (state.invites.isNotEmpty()) {
                         header("Invited, not yet joined")
                         itemsIndexed(state.invites, key = { _, it -> "invite:${it.key}" }) { i, invite ->
-                            InviteRow(invite, i, state.invites.size, itemMotion()) { withdrawing = invite }
+                            InviteRow(invite, i, state.invites.size, itemMotion()) { withdrawing = invite.key }
                         }
                     }
 
@@ -438,12 +456,29 @@ fun AccessManagementScreen(
 }
 // #endregion
 
-/** Whether moving to [new] takes away anything this level can do. */
-private fun AccessLevel.losesSomething(new: AccessLevel) = (canManageAccess && !new.canManageAccess) ||
-    (canEditCatalogue && !new.canEditCatalogue) ||
-    (canSeePrices && !new.canSeePrices) ||
-    (canSeeWorkshop && !new.canSeeWorkshop) ||
-    (canShare && !new.canShare)
+/** What moving to [new] takes away, in words that follow "They can no longer". A shop has no workshop. */
+internal fun AccessLevel.loses(new: AccessLevel, shop: Boolean): List<String> = listOfNotNull(
+    "invite or manage people".takeIf { canManageAccess && !new.canManageAccess },
+    "appoint Owners and Admins".takeIf { this == AccessLevel.OWNER && new != AccessLevel.OWNER },
+    "change designs, stock or orders".takeIf { canEditCatalogue && !new.canEditCatalogue },
+    "see prices".takeIf { canSeePrices && !new.canSeePrices },
+    "use the workshop".takeIf { !shop && canSeeWorkshop && !new.canSeeWorkshop },
+    "share catalogues or print labels".takeIf { canShare && !new.canShare }
+)
+
+/** "a Manager", "an Owner"; Staff takes no article. */
+internal fun AccessLevel.withArticle(): String = when {
+    this == AccessLevel.STAFF -> label
+    label.first() in "AEIOU" -> "an $label"
+    else -> "a $label"
+}
+
+/** The whole consequence, e.g. "They can no longer see prices or use the workshop." */
+internal fun AccessLevel.lossText(new: AccessLevel, shop: Boolean): String {
+    val lost = loses(new, shop)
+    val list = if (lost.size < 2) lost.joinToString("") else lost.dropLast(1).joinToString(", ") + " or " + lost.last()
+    return "They can no longer $list. You can change their role again later."
+}
 
 // #region 3. List sections
 private fun LazyListScope.header(title: String) {
@@ -491,14 +526,25 @@ private fun LazyListScope.members(
             ) { Text(member.displayName.trim().take(1).uppercase(), style = MaterialTheme.typography.titleMediumEmphasized) }
         }
         val role: @Composable () -> Unit = {
-            RoleTag(member, pending, locked = !active || viewModel.assignableLevels(member).isEmpty())
+            RoleTag(member, pending, locked = active && !member.isSelf && viewModel.assignableLevels(member).isEmpty())
         }
+        // With large text the role goes under the address, which would otherwise break in the middle.
+        val below = LocalDensity.current.fontScale > ROLE_BELOW_FONT_SCALE
         val overline: (@Composable () -> Unit)? = if (active) {
             null
         } else {
             { Text(if (member.status == "suspended") "Paused" else "Removed", color = MaterialTheme.colorScheme.error) }
         }
-        val contact: (@Composable () -> Unit)? = if (member.contact.isBlank()) null else ({ Text(member.contact) })
+        val contact: (@Composable () -> Unit)? = if (member.contact.isBlank() && !below) {
+            null
+        } else {
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
+                    if (member.contact.isNotBlank()) Text(member.contact)
+                    if (below) role()
+                }
+            }
+        }
         val name: @Composable () -> Unit = {
             Text(member.displayName + if (member.isSelf) " (you)" else "", style = MaterialTheme.typography.titleMediumEmphasized)
         }
@@ -509,7 +555,7 @@ private fun LazyListScope.members(
                 shapes = shapes,
                 colors = rowColors(),
                 leadingContent = avatar,
-                trailingContent = role,
+                trailingContent = if (below) null else role,
                 overlineContent = overline,
                 supportingContent = contact
             ) { name() }
@@ -519,7 +565,7 @@ private fun LazyListScope.members(
                 shapes = shapes,
                 colors = rowColors(),
                 leadingContent = avatar,
-                trailingContent = role,
+                trailingContent = if (below) null else role,
                 overlineContent = overline,
                 supportingContent = contact
             ) { name() }
@@ -576,7 +622,7 @@ private fun MemberSheet(
 
         SectionHeader("Role")
         if (assignable.isEmpty()) {
-            Text("Give access again before changing the level", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Give access again before changing the role", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LevelList(assignable, member.level, onAssign)
         }
@@ -624,17 +670,18 @@ private fun InviteSheet(
         "The invite lasts 7 days; your messaging app opens with it ready to send."
 ) {
     val contact = rememberTextFieldState()
-    var level by remember { mutableStateOf(levels.lastOrNull() ?: AccessLevel.STAFF) }
+    var level by rememberSaveable { mutableStateOf(levels.firstOrNull { it == AccessLevel.STAFF } ?: levels.lastOrNull() ?: AccessLevel.STAFF) }
     val context = LocalContext.current
     var offline by remember { mutableStateOf(false) }
     val problem = if (offline) "You are offline. Connect to the internet to create an invite" else error
-    AtelierSheet(onDismiss, busy = isSending, dirty = contact.text.isNotEmpty()) {
+    AtelierSheet(onDismiss, openFully = true, busy = isSending, dirty = contact.text.isNotEmpty()) {
         Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
         AuthField(
             contact,
             "Phone number or Google email",
             required = true,
             isError = problem != null,
+            errorText = problem,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             supportingText = "For example 98765 43210 or name@gmail.com",
             container = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -670,7 +717,9 @@ private fun LevelList(levels: List<AccessLevel>, chosen: AccessLevel, onChoose: 
                 onClick = { onChoose(option) },
                 shapes = ListItemDefaults.segmentedShapes(i, levels.size),
                 colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                supportingContent = { Text(option.describe(shop)) }
+                supportingContent = { Text(option.describe(shop)) },
+                // Told by more than the row's colour.
+                trailingContent = { RadioButton(selected = option == chosen, onClick = null) }
             ) { Text(option.label, style = MaterialTheme.typography.titleMediumEmphasized) }
         }
     }
@@ -687,7 +736,7 @@ private fun Badge(shape: Shape, color: Color, content: @Composable () -> Unit) {
     Box(Modifier.size(AvatarSize).clip(shape).background(color), contentAlignment = Alignment.Center) { content() }
 }
 
-/** The person's role; a lock (with the reason) where it cannot be changed. */
+/** The person's role; a lock where only an Owner can change it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RoleTag(member: OrgMember, pending: Boolean, locked: Boolean) {
@@ -707,14 +756,8 @@ private fun RoleTag(member: OrgMember, pending: Boolean, locked: Boolean) {
             Icon(
                 Icons.Default.Lock,
                 // Explains WHY it is locked; "you cannot edit this" without a reason
-                // reads as a bug rather than a rule.
-                contentDescription = if (member.isSelf) {
-                    "Nobody can change their own access level"
-                } else if (member.status != "active") {
-                    "Give access again before changing the level"
-                } else {
-                    "Only an Owner can change this level"
-                },
+                // reads as a bug rather than a rule. The line above the team says it too.
+                contentDescription = "Only an Owner can change this role",
                 modifier = Modifier.size(LockedIconSize),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer
             )

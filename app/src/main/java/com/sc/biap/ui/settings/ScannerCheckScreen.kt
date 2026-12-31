@@ -2,7 +2,7 @@
  * @file ScannerCheckScreen.kt
  * @description Debug builds only. Measures on this phone how far apart different designs score,
  *   and how close the same design scores when photographed again, then sets when a photo counts
- *   as a likely match. It shows and keeps numbers only; re-shot photos are deleted once scored.
+ *   as a likely match. It keeps numbers only; re-shot photos are deleted once scored.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS
@@ -69,13 +69,14 @@ import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.rememberPhotoCropper
 import com.sc.biap.util.FileUtils
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 // #endregion
+
+private const val NEEDED = DuplicateScores.MIN_SAMPLES
 
 // #region 2. State
 data class ScannerCheckState(
@@ -133,7 +134,7 @@ class ScannerCheckViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (shot != null) memory.reshots = memory.reshots + shot
             state.update {
-                it.copy(scoring = false, reshots = memory.reshots, error = if (shot == null) "That photo could not be scored" else null)
+                it.copy(scoring = false, reshots = memory.reshots, error = if (shot == null) "That photo could not be used. Take it again" else null)
             }
         }
     }
@@ -204,7 +205,10 @@ fun ScannerCheckScreen(
                 .padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
-            Note("Numbers only. Photos taken here are deleted once scored and never leave this phone.")
+            Note(
+                "This teaches BIAP to notice when a new photo shows a design you already have. You only do it once. " +
+                    "The photos taken here are deleted straight away and never leave this phone."
+            )
             state.error?.let {
                 Text(
                     it,
@@ -214,53 +218,66 @@ fun ScannerCheckScreen(
                 )
             }
 
-            Heading("Different designs")
+            Heading("Step 1: compare your designs")
             val comparing = state.comparing
+            val compared = state.others.size
             if (comparing != null) {
-                Note("Comparing ${comparing.first} of ${comparing.second}")
+                Note("Compared ${comparing.first} of ${comparing.second}")
                 LinearWavyProgressIndicator(progress = { if (comparing.second == 0) 0f else comparing.first / comparing.second.toFloat() })
             } else {
-                if (state.others.isNotEmpty()) Note(summary(state.others, "designs"))
-                FilledTonalButton(onClick = viewModel::compare, shapes = ButtonDefaults.shapes()) { Text("Compare designs") }
+                Note(
+                    when {
+                        compared == 0 -> "BIAP looks through the photos you have saved. You only need to wait."
+                        compared < NEEDED -> "$compared of $NEEDED designs compared. Add photos to more designs, then compare again."
+                        else -> "Done · $compared designs compared"
+                    }
+                )
+                FilledTonalButton(onClick = viewModel::compare, shapes = ButtonDefaults.shapes()) {
+                    Text(if (compared == 0) "Compare designs" else "Compare again")
+                }
             }
 
-            Heading("Photographed again")
-            Note("Take a new photo of about 20 saved designs, one at a time")
-            if (state.reshots.isNotEmpty()) {
-                Note(summary(state.reshots.map { it.own }, "photos"))
-                Note("Right design came first: ${state.reshots.count { it.first }} of ${state.reshots.size}")
-            }
+            Heading("Step 2: photograph designs again")
+            val taken = state.reshots.size
+            Note("Pick a saved design and take a new photo of it. Do this for $NEEDED designs or more, about 20 is best.")
+            Note(if (taken < NEEDED) "$taken of $NEEDED photos taken" else "Done · $taken photos taken")
+            if (taken in 1 until NEEDED) LinearWavyProgressIndicator(progress = { taken / NEEDED.toFloat() })
+            if (taken > 0) Note("BIAP found the right design for ${state.reshots.count { it.first }} of $taken")
             if (state.scoring) {
                 LoadingIndicator()
             } else {
                 FilledTonalButton(onClick = { picking = true }, shapes = ButtonDefaults.shapes()) { Text("Take photo") }
             }
-            if (state.reshots.isNotEmpty()) {
+            if (taken > 0) {
                 TextButton(onClick = { startingOver = true }, shapes = ButtonDefaults.shapes()) { Text("Start over") }
             }
 
-            Heading("Setting")
+            Heading("Step 3: turn it on")
             val found = state.calibration
+            val inUse = state.inUse
+            Note(
+                when {
+                    inUse == null -> "Off now. A new photo only shows you a list of similar designs."
+                    inUse.dup == null -> "On now. A new photo shows similar designs, and BIAP asks only when the name is close too."
+                    else -> "On now. BIAP asks when a new photo looks like a design you already have."
+                }
+            )
             if (found == null) {
-                Note("Needs at least ${DuplicateScores.MIN_SAMPLES} designs compared and ${DuplicateScores.MIN_SAMPLES} photos taken again")
-            } else {
-                val dup = found.thresholds.dup
+                if (inUse == null) Note("Finish steps 1 and 2 to turn it on")
+            } else if (found.thresholds != inUse) {
                 Note(
-                    if (dup == null) {
-                        "Same and different designs score too close. From ${number(found.thresholds.similar)}, photos would list similar designs, " +
-                            "and ask only when the name is also close"
+                    if (found.thresholds.dup == null) {
+                        "Your designs look too alike to be told apart by photo alone, so BIAP would ask only when the name is close too"
                     } else {
-                        "Ask from ${number(dup)}: catches ${found.caught} of ${found.reshots} photos, " +
-                            "and ${found.wrong} of ${found.others} designs would be asked about wrongly"
+                        "In your test, BIAP noticed ${found.caught} of ${found.reshots} photos, " +
+                            "and would ask by mistake about ${found.wrong} of ${found.others} designs"
                     }
                 )
-                Button(onClick = { viewModel.use(found.thresholds) }, shapes = ButtonDefaults.shapes()) { Text("Use this") }
+                Button(onClick = { viewModel.use(found.thresholds) }, shapes = ButtonDefaults.shapes()) {
+                    Text(if (inUse == null) "Turn on" else "Use the new test")
+                }
             }
-            val inUse = state.inUse
-            if (inUse == null) {
-                Note("Not set. Photos only list similar designs.")
-            } else {
-                Note("In use: ${inUse.dup?.let { "ask from ${number(it)}" } ?: "never ask on a photo alone"}, list from ${number(inUse.similar)}")
+            if (inUse != null) {
                 TextButton(onClick = { viewModel.use(null) }, shapes = ButtonDefaults.shapes()) { Text("Turn off") }
             }
         }
@@ -269,7 +286,7 @@ fun ScannerCheckScreen(
     if (startingOver) {
         DangerDialog(
             title = "Start over?",
-            body = "The scores of the photos taken again are removed",
+            body = "You will need to take the photos in step 2 again",
             verb = "Start over",
             onDismiss = { startingOver = false },
             onConfirm = {
@@ -319,12 +336,5 @@ private fun Heading(text: String) {
 @Composable
 private fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-private fun number(score: Float) = String.format(Locale.US, "%.2f", score)
-
-private fun summary(scores: List<Float>, of: String): String {
-    val sorted = scores.sorted()
-    return "${sorted.size} $of · lowest ${number(sorted.first())} · middle ${number(sorted[sorted.size / 2])} · highest ${number(sorted.last())}"
 }
 // #endregion

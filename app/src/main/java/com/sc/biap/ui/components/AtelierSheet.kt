@@ -45,6 +45,8 @@ fun AtelierSheet(
     dirty: Boolean = false,
     /** For pinned buttons: at half height the bottom of a full-height layout is off screen. */
     openFully: Boolean = false,
+    /** What closing a [dirty] sheet loses, in words. */
+    discardText: String = "What you have typed and changed here is lost",
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sheetState = rememberBottomSheetState(
@@ -78,7 +80,7 @@ fun AtelierSheet(
     if (asking) {
         DangerDialog(
             title = "Discard changes?",
-            body = "What you have typed and changed here is lost",
+            body = discardText,
             verb = "Discard",
             dismissLabel = "Keep editing",
             onDismiss = { asking = false },

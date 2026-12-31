@@ -708,7 +708,7 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
             _isSyncing.value = true
             com.sc.biap.data.company.CompanySync.syncNow()
             _isSyncing.value = false
-            _syncStatus.value = SyncStatus.Success("Up to date with the company")
+            _syncStatus.value = SyncStatus.Success("Up to date")
         }
     }
 
@@ -717,8 +717,15 @@ class DefaultDataRepository(private val context: Context) : DataRepository {
     /** This phone's catalogue as one snapshot, for the company sync. */
     suspend fun companySnapshot(): BusinessIntelligenceData? = awaitDao()?.let { snapshotFromDao(it) }
 
+    /** The stock the company sync last wrote here, by design and size: nobody on this phone did that. */
+    @Volatile
+    var arrivedStock: Map<String, Map<String, Int>> = emptyMap()
+        private set
+
     /** Replace this phone's catalogue with the reconciled one, in a single transaction. */
     suspend fun importCompanyData(data: BusinessIntelligenceData) {
+        // Before the write, so whoever sees the new stock can already tell where it came from.
+        arrivedStock = data.designs.associate { d -> d.id to d.sizeInventories.associate { it.size to it.stock } }
         awaitDao()?.importData(data)
     }
 

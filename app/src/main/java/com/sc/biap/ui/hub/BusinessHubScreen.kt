@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +75,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -106,6 +108,7 @@ import com.sc.biap.data.mergeCandidateScore
 import com.sc.biap.data.rankMergeTargets
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.auth.AuthErrorLine
 import com.sc.biap.ui.auth.AuthField
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.DangerDialog
@@ -171,12 +174,14 @@ fun KarigarActivitiesScreen(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
 
-    var addKarigarOpen by remember { mutableStateOf(false) }
-    var addActivityOpen by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<Karigar?>(null) }
-    var merging by remember { mutableStateOf<Karigar?>(null) }
-    var mergingInto by remember { mutableStateOf<Pair<Karigar, Karigar>?>(null) }
-    var opened by remember { mutableStateOf<String?>(null) }
+    // People are held by id, so what is open survives turning the phone.
+    var addKarigarOpen by rememberSaveable { mutableStateOf(false) }
+    var addActivityOpen by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
+    var merging by rememberSaveable { mutableStateOf<String?>(null) }
+    var mergingInto by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    fun person(id: String?) = state.karigars.firstOrNull { it.id == id }
 
     fun zoneAt(point: Offset): String? = dropZones.entries.firstOrNull { it.value.contains(point) }?.key
 
@@ -279,8 +284,13 @@ fun KarigarActivitiesScreen(
                     item(key = "activities-heading") {
                         HubSectionHeading(
                             title = "Activities",
-                            hint = "Hold a name above, then drag it onto the work they do",
-                            onAdd = { addActivityOpen = true },
+                            hint = when {
+                                state.activities.isEmpty() -> null
+                                state.karigars.isEmpty() -> "Add a karigar above, then say which of these they do"
+                                else -> "Tap a name above to choose the work they do, or hold it and drag it here"
+                            },
+                            // With none yet, the message below has the button.
+                            onAdd = { addActivityOpen = true }.takeIf { state.activities.isNotEmpty() },
                             addLabel = "Add activity"
                         )
                     }
@@ -397,7 +407,7 @@ fun KarigarActivitiesScreen(
         )
     }
 
-    renaming?.let { karigar ->
+    person(renaming)?.let { karigar ->
         NameDialog(
             title = "Rename karigar",
             label = "Name",
@@ -411,7 +421,7 @@ fun KarigarActivitiesScreen(
         )
     }
 
-    state.karigars.firstOrNull { it.id == opened }?.let { karigar ->
+    person(opened)?.let { karigar ->
         KarigarSheet(
             karigar = karigar,
             activities = state.activities,
@@ -419,11 +429,11 @@ fun KarigarActivitiesScreen(
             onAssign = { activity, on -> if (on) viewModel.assign(karigar.id, activity) else viewModel.unassign(karigar.id, activity) },
             onRename = {
                 opened = null
-                renaming = karigar
+                renaming = karigar.id
             },
             onMerge = {
                 opened = null
-                merging = karigar
+                merging = karigar.id
             },
             onRemove = {
                 opened = null
@@ -436,7 +446,7 @@ fun KarigarActivitiesScreen(
         )
     }
 
-    merging?.let { from ->
+    person(merging)?.let { from ->
         // Ranked, not alphabetical. Merging is nearly always a short form onto a full one,
         // and the answer being eleven names down a long list is how it felt the
         // first time. The likely one sits at the top, called out.
@@ -448,13 +458,15 @@ fun KarigarActivitiesScreen(
             others = others,
             onPick = { into ->
                 merging = null
-                mergingInto = from to into
+                mergingInto = from.id to into.id
             },
             onDismiss = { merging = null }
         )
     }
 
-    mergingInto?.let { (from, into) ->
+    mergingInto?.let { (fromId, intoId) ->
+        val from = person(fromId) ?: return@let
+        val into = person(intoId) ?: return@let
         DangerDialog(
             title = "Merge ${from.name} into ${into.name}?",
             body = "Every design saying ${from.name} will say ${into.name} instead, and ${from.name} " +
@@ -511,7 +523,12 @@ private fun KarigarPool(
 ) {
     val scheme = MaterialTheme.colorScheme
     Column {
-        HubSectionHeading("Karigars", "Tap a name to assign, rename or remove", onAdd, "Add karigar")
+        HubSectionHeading(
+            "Karigars",
+            "Tap a name to assign, rename or remove".takeIf { karigars.isNotEmpty() },
+            onAdd.takeIf { karigars.isNotEmpty() },
+            "Add karigar"
+        )
         Spacer(Modifier.height(AtelierSpacing.Compact))
         if (karigars.isEmpty()) {
             EmptyState(
@@ -591,8 +608,8 @@ private fun ActivityDropZone(
                 )
                 IconButton(onClick = onRemoveActivity) {
                     Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Remove $activity",
+                        Icons.Default.Delete,
+                        contentDescription = "Move $activity to bin",
                         tint = scheme.onSurfaceVariant
                     )
                 }
@@ -754,7 +771,7 @@ private fun KarigarSheet(
         val actions = listOfNotNull(
             "Rename" to onRename,
             ("Merge with another name" to onMerge).takeIf { canMerge },
-            "Remove" to onRemove
+            "Move to bin" to onRemove
         )
         Column(
             modifier = Modifier.padding(top = AtelierSpacing.Cozy),
@@ -814,11 +831,13 @@ private fun MergeSheet(from: Karigar, others: List<Karigar>, onPick: (Karigar) -
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     title: String,
     label: String,
     confirmLabel: String,
     initial: String = "",
+    /** Why the name was refused; the dialog stays open to show it. */
+    error: String? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -828,14 +847,19 @@ private fun NameDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            AuthField(
-                state = field,
-                label = label,
-                required = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                onKeyboardAction = { if (text.isNotBlank()) onConfirm(text) },
-                container = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                AuthField(
+                    state = field,
+                    label = label,
+                    required = true,
+                    isError = error != null,
+                    errorText = error,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    onKeyboardAction = { if (text.isNotBlank()) onConfirm(text) },
+                    container = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+                AuthErrorLine(error.orEmpty())
+            }
         },
         confirmButton = {
             TextButton(

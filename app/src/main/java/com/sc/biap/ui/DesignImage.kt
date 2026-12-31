@@ -39,6 +39,10 @@ import androidx.compose.ui.platform.LocalContext
 import com.sc.biap.util.DriveImageStore
 import com.sc.biap.util.FileUtils
 import java.io.File
+import kotlinx.coroutines.delay
+
+/** How long a photo may load before the screen stops spinning. The download itself carries on. */
+private const val PHOTO_WAIT_MS = 20_000L
 
 @Immutable
 sealed interface DesignImageState {
@@ -52,7 +56,7 @@ sealed interface DesignImageState {
     data class Ready(val model: Any) : DesignImageState
 
     /**
-     * A photo exists but could not be fetched right now. Not the same as [Absent]:
+     * A photo exists but could not be fetched right now, or is taking very long. Not the same as [Absent]:
      * the bytes are in Storage, this device just could not reach them.
      */
     data object Unavailable : DesignImageState
@@ -89,16 +93,31 @@ fun rememberDesignImage(imagePath: String?, imageRef: String?): DesignImage {
 
     var resolved by remember(remoteKey) { mutableStateOf<File?>(null) }
     var failed by remember(remoteKey) { mutableStateOf(false) }
+    var fetching by remember(remoteKey) { mutableStateOf(false) }
+    var slow by remember(remoteKey) { mutableStateOf(false) }
+    val waits = remember(remoteKey) { mutableIntStateOf(0) }
 
     // Keyed on attempts as well as the ref, so retry() genuinely re-runs the lookup.
     LaunchedEffect(remoteKey, localFile, attempts.intValue) {
         if (localFile != null || remoteKey == null) return@LaunchedEffect
         failed = false
+        fetching = true
         // Photos live in Drive encrypted, so there is no URL to hand a loader: the bytes
         // must be fetched and decrypted here. Cached on disk, so this costs one download
         // per device rather than one per view.
         val file = DriveImageStore.ensureLocal(context, remoteKey)
         if (file != null) resolved = file else failed = true
+        fetching = false
+    }
+
+    // With no signal the download can keep trying for minutes. It is not cancelled: Firebase
+    // would go on writing the same part file that a second attempt then writes too. So the
+    // spinner just gives way, and the photo still appears if it arrives late.
+    LaunchedEffect(remoteKey, fetching, waits.intValue) {
+        slow = false
+        if (!fetching) return@LaunchedEffect
+        delay(PHOTO_WAIT_MS)
+        slow = true
     }
 
     val state = when {
@@ -106,10 +125,13 @@ fun rememberDesignImage(imagePath: String?, imageRef: String?): DesignImage {
         remoteKey == null && !imagePath.isNullOrBlank() -> DesignImageState.Lost
         remoteKey == null -> DesignImageState.Absent
         resolved != null -> DesignImageState.Ready(resolved!!)
-        failed -> DesignImageState.Unavailable
+        failed || slow -> DesignImageState.Unavailable
         else -> DesignImageState.Loading
     }
 
-    val retry = remember(attempts) { { attempts.intValue += 1 } }
+    // Still downloading: wait again rather than start a second download over the first.
+    val retry = remember(attempts, remoteKey) {
+        { (if (fetching) waits else attempts).intValue += 1 }
+    }
     return remember(state, retry) { DesignImage(state, retry) }
 }

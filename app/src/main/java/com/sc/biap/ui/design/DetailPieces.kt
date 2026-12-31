@@ -29,7 +29,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -103,7 +105,10 @@ import com.sc.biap.ui.auth.AuthBackButton
 import com.sc.biap.ui.components.MenuPopup
 import com.sc.biap.ui.components.SectionHeader
 import com.sc.biap.ui.components.SmallAction
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.main.rupees
+import com.sc.biap.ui.main.sizesLow
+import com.sc.biap.ui.main.sizesOut
 import com.sc.biap.util.SizeUtils
 
 // #region 1. Local constants & config
@@ -131,9 +136,8 @@ private val BannerIcon = 20.dp
  * The catalogue's own cell, at the catalogue's own encoding.
  *
  * Deliberately identical to the one in a catalogue row: fill for healthy against low, a
- * radius that tightens as stock falls, and an em-dash rather than a nought when there is
- * none. A manager learns that shape in the list, and it has to mean the same thing here or
- * it teaches them twice.
+ * radius that tightens as stock falls, and a dashed edge when there is none. A manager learns
+ * that shape in the list, and it has to mean the same thing here or it teaches them twice.
  */
 @Composable
 fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
@@ -187,7 +191,7 @@ fun DetailSizeCell(inventory: SizeInventory, modifier: Modifier = Modifier) {
             maxLines = 1
         )
         Text(
-            text = if (state == StockState.OUT) "—" else inventory.stock.toString(),
+            text = inventory.stock.toString(),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = content,
             maxLines = 1
@@ -221,64 +225,96 @@ fun ReadingTopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    LargeFlexibleTopAppBar(
-        scrollBehavior = scrollBehavior,
-        title = { Text(if (archived) "Archived design" else "Design") },
-        navigationIcon = { AuthBackButton(onBack) },
-        actions = {
-            if (!canEditDetails) {
-                // Accountant: prices only. Viewer: nothing to change.
-                if (canEditPrices && !archived) BarAction(Icons.Default.Edit, "Edit prices", onEdit)
-            } else if (archived) {
-                // Restore reads as a label rather than an icon: it is the way back out of a state
-                // somebody may not have meant to enter, and an unlabelled glyph would not say so.
-                FilledTonalButton(onClick = onRestore, shapes = ButtonDefaults.shapes()) { Text("Restore") }
-                BarAction(Icons.Default.Delete, "Move to bin", onDelete)
-            } else {
-                // Edit is the everyday action, so it stays one tap away. The rest live in a menu
-                // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".
-                BarAction(Icons.Default.Edit, "Edit design", onEdit)
-                Box {
-                    var menuOpen by remember { mutableStateOf(false) }
-                    BarAction(Icons.Default.MoreVert, "More actions", { menuOpen = true })
-                    MenuPopup(expanded = menuOpen, onDismiss = { menuOpen = false }) {
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
-                            DropdownMenuItem(
-                                text = { Text("Duplicate as a new colour") },
-                                shape = MenuDefaults.itemShape(0, 2).shape,
-                                leadingIcon = { MenuIcon(Icons.Default.ContentCopy) },
-                                onClick = {
-                                    menuOpen = false
-                                    onDuplicate()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Archive") },
-                                shape = MenuDefaults.itemShape(1, 2).shape,
-                                leadingIcon = { MenuIcon(Icons.Default.Archive) },
-                                onClick = {
-                                    menuOpen = false
-                                    onArchive()
-                                }
-                            )
-                        }
-                        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
-                            DropdownMenuItem(
-                                text = { Text("Reset all stock to 0") },
-                                shape = MenuDefaults.itemShape(0, 1).shape,
-                                leadingIcon = { MenuIcon(Icons.Default.RestartAlt) },
-                                colors = MenuDefaults.itemColors(textColor = scheme.error, leadingIconColor = scheme.error),
-                                onClick = {
-                                    menuOpen = false
-                                    onResetStock()
-                                }
-                            )
-                        }
+    val title: @Composable () -> Unit = { Text(if (archived) "Archived design" else "Design") }
+    val back: @Composable () -> Unit = { AuthBackButton(onBack) }
+    val actions: @Composable RowScope.() -> Unit = {
+        if (!canEditDetails) {
+            // Accountant: prices only. Viewer: nothing to change.
+            if (canEditPrices && !archived) BarAction(Icons.Default.Edit, "Edit prices", onEdit)
+        } else if (archived) {
+            // Restore reads as a label rather than an icon: it is the way back out of a state
+            // somebody may not have meant to enter, and an unlabelled glyph would not say so.
+            FilledTonalButton(onClick = onRestore, shapes = ButtonDefaults.shapes()) { Text("Restore") }
+            MoreMenu { close ->
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                    MoveToBinItem(0, 1) {
+                        close()
+                        onDelete()
                     }
                 }
             }
+        } else {
+            // Edit is the everyday action, so it stays one tap away. The rest live in a menu
+            // with words: as bare icons, reset-all-stock (a circular arrow) read as "refresh".
+            BarAction(Icons.Default.Edit, "Edit design", onEdit)
+            MoreMenu { close ->
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+                    DropdownMenuItem(
+                        text = { Text("Duplicate as a new colour") },
+                        shape = MenuDefaults.itemShape(0, 3).shape,
+                        leadingIcon = { MenuIcon(Icons.Default.ContentCopy) },
+                        onClick = {
+                            close()
+                            onDuplicate()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Archive") },
+                        shape = MenuDefaults.itemShape(1, 3).shape,
+                        leadingIcon = { MenuIcon(Icons.Default.Archive) },
+                        onClick = {
+                            close()
+                            onArchive()
+                        }
+                    )
+                    MoveToBinItem(2, 3) {
+                        close()
+                        onDelete()
+                    }
+                }
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+                    DropdownMenuItem(
+                        text = { Text("Reset all stock to 0") },
+                        shape = MenuDefaults.itemShape(0, 1).shape,
+                        leadingIcon = { MenuIcon(Icons.Default.RestartAlt) },
+                        colors = MenuDefaults.itemColors(textColor = scheme.error, leadingIconColor = scheme.error),
+                        onClick = {
+                            close()
+                            onResetStock()
+                        }
+                    )
+                }
+            }
         }
+    }
+    if (isShortWindow()) {
+        // A phone on its side: the large title would leave no room for the design under it.
+        TopAppBar(title = title, navigationIcon = back, actions = actions, scrollBehavior = scrollBehavior)
+    } else {
+        LargeFlexibleTopAppBar(title = title, navigationIcon = back, actions = actions, scrollBehavior = scrollBehavior)
+    }
+}
+
+/** The three-dot button and its menu; [content] gets what closes it. */
+@Composable
+private fun MoreMenu(content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    Box {
+        var open by remember { mutableStateOf(false) }
+        BarAction(Icons.Default.MoreVert, "More actions", { open = true })
+        MenuPopup(expanded = open, onDismiss = { open = false }) { content { open = false } }
+    }
+}
+
+/** Reversible for 30 days, so not in the error colour. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MoveToBinItem(index: Int, count: Int, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text("Move to bin") },
+        shape = MenuDefaults.itemShape(index, count).shape,
+        leadingIcon = { MenuIcon(Icons.Default.Delete) },
+        onClick = onClick
     )
 }
 
@@ -296,16 +332,21 @@ private fun MenuIcon(icon: ImageVector) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EditingTopBar(dirty: Boolean, canSave: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
+fun EditingTopBar(name: String, dirty: Boolean, onDiscard: () -> Unit, onSave: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     TopAppBar(
         title = { Text("Editing") },
-        subtitle = { if (dirty) Text("Unsaved changes") },
+        subtitle = {
+            Text(if (dirty) "Unsaved changes · $name" else name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         navigationIcon = {
             IconButton(onClick = onDiscard) { Icon(Icons.Default.Close, contentDescription = "Discard changes") }
         },
         actions = {
-            Button(onClick = onSave, enabled = canSave, shapes = ButtonDefaults.shapes()) { Text("Save") }
+            // Always on: with something missing it says what, instead of a grey button saying nothing.
+            Button(onClick = onSave, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = AtelierSpacing.Compact)) {
+                Text("Save")
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = scheme.primaryContainer,
@@ -339,8 +380,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
 /**
  * The totals above the matrix: units on the left, money on the right.
  *
- * An unpriced size outranks the stock warnings in the sub-line. A size nobody can quote is a
- * worse problem than a size running low, and it is the one the catalogue cannot show.
+ * Sizes with no price are said once, by [UnpricedBanner] and the row itself, not here as well.
  */
 @Composable
 fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
@@ -369,7 +409,7 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
             if (com.sc.biap.ui.seesPrices()) {
                 Text(
                     text = when {
-                        stats.minPrice == null -> "—"
+                        stats.minPrice == null -> "No price yet"
                         stats.minPrice == stats.maxPrice -> rupees(stats.minPrice)
                         else -> "${rupees(stats.minPrice)} – ${rupees(stats.maxPrice!!)}"
                     },
@@ -379,14 +419,11 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
             }
             Text(
                 text = when {
-                    stats.unpricedSizes > 0 && com.sc.biap.ui.seesPrices() ->
-                        "${stats.unpricedSizes} size${if (stats.unpricedSizes == 1) "" else "s"} unpriced"
-
-                    stats.outSizes > 0 -> "${stats.outSizes} out of stock · ${stats.lowSizes} low"
-
-                    stats.lowSizes > 0 -> "${stats.lowSizes} low"
-
-                    else -> "All healthy"
+                    sizes == 0 -> "No sizes yet"
+                    stats.outSizes > 0 && stats.lowSizes > 0 -> "${sizesOut(stats.outSizes)} · ${stats.lowSizes} low"
+                    stats.outSizes > 0 -> sizesOut(stats.outSizes)
+                    stats.lowSizes > 0 -> sizesLow(stats.lowSizes)
+                    else -> "All well stocked"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant
@@ -406,7 +443,8 @@ fun MatrixHeader(design: Design, modifier: Modifier = Modifier) {
 @Composable
 fun MatrixRow(
     inventory: SizeInventory,
-    onClick: () -> Unit,
+    /** Null on an archived design, where a size opens nothing: the row is then plain. */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** The size the catalogue was tapped on: outlined, and scrolled to once. */
     focused: Boolean = false
@@ -429,7 +467,7 @@ fun MatrixRow(
             .then(
                 if (focused) Modifier.border(SelectedStroke, scheme.primary, AtelierShapes.CornerMedium) else Modifier
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
             .semantics(mergeDescendants = true) { selected = focused }
             .padding(horizontal = AtelierSpacing.Cozy, vertical = AtelierSpacing.Compact),
         verticalAlignment = Alignment.CenterVertically,
@@ -437,22 +475,17 @@ fun MatrixRow(
     ) {
         DetailSizeCell(inventory)
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (state == StockState.OUT) "Out of stock" else "${inventory.stock} in stock",
-                style = MaterialTheme.typography.bodyMediumEmphasized,
-                color = scheme.onSurface
-            )
-            Text(
-                text = when (state) {
-                    StockState.OUT -> "Restock"
-                    StockState.LOW -> "Running low"
-                    StockState.HEALTHY -> "Healthy"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (state == StockState.OUT) scheme.error else scheme.onSurfaceVariant
-            )
-        }
+        // The cell already says how many, so this says only how that is.
+        Text(
+            text = when (state) {
+                StockState.OUT -> "Out of stock"
+                StockState.LOW -> "Running low"
+                StockState.HEALTHY -> "Well stocked"
+            },
+            style = MaterialTheme.typography.bodyMediumEmphasized,
+            color = if (state == StockState.OUT) scheme.error else scheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
 
         if (!com.sc.biap.ui.seesPrices()) {
             // No price shown to a role that may not see it - not even "no price".
@@ -483,16 +516,16 @@ fun MatrixRow(
 @Composable
 fun SizeMatrix(
     design: Design,
-    onSizeClick: (SizeInventory) -> Unit,
+    onSizeClick: ((SizeInventory) -> Unit)?,
     modifier: Modifier = Modifier,
     focusSize: String? = null
 ) {
-    val ordered = design.sizeInventories.sortedBy { SizeUtils.getSizeSortWeight(it.size) }
+    val ordered = SizeUtils.bySize(design.sizeInventories) { it.size }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
         ordered.forEach { inventory ->
             MatrixRow(
                 inventory = inventory,
-                onClick = { onSizeClick(inventory) },
+                onClick = onSizeClick?.let { open -> { open(inventory) } },
                 focused = inventory.size.equals(focusSize, ignoreCase = true)
             )
         }
@@ -549,7 +582,12 @@ fun StatePill(text: String) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
+fun UnpricedBanner(
+    sizes: List<String>,
+    modifier: Modifier = Modifier,
+    /** Opens the prices to type them; null where they cannot be changed. */
+    onSetPrices: (() -> Unit)? = null
+) {
     if (sizes.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -593,6 +631,12 @@ fun UnpricedBanner(sizes: List<String>, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onError
             )
+            if (onSetPrices != null) {
+                Spacer(Modifier.height(AtelierSpacing.Compact))
+                FilledTonalButton(onClick = onSetPrices, shapes = ButtonDefaults.shapes()) {
+                    Text(if (sizes.size == 1) "Set price" else "Set prices")
+                }
+            }
         }
     }
 }
@@ -652,7 +696,7 @@ fun ArchivedBanner(modifier: Modifier = Modifier) {
             modifier = Modifier.size(BannerIcon)
         )
         Text(
-            "Archived. Hidden from Inventory and from orders. Stock is frozen, not deleted.",
+            "Hidden from Inventory and orders. Its stock is kept",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant
         )

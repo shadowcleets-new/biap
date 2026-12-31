@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +42,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +57,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -111,6 +116,9 @@ private const val STALLED_REQUEST_MS = 90_000L
  * loading indicator: a membership that cannot be read would otherwise freeze the splash.
  */
 private const val SPLASH_LIMIT_MS = 5_000L
+
+/** Long enough for a slow text to arrive first. */
+private const val RESEND_WAIT_SECONDS = 30
 
 private val DialCodeWidth = 116.dp
 private val GoogleBadgeSize = 72.dp
@@ -426,6 +434,16 @@ fun PhoneAuthScreen(
     var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    // Which of the two waits on the code screen is running, so its button says the right one.
+    var resending by remember { mutableStateOf(false) }
+    // Seconds before the code may be asked for again: the first one is usually just slow.
+    var waitSeconds by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(waitSeconds) {
+        if (waitSeconds > 0) {
+            delay(1_000L)
+            waitSeconds--
+        }
+    }
 
     /**
      * Held while the reCAPTCHA challenge is in front of us.
@@ -488,6 +506,81 @@ fun PhoneAuthScreen(
         errorMessage = ""
     }
 
+    /** Texts a code to [phoneNumber]. [again] asks for another one from the code screen. */
+    fun sendCode(again: Boolean) {
+        isLoading = true
+        resending = again
+        errorMessage = ""
+
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
+                releaseLock()
+                isLoading = false
+                // Links to the account already in use rather than switching to a
+                // separate phone-only account with its own empty catalogue.
+                AccountLinker.signInOrLink(auth, credential) { error ->
+                    errorMessage = error ?: ""
+                }
+            }
+
+            override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
+                // The real reason, for diagnosis: the sentence shown below is a summary.
+                android.util.Log.w("PhoneAuth", "verification failed", e)
+                releaseLock()
+                isLoading = false
+                errorMessage = when {
+                    e.message?.contains("reCAPTCHA") == true ->
+                        "Google could not verify this phone. Try again, or sign in with Google."
+
+                    e.message?.contains("quota") == true ->
+                        "Today's text codes are used up. Sign in with Google, or try again tomorrow."
+
+                    e.message?.contains("appVerification") == true ->
+                        "This copy of BIAP could not be checked. Update the app, or sign in with Google."
+
+                    else -> "Could not verify the number. Check your connection and try again."
+                }
+            }
+
+            override fun onCodeSent(
+                newVerificationId: String,
+                token: PhoneAuthProvider.ForceResendingToken
+            ) {
+                releaseLock()
+                verificationId = newVerificationId
+                resendToken = token
+                waitSeconds = RESEND_WAIT_SECONDS
+                otpField.clearText() // a new code replaces the old one
+                otpSent = true
+                isLoading = false
+                errorMessage = ""
+            }
+
+            override fun onCodeAutoRetrievalTimeOut(id: String) {
+                // The SMS auto-reader gave up. Harmless by itself - the code can
+                // still be typed - but if a spinner is somehow still running at
+                // this point, nothing further is coming, so release the button.
+                releaseLock()
+                isLoading = false
+            }
+        }
+
+        val options = PhoneAuthOptions.newBuilder(auth)
+            .setPhoneNumber(phoneNumber)
+            .setTimeout(120L, TimeUnit.SECONDS)
+            .setActivity(activity)
+            .setCallbacks(callbacks)
+            .apply { if (again) resendToken?.let { setForceResendingToken(it) } }
+            .build()
+
+        // Claimed BEFORE the call, because the browser tab can appear before it
+        // returns. Every callback above releases it, as does the stall watchdog.
+        AppLock.beginTrustedFlow()
+        lockHeld = true
+
+        PhoneAuthProvider.verifyPhoneNumber(options)
+    }
+
     AuthScaffold(actions = {
         if (!otpSent) {
             AuthPrimaryAction(
@@ -512,79 +605,13 @@ fun PhoneAuthScreen(
                     }
                     phoneNumber = e164
 
-                    isLoading = true
-                    errorMessage = ""
-
-                    val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-                        override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
-                            releaseLock()
-                            isLoading = false
-                            // Links to the account already in use rather than switching to a
-                            // separate phone-only account with its own empty catalogue.
-                            AccountLinker.signInOrLink(auth, credential) { error ->
-                                errorMessage = error ?: ""
-                            }
-                        }
-
-                        override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
-                            // The real reason, for diagnosis: the sentence shown below is a summary.
-                            android.util.Log.w("PhoneAuth", "verification failed", e)
-                            releaseLock()
-                            isLoading = false
-                            errorMessage = when {
-                                e.message?.contains("reCAPTCHA") == true ->
-                                    "Google could not verify this phone. Try again, or sign in with Google."
-
-                                e.message?.contains("quota") == true ->
-                                    "Today's text codes are used up. Sign in with Google, or try again tomorrow."
-
-                                e.message?.contains("appVerification") == true ->
-                                    "App verification failed. Ensure App Check is configured in Firebase."
-
-                                else -> "Could not verify the number. Check your connection and try again."
-                            }
-                        }
-
-                        override fun onCodeSent(
-                            newVerificationId: String,
-                            token: PhoneAuthProvider.ForceResendingToken
-                        ) {
-                            releaseLock()
-                            verificationId = newVerificationId
-                            resendToken = token
-                            otpSent = true
-                            isLoading = false
-                            errorMessage = ""
-                        }
-
-                        override fun onCodeAutoRetrievalTimeOut(id: String) {
-                            // The SMS auto-reader gave up. Harmless by itself - the code can
-                            // still be typed - but if a spinner is somehow still running at
-                            // this point, nothing further is coming, so release the button.
-                            releaseLock()
-                            isLoading = false
-                        }
-                    }
-
-                    val options = PhoneAuthOptions.newBuilder(auth)
-                        .setPhoneNumber(e164)
-                        .setTimeout(120L, TimeUnit.SECONDS)
-                        .setActivity(activity)
-                        .setCallbacks(callbacks)
-                        .build()
-
-                    // Claimed BEFORE the call, because the browser tab can appear before it
-                    // returns. Every callback above releases it, as does the stall watchdog.
-                    AppLock.beginTrustedFlow()
-                    lockHeld = true
-
-                    PhoneAuthProvider.verifyPhoneNumber(options)
+                    sendCode(again = false)
                 }
             )
         } else {
             AuthPrimaryAction(
                 label = "Verify",
-                loadingLabel = "Verifying…",
+                loadingLabel = if (resending) "Sending…" else "Verifying…",
                 isLoading = isLoading,
                 enabled = true,
                 onClick = {
@@ -594,6 +621,7 @@ fun PhoneAuthScreen(
                     }
 
                     isLoading = true
+                    resending = false
                     errorMessage = ""
 
                     val credential = PhoneAuthProvider.getCredential(verificationId, otpCode)
@@ -609,10 +637,17 @@ fun PhoneAuthScreen(
 
             Spacer(modifier = Modifier.height(AtelierSpacing.Compact))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
+                TextButton(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = { sendCode(again = true) },
+                    enabled = !isLoading && waitSeconds == 0
+                ) {
+                    Text(if (waitSeconds > 0) "Send code again in $waitSeconds s" else "Send code again")
+                }
                 TextButton(
                     shapes = ButtonDefaults.shapes(),
                     onClick = {
@@ -700,10 +735,15 @@ fun PhoneAuthScreen(
                 cursorBrush = SolidColor(Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics { contentDescription = "6-digit code" }
                     .focusRequester(otpFocus),
                 decorator = { innerTextField ->
                     Box {
-                        Row(horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                        // Only drawn: the field itself reads out what is typed.
+                        Row(
+                            modifier = Modifier.clearAndSetSemantics { },
+                            horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
+                        ) {
                             repeat(6) { index ->
                                 OtpCell(
                                     digit = otpCode.getOrNull(index),

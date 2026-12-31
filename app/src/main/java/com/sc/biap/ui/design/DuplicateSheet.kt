@@ -85,10 +85,15 @@ internal fun DuplicateSheet(
     val canRestore = inBin && com.sc.biap.ui.editsCatalogue()
     val canUpdate = reuse != null && DesignReuse.hasSomethingToAdd(chosen, reuse)
     val canUsePhoto = reuse != null && reuse.photos.isNotEmpty()
+    // The ways of adding to the saved design wait behind one button, so the first question is
+    // only "open it or make a new one".
+    var adding by rememberSaveable(chosen.id) { mutableStateOf(false) }
 
-    AtelierSheet(onDismiss, busy = busy) {
+    // Fully open: at half height some of the choices would be out of sight.
+    AtelierSheet(onDismiss, busy = busy, openFully = true) {
         Text(
             when {
+                adding && reuse != null -> "Add to this design"
                 picked -> "Use this design?"
                 matches.size == 1 -> "Looks like one you have"
                 else -> "Looks like ones you have"
@@ -130,21 +135,17 @@ internal fun DuplicateSheet(
             }
         }
 
-        if (reuse != null && canUpdate) UpdateChoice(chosen, reuse, busy) { onReuse(chosen.id, it) }
-        if (reuse != null && canUsePhoto) PhotoChoice(chosen, reuse, busy) { onReuse(chosen.id, it) }
-
-        if (canRestore) {
+        if (adding && reuse != null) {
+            if (canUpdate) UpdateChoice(chosen, reuse, busy) { onReuse(chosen.id, it) }
+            if (canUsePhoto) PhotoChoice(chosen, reuse, busy, alone = !canUpdate) { onReuse(chosen.id, it) }
+            TextButton(onClick = { adding = false }, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                Text("Back to choices")
+            }
+        } else if (canRestore) {
             AuthPrimaryAction(label = "Restore", loadingLabel = "Restoring", isLoading = busy, enabled = true, onClick = {
                 restored = chosen.id
                 onRestore(chosen.id)
             })
-            FilledTonalButton(onClick = onCreate, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
-                Text(createLabel)
-            }
-            TextButton(onClick = { onOpen(chosen.id) }, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
-                Text("Open existing")
-            }
-        } else if (canUpdate) {
             FilledTonalButton(onClick = onCreate, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                 Text(createLabel)
             }
@@ -156,6 +157,11 @@ internal fun DuplicateSheet(
             FilledTonalButton(onClick = onCreate, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                 Text(createLabel)
             }
+            if (canUpdate || canUsePhoto) {
+                TextButton(onClick = { adding = true }, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Add to existing")
+                }
+            }
         }
     }
 }
@@ -165,10 +171,10 @@ internal fun DuplicateSheet(
 @Composable
 private fun UpdateChoice(chosen: Design, draft: Design, busy: Boolean, onReuse: (ReuseMode) -> Unit) {
     var newPrices by rememberSaveable(chosen.id) { mutableStateOf(emptyList<String>()) }
-    val clashes = if (com.sc.biap.ui.seesPrices()) DesignReuse.priceClashes(chosen, draft) else emptyList()
+    val clashes = if (com.sc.biap.ui.seesPrices()) SizeUtils.bySize(DesignReuse.priceClashes(chosen, draft)) { it.size } else emptyList()
 
     Note("Update adds what you typed. Saved stock and details are kept.")
-    DesignReuse.stockSums(chosen, draft).forEach {
+    SizeUtils.bySize(DesignReuse.stockSums(chosen, draft)) { it.size }.forEach {
         Text("${SizeUtils.label(it.size)}: ${it.have} + ${it.typed} = ${it.have + it.typed}", style = MaterialTheme.typography.titleMediumEmphasized)
     }
     if (clashes.isNotEmpty()) {
@@ -201,14 +207,14 @@ private fun UpdateChoice(chosen: Design, draft: Design, busy: Boolean, onReuse: 
 /** Photos only. A full design asks which photo makes way, and confirms before it goes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PhotoChoice(chosen: Design, draft: Design, busy: Boolean, onReuse: (ReuseMode) -> Unit) {
+private fun PhotoChoice(chosen: Design, draft: Design, busy: Boolean, alone: Boolean, onReuse: (ReuseMode) -> Unit) {
     var makeMain by rememberSaveable { mutableStateOf(true) }
     var replaceAt by rememberSaveable(chosen.id) { mutableIntStateOf(-1) }
     var confirming by rememberSaveable(chosen.id) { mutableStateOf(false) }
     val room = DesignReuse.photoRoom(chosen)
     val replace = if (room == 0) chosen.photos.getOrNull(replaceAt) else null
 
-    Note("Or change only the photos. What you typed is then not saved.")
+    Note(if (alone) "Only the photo is added. What you typed is not saved." else "Or change only the photos. What you typed is then not saved.")
     Row(
         modifier = Modifier
             .fillMaxWidth()

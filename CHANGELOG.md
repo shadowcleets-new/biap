@@ -13,6 +13,21 @@ Each entry is written twice over:
 The entries dated 13-15 August 2026 were reconstructed on 30 September 2026 from
 the commit record; they were not written at the time.
 
+## [2026-12-26] - Screen-by-screen review and fixes
+
+**In plain English:** every screen was photographed and checked, and about 170 problems were fixed.
+The main ones: orders show which shop they are for; you see your stock before accepting a request;
+shops see "6 of 10 accepted"; turning the phone no longer loses your edits; part of a delivery can
+be received; design photos open full screen; Move to bin is in every design's menu; sizes are
+listed in order; and failed saves now say so.
+
+### 1. Technical record
+- Edits held in view models (`DesignEdit`), `SizeUtils.bySize`, `PhotoViewer`, `ShareSheets`,
+  `BackupViewModel`, `LabelScanner`, notification `requestId` handled in `Navigation.kt`, request
+  badge in `MainTabs.kt`, `AuthField` labels for screen readers, small title bar in short windows.
+- Not done, needs a database field: who a hand-made order is for; a karigar's phone number.
+- Not done, needs a rules change: a shop withdrawing a request after sharing has stopped.
+
 ## [2026-12-25] - Ordering tried on two emulators
 
 **In plain English:** send, accept with fewer pieces, cancel, restore, withdraw and decline all

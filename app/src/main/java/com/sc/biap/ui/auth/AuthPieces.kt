@@ -41,6 +41,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,8 +56,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,7 +217,7 @@ fun AuthField(
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     inputTransformation: InputTransformation? = null,
-    // Hides the text (passwords). Fully hidden, as PasswordVisualTransformation was.
+    // Hides the text (passwords), with a button to look at it unless [trailingIcon] takes the place.
     secure: Boolean = false,
     trailingIcon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
@@ -228,15 +232,21 @@ fun AuthField(
     maxLines: Int = 1,
     onKeyboardAction: KeyboardActionHandler? = null,
     /** surfaceContainerHighest inside a sheet or dialog, which is already High. */
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    /** What a screen reader says is wrong, when [isError]. */
+    errorText: String? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    val textStyle = MaterialTheme.typography.titleLargeEmphasized.copy(
+    // A note is read as sentences; anything on one line is the hero of its field.
+    val typed = if (maxLines > 1) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLargeEmphasized
+    val textStyle = typed.copy(
         color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = DISABLED_ALPHA)
     )
     // The label and padding are part of the box, so a tap on them types into it too.
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // Never kept: a turned or reopened screen hides the text again.
+    var shown by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Micro)) {
         Row(
             modifier = Modifier
@@ -255,49 +265,72 @@ fun AuthField(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (required) "$label (required)" else label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isError) scheme.error else scheme.onSurfaceVariant
+            // The label sits inside the box itself, so a screen reader says it with the text.
+            val box: @Composable (@Composable () -> Unit) -> Unit = { input ->
+                Column {
+                    Text(
+                        text = if (required) "$label (required)" else label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isError) scheme.error else scheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (prefix != null) {
+                            Text(prefix, style = textStyle, modifier = Modifier.padding(end = AtelierSpacing.Micro))
+                        }
+                        Box(Modifier.weight(1f), propagateMinConstraints = true) { input() }
+                        if (suffix != null) {
+                            // Quieter than the value, so a unit never reads as something typed.
+                            Text(
+                                suffix,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = AtelierSpacing.Micro)
+                            )
+                        }
+                    }
+                }
+            }
+            val inputModifier = Modifier
+                .weight(1f)
+                .focusRequester(focus)
+                .semantics(mergeDescendants = true) { if (isError) error(errorText ?: "Check this field") }
+            if (secure) {
+                BasicSecureTextField(
+                    state = state,
+                    enabled = enabled,
+                    keyboardOptions = keyboardOptions,
+                    onKeyboardAction = onKeyboardAction,
+                    inputTransformation = inputTransformation,
+                    textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.System,
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(scheme.primary),
+                    decorator = { inner -> box(inner) },
+                    modifier = inputModifier
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (prefix != null) {
-                        Text(prefix, style = textStyle, modifier = Modifier.padding(end = AtelierSpacing.Micro))
-                    }
-                    val inputModifier = Modifier.weight(1f).focusRequester(focus)
-                    if (secure) {
-                        BasicSecureTextField(
-                            state = state,
-                            enabled = enabled,
-                            keyboardOptions = keyboardOptions,
-                            onKeyboardAction = onKeyboardAction,
-                            inputTransformation = inputTransformation,
-                            textObfuscationMode = TextObfuscationMode.System,
-                            textStyle = textStyle,
-                            cursorBrush = SolidColor(scheme.primary),
-                            modifier = inputModifier
-                        )
+            } else {
+                BasicTextField(
+                    state = state,
+                    enabled = enabled,
+                    lineLimits = if (maxLines == 1) {
+                        TextFieldLineLimits.SingleLine
                     } else {
-                        BasicTextField(
-                            state = state,
-                            enabled = enabled,
-                            lineLimits = if (maxLines == 1) {
-                                TextFieldLineLimits.SingleLine
-                            } else {
-                                TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
-                            },
-                            keyboardOptions = keyboardOptions,
-                            onKeyboardAction = onKeyboardAction,
-                            inputTransformation = inputTransformation,
-                            textStyle = textStyle,
-                            cursorBrush = SolidColor(scheme.primary),
-                            modifier = inputModifier
-                        )
-                    }
-                    if (suffix != null) {
-                        Text(suffix, style = textStyle, modifier = Modifier.padding(start = AtelierSpacing.Micro))
-                    }
+                        TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
+                    },
+                    keyboardOptions = keyboardOptions,
+                    onKeyboardAction = onKeyboardAction,
+                    inputTransformation = inputTransformation,
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(scheme.primary),
+                    decorator = { inner -> box(inner) },
+                    modifier = inputModifier
+                )
+            }
+            if (secure && trailingIcon == null) {
+                IconButton(onClick = { shown = !shown }, enabled = enabled) {
+                    Icon(
+                        if (shown) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = (if (shown) "Hide " else "Show ") + label.replaceFirstChar { it.lowercase() }
+                    )
                 }
             }
             trailingIcon?.invoke()

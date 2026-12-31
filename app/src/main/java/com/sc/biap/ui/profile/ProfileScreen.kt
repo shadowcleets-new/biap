@@ -184,7 +184,9 @@ fun ProfileScreen(
             Button(
                 onClick = viewModel::save,
                 enabled = state.isDirty && !state.isSaving,
-                shapes = ButtonDefaults.shapes()
+                shapes = ButtonDefaults.shapes(),
+                // Lines up with the edge of the cards below.
+                modifier = Modifier.padding(end = AtelierSpacing.Cozy)
             ) {
                 Icon(
                     Icons.Default.Done,
@@ -218,6 +220,7 @@ fun ProfileScreen(
             )
 
             PersonalDetailsCard(
+                fromGoogle = state.signInMethods.any { it.label == GOOGLE_METHOD },
                 firstName = state.draft.firstName,
                 lastName = state.draft.lastName,
                 age = state.draft.age,
@@ -337,6 +340,7 @@ private fun ProfileHeader(
 
 @Composable
 private fun PersonalDetailsCard(
+    fromGoogle: Boolean,
     firstName: String,
     lastName: String,
     age: String,
@@ -351,11 +355,13 @@ private fun PersonalDetailsCard(
             modifier = Modifier.padding(AtelierSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Large)
         ) {
-            Text(
-                "Filled in from your Google account where possible. Anything you change here wins.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (fromGoogle) {
+                Text(
+                    "Filled in from your Google account where possible. Anything you change here wins.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             val next = KeyboardOptions(imeAction = ImeAction.Next)
             val field = MaterialTheme.colorScheme.surfaceContainerHighest
             AuthField(
@@ -377,6 +383,7 @@ private fun PersonalDetailsCard(
                 "Age",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 inputTransformation = filterInput { InputFilters.digitsTruncated(it, MAX_AGE_DIGITS) },
+                supportingText = "You can leave this empty",
                 container = field
             )
             AuthField(
@@ -384,7 +391,7 @@ private fun PersonalDetailsCard(
                 "Designation",
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 inputTransformation = filterInput { it.takeIf { t -> t.length <= MAX_DESIGNATION_LENGTH } },
-                supportingText = "For example, Master Tailor",
+                supportingText = "Shown under your name here. For example ${if (com.sc.biap.ui.isShop()) "Shop manager" else "Master tailor"}. You can leave this empty.",
                 container = field
             )
         }
@@ -492,7 +499,11 @@ private fun AccessLevelCard(level: AccessLevel, confirmed: Boolean) {
 
             Text(
                 if (confirmed) {
-                    "Only an Owner or Admin can change this"
+                    when (level) {
+                        AccessLevel.OWNER -> "You cannot change your own role"
+                        AccessLevel.ADMIN -> "Only an Owner can change this"
+                        else -> "Only an Owner or Admin can change this"
+                    }
                 } else {
                     // Never claim a level we could not actually read: showing "Viewer" as
                     // fact when the lookup failed would be a lie about someone's access.

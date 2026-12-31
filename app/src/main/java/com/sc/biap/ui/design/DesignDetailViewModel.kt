@@ -10,7 +10,13 @@
 package com.sc.biap.ui.design
 
 // #region Imports
+import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sc.biap.data.AttributeValue
@@ -29,11 +35,14 @@ import com.sc.biap.data.ProductionHistory
 import com.sc.biap.data.SizeDemand
 import com.sc.biap.data.SizeInventory
 import com.sc.biap.data.attributeVocabulary
+import com.sc.biap.data.company.ShopCatalogue
+import com.sc.biap.data.company.Visibility
 import com.sc.biap.data.designPace
 import com.sc.biap.data.karigarsForWork
 import com.sc.biap.data.openJobs
 import com.sc.biap.data.productionHistory
 import com.sc.biap.data.sizeDemand
+import com.sc.biap.data.stockOutsideBatches
 import com.sc.biap.data.suggestCut
 import com.sc.biap.scan.PhotoSearch
 import kotlinx.coroutines.CancellationException
@@ -56,16 +65,63 @@ sealed interface DesignDetailUiState {
     object NotFound : DesignDetailUiState
 }
 
-/** Unsaved edits, held while another design is opened from the duplicate sheet. */
-data class EditStash(
-    val name: String,
-    val category: String,
-    val photos: List<DesignPhoto>,
-    val sizes: List<SizeInventory>,
-    val customFields: Map<String, String>,
-    val karigars: List<String>,
-    val baseUpdatedAt: Long
-)
+/**
+ * What is being typed on the design. Held by the view model, so turning the phone, switching
+ * dark mode or opening another design from the duplicate sheet loses nothing.
+ */
+class DesignEdit {
+    var isEditing by mutableStateOf(false)
+
+    /** The fields below hold this edit, not an earlier one or nothing yet. */
+    var loaded by mutableStateOf(false)
+        private set
+    val name = TextFieldState()
+    val category = TextFieldState()
+
+    /** The whole set of photographs, cover first. */
+    var photos by mutableStateOf<List<DesignPhoto>>(emptyList())
+    var sizes by mutableStateOf<List<SizeInventory>>(emptyList())
+    var customFields by mutableStateOf<Map<String, String>>(emptyMap())
+    var karigars by mutableStateOf<List<String>>(emptyList())
+
+    /** The design's updatedAt when the edit began, to notice a sync changing it meanwhile. */
+    var baseUpdatedAt = 0L
+        private set
+
+    /** The work and names last matched, so a rotation does not put back a karigar taken off. */
+    var impliedFrom: Pair<Map<String, String>, List<Karigar>>? = null
+
+    /** Designs the sheet is asking about; [picked] when tapped in the similar list. */
+    var duplicates by mutableStateOf<List<Design>>(emptyList())
+    var picked by mutableStateOf(false)
+
+    fun load(design: Design) {
+        name.setTextAndPlaceCursorAtEnd(design.name)
+        category.setTextAndPlaceCursorAtEnd(design.category)
+        photos = design.photos
+        sizes = design.sizeInventories
+        customFields = design.customFields
+        karigars = design.karigars
+        baseUpdatedAt = design.updatedAt
+        impliedFrom = null
+        loaded = true
+    }
+
+    fun end() {
+        isEditing = false
+        loaded = false
+        duplicates = emptyList()
+    }
+
+    /** [design] as this edit leaves it. Each photo carries its own ref, so a new one is uploaded and the rest stay. */
+    fun applyTo(design: Design): Design = design.copy(
+        name = name.text.toString().trim(),
+        category = category.text.toString().trim(),
+        sizeInventories = sizes,
+        customFields = customFields.filterKeys { it.isNotBlank() },
+        karigars = karigars
+    ).withPhotos(photos)
+}
 
 class DesignDetailViewModel(
     private val designId: String,
@@ -78,7 +134,7 @@ class DesignDetailViewModel(
 
     private val _message = MutableStateFlow<String?>(null)
 
-    var stash: EditStash? = null
+    val edit = DesignEdit()
 
     /** Other designs listed as similar to the photo last added, and how many could not be compared. */
     val similar = MutableStateFlow(Lookalikes())
@@ -158,12 +214,15 @@ class DesignDetailViewModel(
                 .sumOf { it.quantity }
                 .takeIf { it > 0 }
                 ?: design.sizeInventories.sumOf { it.stock }
+            val pace = designPace(design, data.batches, data.orders, System.currentTimeMillis())
             DesignInsights(
                 history = history,
                 demand = demand,
-                pace = designPace(design, data.batches, data.orders, System.currentTimeMillis()),
-                suggestedCut = suggestCut(demand, lastRunSize),
-                suggestedTotal = lastRunSize
+                pace = pace,
+                // With nothing sold there is nothing to learn a split from, so none is suggested.
+                suggestedCut = if (pace.sold == 0) emptyList() else suggestCut(demand, lastRunSize),
+                suggestedTotal = lastRunSize,
+                outsideBatches = stockOutsideBatches(design, mine)
             )
         }
         .flowOn(Dispatchers.Default)
@@ -215,6 +274,12 @@ class DesignDetailViewModel(
         .map { attributeVocabulary(it.designs) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Categories already used, most used first, to pick instead of retype. */
+    val categories: StateFlow<List<String>> = repository.biData
+        .map { usedCategories(it.designs) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun suggestBatchNumber(size: String): Int = repository.suggestBatchNumber(designId, size)
 
@@ -289,6 +354,11 @@ class DesignDetailViewModel(
         }
     }
 
+    /** After Undo: the buyers who saw this design see it again. A failure is said, never silent. */
+    fun shareAgain(context: Context, before: Visibility) {
+        viewModelScope.launch { ShopCatalogue.shareAgain(context.applicationContext, designId, before)?.let { _message.value = it } }
+    }
+
     fun undoRestoreMatch(id: String) = repository.deleteDesign(id)
 
     fun updateKarigars(karigars: List<String>) {
@@ -313,7 +383,8 @@ data class DesignInsights(
     val demand: List<SizeDemand> = emptyList(),
     val pace: DesignPace = DesignPace(),
     val suggestedCut: List<CutSuggestion> = emptyList(),
-    val suggestedTotal: Int = 0
+    val suggestedTotal: Int = 0,
+    val outsideBatches: Int = 0
 ) {
     /** Nothing was ever cut and nothing ever sold: there is no history to read. */
     val isEmpty: Boolean get() = history.runs == 0 && pace.sold == 0

@@ -13,6 +13,8 @@
  */
 package com.sc.biap.data
 
+import com.sc.biap.util.SizeUtils
+
 // #region 1. Types
 
 /** Two batches cut within a day of each other are one trip to the cutting table. */
@@ -75,7 +77,7 @@ fun productionHistory(batches: List<Batch>): ProductionHistory {
 // #region 3. Size demand
 
 /**
- * What each size of one design actually did: made, sold, still on the shelf.
+ * What each size of one design actually did: made, sold, still on the shelf. Smallest size first.
  *
  * Sold comes from orders rather than from stock arithmetic, because stock also moves when
  * a count is corrected or a design is reset, and neither of those is somebody wanting the
@@ -98,7 +100,7 @@ fun sizeDemand(design: Design, batches: List<Batch>, orders: List<Order>): List<
     sizes.addAll(madeBySize.keys)
     sizes.addAll(soldBySize.keys)
 
-    return sizes.map { size ->
+    return SizeUtils.sortSizes(sizes).map { size ->
         val stock = design.sizeInventories.firstOrNull { it.size == size }?.stock ?: 0
         SizeDemand(
             size = size,
@@ -108,6 +110,16 @@ fun sizeDemand(design: Design, batches: List<Batch>, orders: List<Order>): List<
             soldOut = stock == 0
         )
     }
+}
+
+/**
+ * Pieces of [design] in stock that no batch accounts for: stock typed in by hand. Negative when
+ * the batches still show pieces the stock no longer has. Zero when no batch was ever recorded.
+ */
+fun stockOutsideBatches(design: Design, batches: List<Batch>): Int {
+    val sizes = design.sizeInventories.map { it.size }.toSet()
+    val mine = batches.filter { it.designId == design.id && it.size in sizes }
+    return if (mine.isEmpty()) 0 else design.sizeInventories.sumOf { it.stock } - mine.sumOf { it.remaining }
 }
 // #endregion
 

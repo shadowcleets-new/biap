@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ import com.sc.biap.data.GarmentPieces
 import com.sc.biap.theme.AtelierCorners
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
+import com.sc.biap.ui.components.isShortWindow
 
 // #region 1. Local constants & config
 
@@ -72,6 +74,7 @@ private val RailBar = 6.dp
 private val RailStep = 10.dp
 private val RailCurrentStep = 22.dp
 private val SlotHeight = 132.dp
+private val ShortSlotHeight = 64.dp
 private val SlotBadgeSize = 64.dp
 private val SlotIconSize = 26.dp
 private val DashWidth = 1.5.dp
@@ -105,7 +108,7 @@ fun StepRail(filled: Int, total: Int = 5, modifier: Modifier = Modifier) {
                     .width(if (index == filled - 1) RailCurrentStep else RailStep)
                     .height(RailBar)
                     .clip(CircleShape)
-                    .background(if (done) scheme.primary else scheme.surfaceContainerHighest)
+                    .background(if (done) scheme.primary else scheme.outline)
             )
         }
     }
@@ -206,7 +209,7 @@ fun FormSection(
 /**
  * The empty photo slot, and the one place a dashed edge is correct.
  *
- * Dashed 1.5dp outlineVariant means "nothing here yet" throughout this app - it is the same
+ * Dashed 1.5dp outline means "nothing here yet" throughout this app - it is the same
  * mark an out-of-stock size cell wears. Saying it here and nowhere else in the form is what
  * keeps it meaning something.
  */
@@ -214,15 +217,16 @@ fun FormSection(
 @Composable
 fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val outlineVariant = scheme.outlineVariant
+    val outline = scheme.outline
+    val short = isShortWindow()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = SlotHeight)
+            .heightIn(min = if (short) ShortSlotHeight else SlotHeight)
             .clip(AtelierShapes.CornerLarge)
             .drawBehind {
                 drawRoundRect(
-                    color = outlineVariant,
+                    color = outline,
                     cornerRadius = CornerRadius(AtelierCorners.Large.toPx()),
                     style = Stroke(
                         width = DashWidth.toPx(),
@@ -235,21 +239,24 @@ fun EmptyPhotoSlot(onClick: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(SlotBadgeSize)
-                .clip(MaterialShapes.Flower.toShape())
-                .background(scheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(SlotIconSize)
-            )
+        // Only the words on a phone on its side, so the name field is in sight too.
+        if (!short) {
+            Box(
+                modifier = Modifier
+                    .size(SlotBadgeSize)
+                    .clip(MaterialShapes.Flower.toShape())
+                    .background(scheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(SlotIconSize)
+                )
+            }
+            Spacer(Modifier.height(AtelierSpacing.Compact))
         }
-        Spacer(Modifier.height(AtelierSpacing.Compact))
         Text(
             "Add photos",
             style = MaterialTheme.typography.bodyMediumEmphasized,
@@ -280,7 +287,7 @@ internal fun GarmentPiecesRow(
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         Text(
-            "Pieces",
+            "This design has",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -291,6 +298,16 @@ internal fun GarmentPiecesRow(
                 onClick = { onToggle(piece, !on) },
                 enabled = !on || present.size > 1,
                 label = { Text(piece.label) },
+                leadingIcon = if (on) {
+                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = !on || present.size > 1,
+                    selected = on,
+                    borderColor = MaterialTheme.colorScheme.outline
+                ),
                 modifier = Modifier.minimumInteractiveComponentSize()
             )
         }

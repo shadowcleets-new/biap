@@ -140,7 +140,8 @@ fun CatalogueRow(
                             text = design.name,
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = scheme.onSurface,
-                            maxLines = 1,
+                            // Two lines, so names that start alike can be told apart.
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -214,7 +215,7 @@ private fun SizeMatrix(
     // Ordered by the size ladder, not by the order they happened to be typed in. Raw entry
     // order put 3XL and 5XL ahead of L, which reads as broken rather than as a choice.
     // SizeUtils already owns this ladder - the detail screen has always sorted this way.
-    val ordered = remember(sizes) { sizes.sortedBy { SizeUtils.getSizeSortWeight(it.size) } }
+    val ordered = remember(sizes) { SizeUtils.bySize(sizes) { it.size } }
 
     // How many cells fit is MEASURED, not assumed. A hardcoded count plus a fixed cell width
     // overflows the moment the phone is narrower than the one it was designed on - and these
@@ -311,8 +312,8 @@ private fun SizeCell(
             }
             .clip(atelierShape(radius))
             .background(container)
-            // Out of stock is drawn as an absence: no fill, a dashed edge, an em-dash. A
-            // solid border would read as just another filled state.
+            // Out of stock is drawn as an absence: no fill and a dashed edge. A solid border
+            // would read as just another filled state.
             .then(
                 if (state == StockState.OUT) {
                     Modifier.drawBehind {
@@ -349,8 +350,7 @@ private fun SizeCell(
             maxLines = 1
         )
         Text(
-            // An em-dash rather than a nought: zero is a number you have, and this is a gap.
-            text = if (state == StockState.OUT) "—" else inventory.stock.toString(),
+            text = inventory.stock.toString(),
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = content,
             maxLines = 1
@@ -414,12 +414,17 @@ private fun PriceRange(min: Long?, max: Long?, unpriced: Int, modifier: Modifier
 private fun AttentionTag(out: Int, low: Int) {
     val scheme = MaterialTheme.colorScheme
     val (label, container, content) = when {
-        out > 0 -> Triple("$out out of stock", scheme.errorContainer, scheme.onErrorContainer)
-        low > 0 -> Triple("$low low", scheme.tertiaryContainer, scheme.onTertiaryContainer)
-        else -> Triple("Healthy", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+        out > 0 -> Triple(sizesOut(out), scheme.errorContainer, scheme.onErrorContainer)
+        low > 0 -> Triple(sizesLow(low), scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        else -> Triple("Well stocked", scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
     }
     Tag(label, container, content)
 }
+
+/** Says what is being counted: it stands beside a count of pieces. */
+internal fun sizesOut(count: Int): String = if (count == 1) "1 size out" else "$count sizes out"
+
+internal fun sizesLow(count: Int): String = if (count == 1) "1 size low" else "$count sizes low"
 
 @Composable
 private fun ArchivedTag() {

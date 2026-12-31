@@ -61,7 +61,13 @@ data class OrderDraft(
  * The pick list. A binned design already on the order or draft stays listed, marked, with
  * nothing on the shelf: its pieces can be seen and taken off, never added to.
  */
-internal fun pickable(data: BusinessIntelligenceData, query: String, onThisOrder: Set<String>): List<Design> {
+internal fun pickable(
+    data: BusinessIntelligenceData,
+    query: String,
+    onThisOrder: Set<String>,
+    /** What the order opened with, listed at the top. Never what is being picked: rows would move under the finger. */
+    first: Set<String> = emptySet()
+): List<Design> {
     val live = data.designs
         .filterNot { it.isArchived }
         // Sold out normally means "nothing to take", but a design already on this order
@@ -73,7 +79,7 @@ internal fun pickable(data: BusinessIntelligenceData, query: String, onThisOrder
     }
     return (live + binned)
         .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true) }
-        .sortedBy { it.name.lowercase() }
+        .sortedWith(compareBy<Design>({ it.id !in first }, { it.name.lowercase() }))
 }
 
 // #region 2. The view model
@@ -109,6 +115,9 @@ class NewOrderViewModel(
      */
     private val _held = MutableStateFlow<Map<PieceKey, Int>>(emptyMap())
     val held: StateFlow<Map<PieceKey, Int>> = _held.asStateFlow()
+
+    /** The designs the order opened with. Null until an earlier order has been read. */
+    private val openedWith = MutableStateFlow(if (orderId == null && repeatOf == null) emptySet<String>() else null)
 
     /** True until an order being edited has actually been read back. */
     private val _loading = MutableStateFlow(orderId != null)
@@ -149,6 +158,7 @@ class NewOrderViewModel(
                     if (have <= 0) null else key to qty.coerceAtMost(have)
                 }.toMap()
                 _picks.value = picks
+                openedWith.value = picks.keys.map { it.designId }.toSet()
                 if (picks != wanted) {
                     _error.value = "Some pieces have less stock now, so their quantities were reduced"
                 }
@@ -165,6 +175,7 @@ class NewOrderViewModel(
                 } else {
                     _error.value = "That order no longer exists"
                 }
+                openedWith.value = _held.value.keys.map { it.designId }.toSet()
                 _loading.value = false
             }
         }
@@ -175,16 +186,17 @@ class NewOrderViewModel(
      *
      * Archived designs are out because archiving is how a style is retired, and sold-out
      * designs are out because there is nothing to take. Showing either would be offering
-     * something the next screen has to refuse.
+     * something the next screen has to refuse. Null while loading.
      */
-    val designs: StateFlow<List<Design>> = combine(
+    val designs: StateFlow<List<Design>?> = combine(
         dataRepository.biData,
         _query,
         _held,
-        _picks
-    ) { data, query, held, picks ->
-        pickable(data, query, (held.keys + picks.keys).map { it.designId }.toSet())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        _picks,
+        openedWith
+    ) { data, query, held, picks, first ->
+        first?.let { pickable(data, query, (held.keys + picks.keys).map { it.designId }.toSet() + it, it) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** How many of a size may be picked: what is on the shelf plus what this order holds. */
     fun ceilingFor(designId: String, size: String, stock: Int): Int = stock + (_held.value[PieceKey(designId, size)] ?: 0)

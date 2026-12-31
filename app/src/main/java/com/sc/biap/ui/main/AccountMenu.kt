@@ -31,10 +31,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.firebase.auth.FirebaseAuth
+import com.sc.biap.data.company.MemberState
+import com.sc.biap.data.company.Membership
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.components.MenuPopup
 
@@ -56,6 +62,14 @@ fun AccountMenu(
     canShare: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
+    val member by Membership.state.collectAsStateWithLifecycle()
+    val role = (member as? MemberState.Member)?.role?.label
+    // Firebase gives an empty phone number, not a missing one, to an account without a phone, so
+    // a blank name has to be passed over like an absent one.
+    val signedInAs = remember(expanded, accountLabel, role) {
+        val user = FirebaseAuth.getInstance().currentUser
+        listOf(accountLabel, user?.displayName, user?.phoneNumber, user?.email, role).firstOrNull { !it.isNullOrBlank() } ?: "Your BIAP account"
+    }
 
     // Built as a list so the index and count fed to MenuDefaults.itemShape() stay right when
     // an item is left out by a permission.
@@ -87,7 +101,7 @@ fun AccountMenu(
                         color = scheme.onSurfaceVariant
                     )
                     Text(
-                        text = accountLabel,
+                        text = signedInAs,
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurface,
                         maxLines = 1,

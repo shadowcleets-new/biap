@@ -12,7 +12,7 @@ import com.sc.biap.data.BinType
 import com.sc.biap.data.Design
 
 /** Who may see a design. Nobody, every buyer (now and later), or the [chosen] shops. */
-data class Visibility(val allBuyers: Boolean, val chosen: Set<String>) {
+data class Visibility(val allBuyers: Boolean, val chosen: Set<String>) : java.io.Serializable {
     val isNobody: Boolean get() = !allBuyers && chosen.isEmpty()
 
     companion object {

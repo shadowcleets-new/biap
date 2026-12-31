@@ -1,7 +1,8 @@
 /**
  * @file WidgetSnapshot.kt
  * @description What the home-screen widgets show, saved by the app so a widget never waits
- * on the database. Plus the links a widget, shortcut or quick action opens the app with.
+ * on the database. Plus the links a widget, shortcut, quick action or order notification
+ * opens the app with.
  *
  * [TABLE OF CONTENTS]
  * 1. IMPORTS & DEPENDENCIES
@@ -181,8 +182,8 @@ object WidgetSnapshots {
 // #region 4. Launch links
 
 /**
- * biap:// links that open the app at a task: from a widget, an app-icon shortcut or a quick
- * action. Held here until the catalogue is on screen AND unlocked, then taken once.
+ * biap:// links that open the app at a task: from a widget, an app-icon shortcut, a quick
+ * action or a tapped order notification. Held here until the catalogue is on screen AND unlocked, then taken once.
  */
 object LaunchLink {
     const val ATTENTION = "biap://open/attention"
@@ -192,9 +193,23 @@ object LaunchLink {
     const val ORDER = "biap://open/order"
     fun design(id: String) = "biap://design/${Uri.encode(id)}"
 
+    /** biap://request/<id>, made here from an order notification's extras. */
+    const val REQUEST_HOST = "request"
+    private val requestIds = Regex("[A-Za-z0-9_-]{1,64}")
+
+    /** Any app can start this one with extras of its own, so only a plain document id passes. */
+    internal fun requestId(extra: String?): String? = extra?.takeIf(requestIds::matches)
+
     val pending = MutableStateFlow<Uri?>(null)
 
     fun take(intent: Intent?) {
+        // Reopening from Recents hands over the old notification again: already dealt with.
+        val fromRecents = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val request = if (fromRecents) null else requestId(runCatching { intent?.getStringExtra("requestId") }.getOrNull())
+        if (request != null) {
+            pending.value = Uri.parse("biap://$REQUEST_HOST/$request")
+            return
+        }
         // An invite link is InviteLink's, not a task inside the catalogue.
         intent?.data?.takeIf { it.scheme == "biap" && it.host != "invite" }?.let { pending.value = it }
     }

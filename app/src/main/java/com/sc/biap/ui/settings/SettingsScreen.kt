@@ -13,7 +13,9 @@
 package com.sc.biap.ui.settings
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
@@ -40,15 +44,17 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -58,6 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +79,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sc.biap.data.BackupFile
 import com.sc.biap.data.DefaultDataRepository
 import com.sc.biap.data.StockLevel
@@ -86,9 +95,10 @@ import com.sc.biap.theme.ThemePreference
 import com.sc.biap.ui.components.FormMaxWidth
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SectionHeader
-import kotlinx.coroutines.Dispatchers
+import com.sc.biap.ui.components.orderAlertsAllowed
+import com.sc.biap.ui.components.weeklyReminderAllowed
+import com.sc.biap.util.dateTimeText
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val InfoIconSize = 20.dp
 private const val STOCK_ROWS = 5
@@ -106,57 +116,17 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { DefaultDataRepository.getInstance(context) }
-    val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
-    fun say(text: String) {
-        scope.launch { snackbars.showSnackbar(text) }
+    // Holds the backup sheets and passphrases, so neither is lost when the phone is turned.
+    val backup = viewModel<BackupViewModel>()
+    val backupState by backup.state.collectAsStateWithLifecycle()
+    LaunchedEffect(backupState.message) {
+        backupState.message?.let {
+            snackbars.showSnackbar(it)
+            backup.messageShown()
+        }
     }
-
-    var showChange by remember { mutableStateOf(false) }
-    var showReset by remember { mutableStateOf(false) }
-    var dialogError by remember { mutableStateOf<String?>(null) }
-    var dialogBusy by remember { mutableStateOf(false) }
-
-    if (showChange) {
-        ChangePassphraseDialog(
-            error = dialogError,
-            busy = dialogBusy,
-            onDismiss = {
-                showChange = false
-                dialogError = null
-            },
-            onConfirm = { current, next ->
-                dialogBusy = true
-                dialogError = null
-                scope.launch {
-                    val failure = repository.changeSyncPassphrase(current, next)
-                    dialogBusy = false
-                    if (failure == null) showChange = false else dialogError = failure
-                }
-            }
-        )
-    }
-
-    if (showReset) {
-        ResetPassphraseDialog(
-            designCount = repository.localDesignCount(),
-            error = dialogError,
-            busy = dialogBusy,
-            onDismiss = {
-                showReset = false
-                dialogError = null
-            },
-            onConfirm = { next ->
-                dialogBusy = true
-                dialogError = null
-                scope.launch {
-                    val failure = repository.resetSyncPassphrase(next)
-                    dialogBusy = false
-                    if (failure == null) showReset = false else dialogError = failure
-                }
-            }
-        )
-    }
+    BackupSheets(backup, backupState, repository::localDesignCount)
 
     val lockEnabled by AppLockPreference.enabled.collectAsState()
     // A device with no fingerprint and no PIN has nothing to authenticate against. The
@@ -167,7 +137,7 @@ fun SettingsScreen(
 
     // Scrollable, because the content is already taller than a phone screen and grows every
     // time a setting is added. Without this the last option is simply unreachable - which is
-    // exactly what happened to AMOLED Black.
+    // exactly what happened to the Black theme.
     ScreenScaffold(maxContentWidth = FormMaxWidth, title = "Settings", onBack = onBack, modifier = modifier, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
         Column(
             modifier = Modifier
@@ -194,7 +164,7 @@ fun SettingsScreen(
                 title = "Require unlock",
                 supporting = when {
                     !canAuthenticate ->
-                        "Set a screen lock on this phone to use it"
+                        "This phone has no screen lock. Add a PIN or fingerprint in the phone's settings to use this."
 
                     lockEnabled ->
                         "Your fingerprint or screen lock is needed to open BIAP"
@@ -215,74 +185,43 @@ fun SettingsScreen(
             // itself is worse than none, because it buys confidence it has not earned.
             InfoCard(
                 icon = Icons.Default.Lock,
-                text = "Your designs are encrypted on this device either way. This lock " +
-                    "decides whether someone already holding your unlocked phone can read it."
+                text = "Your designs are always stored scrambled on this phone. This lock " +
+                    "also stops someone holding it unlocked from opening BIAP."
+            )
+
+            SectionHeader("Online backup")
+
+            val savedAt by repository.lastSyncAt.collectAsStateWithLifecycle()
+            InfoCard(
+                icon = if (savedAt == 0L) Icons.Default.CloudOff else Icons.Default.CloudDone,
+                text = if (savedAt == 0L) {
+                    "Nothing from this phone is saved online yet. Tap Sync now in the account menu on the home screen."
+                } else {
+                    "Last saved online: ${dateTimeText(context, savedAt)}"
+                }
             )
 
             Spacer(Modifier.height(AtelierSpacing.Cozy))
 
             PassphraseRow(
-                onChange = {
-                    dialogError = null
-                    showChange = true
-                },
-                onReset = {
-                    dialogError = null
-                    showReset = true
-                }
+                onChange = { backup.open(BackupSheet.CHANGE) },
+                onReset = { backup.open(BackupSheet.RESET) }
             )
 
             SectionHeader("Backup file")
 
             // A copy kept outside Google Drive, wherever the owner chooses to save it.
-            var backupMode by remember { mutableStateOf<String?>(null) } // "save" | "restore"
-            var backupError by remember { mutableStateOf<String?>(null) }
-            var backupBusy by remember { mutableStateOf(false) }
-            var pendingPassphrase by remember { mutableStateOf<CharArray?>(null) }
-            var restoreContents by remember { mutableStateOf<String?>(null) }
-            val createFile = rememberLauncherForActivityResult(
-                ActivityResultContracts.CreateDocument(BackupFile.MIME)
-            ) { uri ->
+            val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.MIME)) { uri ->
                 AppLock.endTrustedFlow()
-                val passphrase = pendingPassphrase
-                pendingPassphrase = null
-                if (uri != null && passphrase != null) {
-                    scope.launch {
-                        val contents = repository.exportBackupFile(passphrase)
-                        passphrase.fill(' ')
-                        if (contents == null) {
-                            say("The catalogue is still opening. Try again in a moment.")
-                        } else {
-                            val written = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(contents.toByteArray()) }
-                                }.isSuccess
-                            }
-                            say(if (written) "Backup file saved" else "Could not write the file there")
-                        }
-                    }
-                }
+                backup.saveFile(uri)
             }
             val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 AppLock.endTrustedFlow()
-                if (uri != null) {
-                    scope.launch {
-                        restoreContents = withContext(Dispatchers.IO) {
-                            runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
-                        }
-                        if (restoreContents == null) {
-                            say("Could not read that file")
-                        } else {
-                            backupError = null
-                            backupMode = "restore"
-                        }
-                    }
-                }
+                backup.readFile(uri)
             }
 
-            val save = ActionSpec(Icons.Default.SaveAlt, "Save backup file", "An encrypted copy, kept wherever you choose", {
-                backupError = null
-                backupMode = "save"
+            val save = ActionSpec(Icons.Default.SaveAlt, "Save backup file", "A locked copy of your designs, kept wherever you choose", {
+                backup.open(BackupSheet.SAVE_FILE)
             })
             // A shop cannot restore: a file can hold the manufacturer's catalogue.
             if (com.sc.biap.ui.isShop()) {
@@ -297,37 +236,14 @@ fun SettingsScreen(
                 )
             }
 
-            backupMode?.let { mode ->
+            if (backupState.sheet == BackupSheet.SAVE_FILE) {
                 BackupFilePassphraseDialog(
-                    saving = mode == "save",
-                    error = backupError,
-                    busy = backupBusy,
-                    onDismiss = {
-                        backupMode = null
-                        restoreContents = null
-                    },
+                    saving = true,
+                    onDismiss = backup::close,
                     onConfirm = { passphrase ->
-                        if (mode == "save") {
-                            pendingPassphrase = passphrase
-                            backupMode = null
-                            AppLock.beginTrustedFlow()
-                            createFile.launch(BackupFile.fileName())
-                        } else {
-                            val contents = restoreContents ?: return@BackupFilePassphraseDialog
-                            backupBusy = true
-                            scope.launch {
-                                val failure = repository.restoreBackupFile(contents, passphrase)
-                                passphrase.fill(' ')
-                                backupBusy = false
-                                if (failure == null) {
-                                    backupMode = null
-                                    restoreContents = null
-                                    say("Backup restored and merged")
-                                } else {
-                                    backupError = failure
-                                }
-                            }
-                        }
+                        backup.chooseFile(passphrase)
+                        AppLock.beginTrustedFlow()
+                        createFile.launch(BackupFile.fileName())
                     }
                 )
             }
@@ -374,13 +290,13 @@ fun SettingsScreen(
                     leadingContent = { Icon(Icons.Default.Inventory2, contentDescription = null) },
                     supportingContent = { Text("$lowAt or fewer pieces in a size") },
                     trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+                            FilledTonalIconButton(
                                 onClick = { StockLevel.set(context, lowAt - 1) },
                                 enabled = lowAt > StockLevel.RANGE.first && com.sc.biap.ui.managesBusiness()
                             ) { Icon(Icons.Default.Remove, contentDescription = "Lower the running low level") }
                             Text(lowAt.toString(), style = MaterialTheme.typography.titleLarge)
-                            IconButton(
+                            FilledTonalIconButton(
                                 onClick = { StockLevel.set(context, lowAt + 1) },
                                 enabled = lowAt < StockLevel.RANGE.last && com.sc.biap.ui.managesBusiness()
                             ) { Icon(Icons.Default.Add, contentDescription = "Raise the running low level") }
@@ -395,7 +311,7 @@ fun SettingsScreen(
                     colors = settingColors(),
                     leadingContent = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    supportingContent = { Text("Set when a photo counts as a match") }
+                    supportingContent = { Text("Help BIAP tell your designs apart when you add a photo") }
                 ) { Text("Scanner check", style = MaterialTheme.typography.titleMediumEmphasized) }
             }
 
@@ -423,30 +339,77 @@ fun SettingsScreen(
                 count = 1
             )
 
-            SectionHeader("Reminders")
+            SectionHeader("Alerts and reminders")
 
             var weeklyOn by remember { mutableStateOf(WeeklyReminder.isOn(context)) }
+            // Read again on every return: it is changed in Android's settings, not here.
+            var alertsAllowed by remember { mutableStateOf(orderAlertsAllowed(context)) }
+            var weeklyAllowed by remember { mutableStateOf(weeklyReminderAllowed(context)) }
+            fun readAllowed() {
+                alertsAllowed = orderAlertsAllowed(context)
+                weeklyAllowed = weeklyReminderAllowed(context)
+            }
+            LifecycleResumeEffect(Unit) {
+                readAllowed()
+                onPauseOrDispose {}
+            }
             val askNotifications = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
-            ) { /* Refused just means the reminder stays silent; the switch still says what is set. */ }
-            SettingsSwitchRow(
-                icon = Icons.Default.NotificationsActive,
-                title = "Weekly stock check",
-                supporting = if (weeklyOn) {
-                    "Mondays at 10 am, when designs are running low or out of stock"
+            ) { readAllowed() }
+            // Only whoever is sent order alerts: those who decide a buyer's request, and a shop's people.
+            val alertRows = if (com.sc.biap.ui.canShare() || com.sc.biap.ui.isShop()) 1 else 0
+            val androidSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { AppLock.endTrustedFlow() }
+
+            fun openAndroidSettings() {
+                AppLock.beginTrustedFlow()
+                runCatching {
+                    androidSettings.launch(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                }.onFailure { AppLock.endTrustedFlow() }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                if (alertRows == 1) {
+                    AlertRow(
+                        title = "Order alerts",
+                        whenOn = "On. This phone tells you about order requests, even with BIAP closed.",
+                        allowed = alertsAllowed,
+                        index = 0,
+                        count = alertRows + 1,
+                        onOpen = ::openAndroidSettings
+                    )
+                }
+                // Set to on here, but the phone would drop it: say so, and lead to the switch that matters.
+                if (weeklyOn && !weeklyAllowed) {
+                    AlertRow(
+                        title = "Weekly stock check",
+                        whenOn = "",
+                        allowed = false,
+                        index = alertRows,
+                        count = alertRows + 1,
+                        onOpen = ::openAndroidSettings
+                    )
                 } else {
-                    "No weekly reminder"
-                },
-                checked = weeklyOn,
-                enabled = true,
-                onCheckedChange = { on ->
-                    weeklyOn = on
-                    WeeklyReminder.setOn(context, on)
-                    if (on && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-                index = 0,
-                count = 1
-            )
+                    SettingsSwitchRow(
+                        icon = Icons.Default.NotificationsActive,
+                        title = "Weekly stock check",
+                        supporting = if (weeklyOn) {
+                            "Mondays at 10 am, when designs are running low or out of stock"
+                        } else {
+                            "No weekly reminder"
+                        },
+                        checked = weeklyOn,
+                        enabled = true,
+                        onCheckedChange = { on ->
+                            weeklyOn = on
+                            WeeklyReminder.setOn(context, on)
+                            if (on && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        },
+                        index = alertRows,
+                        count = alertRows + 1
+                    )
+                }
+            }
 
             SectionHeader("Appearance")
 
@@ -457,6 +420,48 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(AtelierSpacing.Double))
         }
+    }
+}
+
+/** Whether this phone lets one kind of alert through, and the way to Android's own switch for them. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AlertRow(title: String, whenOn: String, allowed: Boolean, index: Int, count: Int, onOpen: () -> Unit) {
+    SegmentedListItem(
+        onClick = onOpen,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = settingColors(),
+        leadingContent = { Icon(if (allowed) Icons.Default.Notifications else Icons.Default.NotificationsOff, contentDescription = null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        supportingContent = {
+            Text(if (allowed) whenOn else "Off. Blocked in your phone's settings. Tap to allow it.")
+        }
+    ) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) }
+}
+
+/** The sheet that is open, if any. Saving a file is asked beside its file picker. */
+@Composable
+private fun BackupSheets(backup: BackupViewModel, state: BackupState, designCount: () -> Int) {
+    when (state.sheet) {
+        BackupSheet.CHANGE -> ChangePassphraseDialog(onDismiss = backup::close, onConfirm = backup::change, error = state.error, busy = state.busy)
+
+        BackupSheet.RESET -> ResetPassphraseDialog(
+            designCount = designCount(),
+            onDismiss = backup::close,
+            onConfirm = backup::reset,
+            error = state.error,
+            busy = state.busy
+        )
+
+        BackupSheet.RESTORE_FILE -> BackupFilePassphraseDialog(
+            saving = false,
+            onDismiss = backup::close,
+            onConfirm = backup::restoreFile,
+            error = state.error,
+            busy = state.busy
+        )
+
+        BackupSheet.SAVE_FILE, null -> Unit
     }
 }
 
@@ -508,8 +513,8 @@ private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 @Composable
 private fun PassphraseRow(onChange: () -> Unit, onReset: () -> Unit) {
     ActionPair(
-        first = ActionSpec(Icons.Default.Key, "Change backup passphrase", "Keeps your existing backup readable", onChange),
-        second = ActionSpec(Icons.Default.LockReset, "Forgot passphrase", "Replaces the backup with a fresh copy from this phone", onReset, muted = true)
+        first = ActionSpec(Icons.Default.Key, "Change backup passphrase", "The secret words that open your backup. Your backup stays as it is.", onChange),
+        second = ActionSpec(Icons.Default.LockReset, "Forgot backup passphrase", "Makes a new backup from this phone, with a new passphrase", onReset, muted = true)
     )
 }
 

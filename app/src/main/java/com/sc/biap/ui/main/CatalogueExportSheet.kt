@@ -5,6 +5,7 @@
 package com.sc.biap.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +30,7 @@ import com.sc.biap.ui.auth.AuthPrimaryAction
 import com.sc.biap.ui.components.AtelierSheet
 import com.sc.biap.ui.components.DesignRow
 import com.sc.biap.ui.components.ShareOptionSwitches
+import com.sc.biap.ui.components.isTight
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.components.rememberShareOptionsState
 import com.sc.biap.util.DesignShare
@@ -49,8 +51,8 @@ fun CatalogueExportSheet(
     var picked by rememberSaveable { mutableStateOf(designs.map { it.id }.toSet()) }
     val count = designs.count { it.id in picked }
 
-    // Not scrollable as a whole: the design list scrolls and the Share button stays put.
-    AtelierSheet(onDismiss = onDismiss, scrollable = false) {
+    val tight = isTight()
+    val top = @Composable {
         Text("Catalogue PDF", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.semantics { heading() })
         ShareOptionSwitches(options)
         HorizontalDivider()
@@ -64,12 +66,19 @@ fun CatalogueExportSheet(
             TextButton(shapes = ButtonDefaults.shapes(), onClick = { picked = designs.map { it.id }.toSet() }) { Text("All") }
             TextButton(shapes = ButtonDefaults.shapes(), onClick = { picked = emptySet() }) { Text("None") }
         }
+    }
+
+    // Not scrollable as a whole: the design list scrolls and the Share button stays put. With no
+    // height to spare the title and switches scroll with the designs, or no design would show.
+    AtelierSheet(onDismiss = onDismiss, scrollable = false, openFully = true) {
+        if (!tight) top()
 
         // Takes what is left, so the Share button below always stays on screen.
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
+            if (tight) item(key = "top") { Column { top() } }
             itemsIndexed(designs, key = { _, it -> it.id }) { i, design ->
                 DesignRow(
                     design,

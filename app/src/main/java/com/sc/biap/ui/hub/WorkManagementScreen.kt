@@ -15,7 +15,6 @@ package com.sc.biap.ui.hub
 
 // #region Imports
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LocalShipping
@@ -38,8 +36,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -50,6 +50,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,17 +69,20 @@ import com.sc.biap.data.label
 import com.sc.biap.data.overdueDays
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
-import com.sc.biap.theme.horizontalFadingEdges
 import com.sc.biap.ui.components.DangerDialog
 import com.sc.biap.ui.components.EmptyState
 import com.sc.biap.ui.components.FabClearance
 import com.sc.biap.ui.components.LoadingState
+import com.sc.biap.ui.components.SaveFailedDialog
 import com.sc.biap.ui.components.ScreenScaffold
 import com.sc.biap.ui.components.SmallAction
 import com.sc.biap.ui.components.VoiceNotePlayer
 import com.sc.biap.ui.components.WorkPhotoThumbnail
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.main.DesignThumbnail
+import com.sc.biap.util.dateText
+import kotlinx.coroutines.launch
 // #endregion
 
 private val LotThumbnailSize = 56.dp
@@ -102,12 +107,17 @@ fun WorkManagementScreen(
     val snackbars = remember { SnackbarHostState() }
     val now = remember { System.currentTimeMillis() }
 
-    var adding by remember { mutableStateOf(false) }
-    var receiving by remember { mutableStateOf<WorkLot?>(null) }
-    var finishing by remember { mutableStateOf<WorkLot?>(null) }
-    var rejecting by remember { mutableStateOf<JobWork?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var showFinished by rememberSaveable { mutableStateOf(false) }
+    // Held by id and looked up, so each shows what is out now and survives turning the phone.
+    var receiving by rememberSaveable { mutableStateOf<String?>(null) }
+    var finishing by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejecting by rememberSaveable { mutableStateOf<String?>(null) }
+    var notFinished by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val short = isShortWindow()
 
     LaunchedEffect(message) {
         message?.let {
@@ -124,7 +134,7 @@ fun WorkManagementScreen(
         floatingActionButton = {
             MediumExtendedFloatingActionButton(
                 onClick = { adding = true },
-                expanded = atTop,
+                expanded = atTop && !short,
                 icon = { Icon(Icons.Default.Add, contentDescription = "Add work") },
                 text = { Text("Add work") }
             )
@@ -147,16 +157,47 @@ fun WorkManagementScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Cozy)
         ) {
-            item(key = "summary") {
-                WorkSummary(piecesOut = state.piecesOut, overdue = state.overdue)
+            // With nothing out, the empty message below already says so.
+            if (state.piecesOut > 0 && !showFinished) {
+                item(key = "summary") {
+                    WorkSummary(piecesOut = state.piecesOut, overdue = state.overdue)
+                }
             }
 
             item(key = "filters") {
                 KindFilters(
                     selected = filter,
                     counts = state.countByKind,
-                    onSelect = viewModel::setFilter
+                    onSelect = {
+                        showFinished = false
+                        viewModel.setFilter(it)
+                    },
+                    finished = state.finished.size,
+                    showFinished = showFinished,
+                    onFinished = {
+                        viewModel.setFilter(null)
+                        showFinished = !showFinished
+                    }
                 )
+            }
+
+            if (showFinished) {
+                if (state.finished.isEmpty()) {
+                    item(key = "none-finished") {
+                        EmptyState(
+                            Icons.Default.LocalShipping,
+                            "No finished work yet",
+                            "Work shows here once it is all back, or once you finish it with pieces missing",
+                            modifier = Modifier.fillMaxWidth(),
+                            scrollable = false
+                        )
+                    }
+                }
+                items(state.finished.size, key = { "f-" + state.finished[it].lotId }) { i ->
+                    val lot = state.finished[i]
+                    Box(itemMotion()) { FinishedLotRow(lot, state.designsById[lot.designId]?.name) }
+                }
+                return@LazyColumn
             }
 
             // Samples that have arrived and are waiting on a yes or a no. Kept above the
@@ -172,7 +213,7 @@ fun WorkManagementScreen(
                         SampleDecisionCard(
                             sample = sample,
                             onApprove = { viewModel.decideSample(sample.id, true) },
-                            onReject = { rejecting = sample }
+                            onReject = { rejecting = sample.id }
                         )
                     }
                 }
@@ -188,8 +229,8 @@ fun WorkManagementScreen(
                             lot = lot,
                             design = state.designsById[lot.designId],
                             now = now,
-                            onReceive = { receiving = lot },
-                            onFinish = { finishing = lot }
+                            onReceive = { receiving = lot.lotId },
+                            onFinish = { finishing = lot.lotId }
                         )
                     }
                 }
@@ -203,26 +244,24 @@ fun WorkManagementScreen(
             onDismiss = { adding = false },
             onSample = viewModel::startSample,
             onProduction = viewModel::startProduction,
-            onAlteration = viewModel::startAlteration
+            onAlteration = viewModel::startAlteration,
+            onSendOut = viewModel::sendOut,
+            onAddKarigar = viewModel::addKarigar
         )
     }
 
-    receiving?.let { lot ->
+    val arriving = state.lots.firstOrNull { it.lotId == receiving }
+    // The last piece takes the lot off the list, and its sheet with it.
+    LaunchedEffect(arriving == null) { if (state.loaded && arriving == null) receiving = null }
+    arriving?.let { lot ->
         ReceiveLotSheet(
             lot = lot,
-            onConfirmWhole = {
-                viewModel.receiveWholeLot(lot)
-                receiving = null
-            },
-            onConfirmRow = { rowId, qty ->
-                viewModel.receive(rowId, qty)
-                receiving = null
-            },
+            onReceive = { viewModel.receive(lot, it) },
             onDismiss = { receiving = null }
         )
     }
 
-    rejecting?.let { sample ->
+    state.awaitingDecision.firstOrNull { it.id == rejecting }?.let { sample ->
         DangerDialog(
             title = "Reject this sample?",
             body = "${sample.designName.ifBlank { "The sample" }} from ${sample.karigar} is not added to your catalogue, " +
@@ -236,16 +275,17 @@ fun WorkManagementScreen(
         )
     }
 
-    finishing?.let { lot ->
+    state.lots.firstOrNull { it.lotId == finishing }?.let { lot ->
         FinishLotDialog(
             lot = lot,
             onConfirm = {
-                viewModel.close(lot)
                 finishing = null
+                scope.launch { notFinished = viewModel.close(lot) }
             },
             onDismiss = { finishing = null }
         )
     }
+    notFinished?.let { SaveFailedDialog(it, { notFinished = null }, title = "Not finished") }
 }
 
 // #region Summary and filters
@@ -285,18 +325,18 @@ private fun WorkSummary(piecesOut: Int, overdue: Int) {
 private fun KindFilters(
     selected: WorkKind?,
     counts: Map<WorkKind, Int>,
-    onSelect: (WorkKind?) -> Unit
+    onSelect: (WorkKind?) -> Unit,
+    finished: Int,
+    showFinished: Boolean,
+    onFinished: () -> Unit
 ) {
-    val scrollState = rememberScrollState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalFadingEdges(scrollState)
-            .horizontalScroll(scrollState),
+    // Wraps, so no kind of work hides past the edge.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)
     ) {
         FilterChip(
-            selected = selected == null,
+            selected = selected == null && !showFinished,
             onClick = { onSelect(null) },
             label = { Text("All") }
         )
@@ -308,6 +348,11 @@ private fun KindFilters(
                 label = { Text(if (n > 0) "${kind.label} $n" else kind.label) }
             )
         }
+        FilterChip(
+            selected = showFinished,
+            onClick = onFinished,
+            label = { Text(if (finished > 0) "Finished $finished" else "Finished") }
+        )
     }
 }
 // #endregion
@@ -447,6 +492,24 @@ private fun WorkLotCard(
             }
         }
     }
+}
+
+/** Work that is over: what it was, who did it, when it ended and what never came back. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FinishedLotRow(lot: WorkLot, designName: String?) {
+    val scheme = MaterialTheme.colorScheme
+    val work = if (lot.kind == WorkKind.SAMPLE) lot.kind.label else lot.activity.ifBlank { lot.kind.label }
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerHigh),
+        supportingContent = {
+            Column {
+                Text("$work · ${lot.karigar} · ${dateText(lot.finishedAt)}")
+                Text(finishedText(lot), color = if (lot.outstanding > 0) scheme.error else scheme.onSurfaceVariant)
+            }
+        }
+    ) { Text(lot.rows.first().titleOr(designName), style = MaterialTheme.typography.titleMediumEmphasized) }
 }
 
 /** A sample that has come back and is waiting on a yes or a no. */

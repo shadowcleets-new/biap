@@ -11,6 +11,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,10 +25,30 @@ import kotlinx.coroutines.withContext
 /** [name] travels with the line so a request still reads if the design is later unshared. */
 data class RequestLine(val designId: String, val name: String, val size: String, val quantity: Int)
 
-/** [lines] is what was asked for, or what the supplier agreed to once decided. */
-data class OrderRequest(val id: String, val shopName: String, val status: String, val lines: List<RequestLine>, val note: String, val createdAt: Long) {
+/** [lines] is what was asked for, or what the supplier agreed to once decided; [asked] is always what was asked for. */
+data class OrderRequest(
+    val id: String,
+    val shopName: String,
+    val status: String,
+    val lines: List<RequestLine>,
+    val note: String,
+    val createdAt: Long,
+    val asked: List<RequestLine> = lines
+) {
     val pieces: Int get() = lines.sumOf { it.quantity }
+
+    /** Every size asked for or agreed to, in the order asked, with both counts. */
+    fun compared(): List<ComparedLine> {
+        fun key(line: RequestLine) = line.designId to line.size
+        val agreed = lines.associateBy(::key)
+        val wanted = asked.associateBy(::key)
+        return asked.map { ComparedLine(it, it.quantity, agreed[key(it)]?.quantity ?: 0) } +
+            lines.filter { key(it) !in wanted }.map { ComparedLine(it, 0, it.quantity) }
+    }
 }
+
+/** One size of a request: how many the shop asked for, and how many the supplier agreed to. */
+data class ComparedLine(val line: RequestLine, val asked: Int, val agreed: Int)
 
 object Requests {
     private const val TAG = "Requests"
@@ -45,6 +66,15 @@ object Requests {
                 if (snapshot != null) trySend(Result.success(snapshot.documents.map(::requestOf).sortedByDescending { it.createdAt }))
             }
         awaitClose { listener.remove() }
+    }
+
+    /**
+     * One shop's requests as this phone last saw them, newest first. For a shop its supplier no
+     * longer shares with: the server refuses it the list by then.
+     */
+    suspend fun saved(supplier: String, shop: String): Result<List<OrderRequest>> = runCatching {
+        db.collection("companies/$supplier/requests").whereEqualTo("buyerCid", shop).get(Source.CACHE).await()
+            .documents.map(::requestOf).sortedByDescending { it.createdAt }
     }
 
     /** Null on success, else a reason to show. A transaction, so it fails at once when offline. */
@@ -127,7 +157,8 @@ object Requests {
         status = d.get("status") as? String ?: "",
         lines = cleanLines(d.get("confirmedLines") ?: d.get("lines")),
         note = d.get("note") as? String ?: "",
-        createdAt = d.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
+        createdAt = d.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L,
+        asked = cleanLines(d.get("lines"))
     )
 
     const val MOST_PER_SIZE = 999

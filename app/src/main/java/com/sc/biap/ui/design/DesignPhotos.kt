@@ -41,14 +41,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,10 +61,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -68,18 +76,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.sc.biap.data.Design
 import com.sc.biap.data.DesignPhoto
 import com.sc.biap.theme.AtelierShapes
 import com.sc.biap.theme.AtelierSpacing
 import com.sc.biap.ui.DesignImageState
+import com.sc.biap.ui.components.SmallAction
+import com.sc.biap.ui.components.isShortWindow
 import com.sc.biap.ui.components.itemMotion
 import com.sc.biap.ui.rememberDesignImage
+import kotlinx.coroutines.launch
 
 // #region 1. Local constants & config
 
-/** Tall enough to show a full-length garment without dominating the screen. */
-private val PagerHeight = 400.dp
+/** Shows a full-length garment and still leaves the stock and price on the first screen. */
+private val PagerHeight = 300.dp
+
+/** For a phone on its side, where that would push everything else off the screen. */
+private val ShortPagerHeight = 160.dp
 private val ThumbWidth = 88.dp
 private val ThumbAspect = 3f / 4f
 private val ThumbIconSize = 24.dp
@@ -110,16 +125,23 @@ fun DesignPhotoFrame(
     photo: DesignPhoto,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    iconSize: Dp = FrameIconSize
+    iconSize: Dp = FrameIconSize,
+    /** Decode up to this many pixels a side instead of the frame's own size, for zooming in. */
+    decodePx: Int? = null
 ) {
     val image = rememberDesignImage(photo.localPath, photo.ref)
+    val context = LocalContext.current
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         when (val state = image.state) {
             // AsyncImage so the decode is bounded by the frame it is drawn in; the
             // painter form decodes at full camera resolution. See CatalogueList for the
             // numbers. ContentScale.Fit is preserved, so the framing is unchanged.
             is DesignImageState.Ready -> AsyncImage(
-                model = state.model,
+                model = if (decodePx == null) {
+                    state.model
+                } else {
+                    remember(state.model, decodePx) { ImageRequest.Builder(context).data(state.model).size(decodePx).build() }
+                },
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 // The whole photograph, never a crop of it. See the file header.
@@ -184,7 +206,8 @@ fun DesignPhotoFrame(
 // #region 3. The pager
 
 /**
- * Swipe through a design's photographs, with dots when there is more than one.
+ * Swipe or step through a design's photographs, with dots when there is more than one. A tap
+ * opens the photo full screen.
  *
  * No dots for a single photo: an indicator showing one position tells you nothing and only
  * suggests there is something to swipe to.
@@ -195,7 +218,8 @@ fun DesignPhotoPager(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     page: Int = 0,
-    onPageChange: (Int) -> Unit = {}
+    onPageChange: (Int) -> Unit = {},
+    onOpen: (Int) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = rememberPagerState(initialPage = page.coerceIn(0, maxOf(0, photos.size - 1))) {
@@ -208,13 +232,14 @@ fun DesignPhotoPager(
     LaunchedEffect(page) {
         if (page in photos.indices && page != state.currentPage) state.animateScrollToPage(page)
     }
-    LaunchedEffect(state.currentPage) { onPageChange(state.currentPage) }
+    // The settled page, so passing over a photo on the way to another does not stop there.
+    LaunchedEffect(state.settledPage) { onPageChange(state.settledPage) }
 
     Column(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(PagerHeight)
+                .height(if (isShortWindow()) ShortPagerHeight else PagerHeight)
                 .clip(AtelierShapes.CornerLarge)
                 .background(scheme.surfaceContainerHigh)
         ) {
@@ -222,7 +247,9 @@ fun DesignPhotoPager(
                 DesignPhotoFrame(
                     photo = photos[index],
                     contentDescription = contentDescription,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(role = Role.Button, onClickLabel = "Open full screen") { onOpen(index) },
                     iconSize = PagerIconSize
                 )
             }
@@ -237,6 +264,7 @@ fun DesignPhotoPager(
                     "${state.currentPage + 1} / ${photos.size}",
                     Modifier.align(Alignment.TopEnd).padding(AtelierSpacing.Base)
                 )
+                PhotoSteps(state, Modifier.align(Alignment.BottomCenter).padding(AtelierSpacing.Compact))
             }
         }
 
@@ -261,9 +289,25 @@ fun DesignPhotoPager(
     }
 }
 
+/** Previous and next, for anyone who does not think to swipe. */
+@Composable
+internal fun PhotoSteps(state: PagerState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FilledTonalIconButton(
+            onClick = { scope.launch { state.animateScrollToPage(state.currentPage - 1) } },
+            enabled = state.currentPage > 0
+        ) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous photo") }
+        FilledTonalIconButton(
+            onClick = { scope.launch { state.animateScrollToPage(state.currentPage + 1) } },
+            enabled = state.currentPage < state.pageCount - 1
+        ) { Icon(Icons.Default.ChevronRight, contentDescription = "Next photo") }
+    }
+}
+
 /** A label that has to stay readable on top of a photograph of anything. */
 @Composable
-private fun OverlayPill(text: String, modifier: Modifier = Modifier) {
+internal fun OverlayPill(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -297,13 +341,37 @@ fun DesignPhotoStrip(
     onRemove: (Int) -> Unit,
     modifier: Modifier = Modifier,
     selected: Int = -1,
-    onSelect: (Int) -> Unit = {}
+    onSelect: (Int) -> Unit = {},
+    onMakeCover: (Int) -> Unit = {}
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact)) {
+        PhotoTiles(photos, editable, onAdd, onRemove, selected, onSelect)
+        if (editable && selected > 0 && selected < photos.size) {
+            SmallAction("Make cover", icon = Icons.Default.Star, onClick = { onMakeCover(selected) })
+        } else if (editable && photos.size > 1) {
+            Text(
+                "Tap another photo to make it the cover",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhotoTiles(
+    photos: List<DesignPhoto>,
+    editable: Boolean,
+    onAdd: () -> Unit,
+    onRemove: (Int) -> Unit,
+    selected: Int,
+    onSelect: (Int) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val canAdd = editable && photos.size < Design.MAX_PHOTOS
 
     LazyRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AtelierSpacing.Compact),
         contentPadding = PaddingValues(vertical = AtelierSpacing.Micro)
     ) {
@@ -398,5 +466,8 @@ fun DesignPhotoStrip(
         }
     }
 }
+
+/** The photo at [index] moved to the front, which is what makes it the cover. */
+internal fun <T> List<T>.withCover(index: Int): List<T> = if (index in indices) listOf(this[index]) + filterIndexed { i, _ -> i != index } else this
 
 // #endregion
